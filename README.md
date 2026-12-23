@@ -10,6 +10,19 @@ price at the same hour one week earlier.
 This is an early work in progress. The planned end result is a live 3D map
 where each region glows brighter as its power gets more expensive.
 
+## Run it
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python download_prices.py 2025
+.venv/bin/python check_prices.py 2025
+.venv/bin/python plot_week.py 2025-08-04
+```
+
+Prices come from ERCOT through [gridstatus](https://github.com/gridstatus/gridstatus)
+and are saved in `data/`, which isn't committed.
+
 ## Results
 
 _None yet._
