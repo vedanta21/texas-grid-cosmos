@@ -24,7 +24,7 @@ def main():
     start = pd.Timestamp(first_day, tz=TEXAS_TIME)
     end = start + pd.DateOffset(days=7)
 
-    prices = load_prices(start.year)
+    prices = load_prices()
     week = prices[(prices["Interval Start"] >= start) & (prices["Interval Start"] < end)]
 
     fig, ax = plt.subplots(figsize=(11, 5))

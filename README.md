@@ -15,12 +15,14 @@ where each region glows brighter as its power gets more expensive.
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python download_prices.py 2025
-.venv/bin/python check_prices.py 2025
+.venv/bin/python download_prices.py
+.venv/bin/python check_prices.py
 .venv/bin/python plot_week.py 2025-08-04
+.venv/bin/python simple_guess.py
+.venv/bin/python -m pytest
 ```
 
-Prices come from ERCOT through [gridstatus](https://github.com/gridstatus/gridstatus)
+Prices from 2024 through today come from ERCOT through [gridstatus](https://github.com/gridstatus/gridstatus)
 and are saved in `data/`, which isn't committed.
 
 ## Results

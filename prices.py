@@ -4,12 +4,13 @@ from pathlib import Path
 
 import pandas as pd
 
-DATA_DIR = Path(__file__).parent / "data"
+PRICES_FILE = Path(__file__).parent / "data" / "dam_prices.csv"
+FIRST_YEAR = 2024
 TEXAS_TIME = "US/Central"
 
 
-def load_prices(year):
-    prices = pd.read_csv(DATA_DIR / f"dam_prices_{year}.csv")
+def load_prices():
+    prices = pd.read_csv(PRICES_FILE)
 
     # A CSV stores times as plain text. Texas is 6 hours behind UTC in winter
     # and 5 in summer, so read everything as UTC first, then convert.

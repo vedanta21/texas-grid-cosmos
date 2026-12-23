@@ -1,27 +1,50 @@
-"""Download one year of ERCOT day-ahead prices and save them in data/.
+"""Download ERCOT day-ahead prices from 2024 through today into one file.
 
-Usage: .venv/bin/python download_prices.py 2025
+Usage: .venv/bin/python download_prices.py
 """
 
-import sys
-from pathlib import Path
+import os
 
-from gridstatus import Ercot
+import certifi
+import pandas as pd
+from gridstatus import Ercot, Markets, NoDataFoundException
 
-DATA_DIR = Path(__file__).parent / "data"
+from prices import FIRST_YEAR, PRICES_FILE, TEXAS_TIME
+
+REGION_TYPES = ["Load Zone", "Trading Hub"]
 
 
 def main():
-    year = int(sys.argv[1]) if len(sys.argv) > 1 else 2025
+    # Python from python.org has no list of trusted websites' certificates, so
+    # secure downloads can fail. Point it at the standard list from certifi.
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
-    # If ERCOT refuses or the network fails, this raises and the script stops
-    # with the real error. Nothing is saved, so we never end up with fake data.
-    prices = Ercot().get_dam_spp(year)
+    ercot = Ercot()
+    today = pd.Timestamp.now(tz=TEXAS_TIME).normalize()
 
-    DATA_DIR.mkdir(exist_ok=True)
-    path = DATA_DIR / f"dam_prices_{year}.csv"
-    prices.to_csv(path, index=False)
-    print(f"Saved {len(prices):,} rows to {path}")
+    # Any other error stops the script here, before anything is saved.
+    parts = []
+    for year in range(FIRST_YEAR, today.year + 1):
+        try:
+            parts.append(ercot.get_dam_spp(year))
+        except NoDataFoundException:
+            # Early in January the new year's file may not exist yet. The daily
+            # reports below cover it. A finished year must have a file.
+            if year < today.year:
+                raise
+
+    # This year's file runs a few days behind, so add the days it lacks.
+    day = parts[-1]["Interval End"].max()
+    while day <= today:
+        daily = ercot.get_spp(date=day, market=Markets.DAY_AHEAD_HOURLY)
+        parts.append(daily[daily["Location Type"].isin(REGION_TYPES)])
+        print(f"Added {day:%Y-%m-%d} from the daily report")
+        day += pd.DateOffset(days=1)
+
+    prices = pd.concat(parts).sort_values(["Interval Start", "Location"])
+    PRICES_FILE.parent.mkdir(exist_ok=True)
+    prices.to_csv(PRICES_FILE, index=False)
+    print(f"Saved {len(prices):,} rows to {PRICES_FILE}")
 
 
 if __name__ == "__main__":

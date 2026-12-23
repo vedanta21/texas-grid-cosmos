@@ -1,34 +1,32 @@
-"""Check one year of saved prices for gaps, repeats and clock-change problems.
+"""Check the saved prices for gaps, repeats and clock-change problems.
 
-Usage: .venv/bin/python check_prices.py 2025
+Usage: .venv/bin/python check_prices.py
 """
-
-import sys
 
 import pandas as pd
 
-from prices import TEXAS_TIME, load_prices
+from prices import FIRST_YEAR, TEXAS_TIME, load_prices
 
 
 def main():
-    year = int(sys.argv[1]) if len(sys.argv) > 1 else 2025
-    prices = load_prices(year)
+    prices = load_prices()
     hours = prices["Interval Start"]
 
     print(f"Rows:       {len(prices):,}")
     print(f"First hour: {hours.min()}")
     print(f"Last hour:  {hours.max()}")
+    print(f"Today:      {pd.Timestamp.now(tz=TEXAS_TIME):%Y-%m-%d}")
 
     print("\nRegions")
     for kind, group in prices.groupby("Location Type"):
         names = sorted(group["Location"].unique())
         print(f"  {kind} ({len(names)}): {', '.join(names)}")
 
-    # Build the list of hours a full year should have, without looking at the
-    # data. Then see which of those hours each region doesn't have.
-    expected = pd.date_range(
-        f"{year}-01-01", f"{year + 1}-01-01", freq="h", tz=TEXAS_TIME, inclusive="left"
-    )
+    # List every hour from the start of the first year to the end of the last
+    # day in the file. Then see which of those hours each region doesn't have.
+    start = pd.Timestamp(f"{FIRST_YEAR}-01-01", tz=TEXAS_TIME)
+    end = hours.max().normalize() + pd.DateOffset(days=1)
+    expected = pd.date_range(start, end, freq="h", inclusive="left")
     missing = 0
     unexpected = 0
     for region, group in prices.groupby("Location"):
@@ -41,7 +39,7 @@ def main():
 
     print(f"\nHours expected per region:    {len(expected):,}")
     print(f"Missing hours, all regions:   {missing}")
-    print(f"Hours outside {year}:           {unexpected}")
+    print(f"Hours that shouldn't exist:   {unexpected}")
     print(f"Blank prices:                 {prices['SPP'].isna().sum()}")
 
     # A duplicate is the same region at the same moment, listed twice.
