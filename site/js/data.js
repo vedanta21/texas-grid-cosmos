@@ -26,6 +26,13 @@ function loadJson(name) {
   return files.get(name);
 }
 
+// For a file the page can do without. If it won't load, the browser's console says why.
+export const orElse = (loading, instead) =>
+  loading.catch((error) => {
+    console.error(error);
+    return instead;
+  });
+
 export const loadIndex = () => loadJson('index');
 export const loadTexas = () => loadJson('texas');
 export const loadMonth = (name) => loadJson(name); // real prices, like 2026-01

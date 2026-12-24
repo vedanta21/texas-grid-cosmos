@@ -3,7 +3,7 @@
 // so the constellation turns into the map in a single shot.
 
 import * as THREE from 'three';
-import { loadIndex, loadMatches, loadTexas, loadWeatherPlaces } from '../js/data.js';
+import { loadIndex, loadMatches, loadTexas, loadWeatherPlaces, orElse } from '../js/data.js';
 import { whenLeaving } from '../js/leaving.js';
 import { brightnessAt, colorAt, GAP_AT_REST, gapGlow, heightAt, squeeze } from '../js/scale.js';
 import { addPart, redraw, stage } from '../sky/sky.js';
@@ -22,7 +22,8 @@ let texas = null; // built the first time a tab asks for it
 
 export async function openTexas() {
   if (!stage.scene) throw new Error("This part needs 3D graphics, and they're turned off in this browser.");
-  const files = [loadIndex(), loadTexas(), loadWeatherPlaces(), loadMatches()];
+  // The map still works without the weather, or the lines between the zones that match.
+  const files = [loadIndex(), loadTexas(), orElse(loadWeatherPlaces(), []), orElse(loadMatches(), { lines: [] })];
   const [index, shapes, places, matches] = await Promise.all(files);
   texas ??= build(index.zones, shapes, places, matches.lines);
   return texas;

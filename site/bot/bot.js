@@ -5,6 +5,7 @@
 
 import {
   capitalize, clockHour, dayOf, formatClock, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
+  orElse,
 } from '../js/data.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
@@ -208,7 +209,7 @@ export async function mount(root) {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const [index, bot] = await Promise.all([loadIndex(), loadBot()]);
-  place.day ??= await findLatestGradedDay();
+  place.day ??= await orElse(findLatestGradedDay(), bot.last); // one missing month shouldn't close the whole tab
   if (signal.aborted) return; // you left while the files were loading
 
   // A new month can have forecasts before it has any real prices.

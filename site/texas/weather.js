@@ -46,7 +46,10 @@ const streak = {
 };
 
 export function createWeather(places, motion) {
-  const now = { sun: places.map(() => 0), wind: places.map(() => [0, 0]) };
+  // The shaders need at least one place. If the list of places didn't load, this one stays dark.
+  if (!places.length) places = [{ x: 0, y: 0 }];
+  const calm = () => ({ sun: places.map(() => 0), wind: places.map(() => [0, 0]) });
+  const now = calm();
   let goal = now;
   const sun = {
     sunPlace: { value: places.map(({ x, y }) => new THREE.Vector2(x, -y)) },
@@ -78,7 +81,7 @@ export function createWeather(places, motion) {
 
     // weather comes from weatherAt. null means there's no forecast for this hour.
     set(weather) {
-      goal = weather ?? { sun: places.map(() => 0), wind: places.map(() => [0, 0]) };
+      goal = weather?.sun.length === places.length ? weather : calm();
     },
 
     // shown is how much of the map is there, from 0 to 1. Returns whether anything moved.

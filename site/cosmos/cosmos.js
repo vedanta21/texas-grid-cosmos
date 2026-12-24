@@ -2,7 +2,7 @@
 
 import {
   clockHour, dayOf, formatDay, formatHour, loadForecasts, loadIndex, loadMonth, loadWeather, loadWeatherPlaces, monthAfter,
-  monthOf,
+  monthOf, orElse,
 } from '../js/data.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
 import { loadNow } from '../js/now.js';
@@ -44,7 +44,7 @@ export async function mount(root) {
   const say = (text) => (find('.message').textContent = text);
   const { motion } = stage; // some people get dizzy from movement and ask their device to reduce it
 
-  const [index, texas, weatherPlaces] = await Promise.all([loadIndex(), openTexas(), loadWeatherPlaces()]);
+  const [index, texas, weatherPlaces] = await Promise.all([loadIndex(), openTexas(), orElse(loadWeatherPlaces(), [])]);
   const { zones } = index;
 
   // Open where you left off, or on the hour it is now, as on the home page. That way
@@ -354,12 +354,5 @@ export async function mount(root) {
   show([month, weather], at);
 }
 
-// A month of prices and its weather forecasts. The map works without the weather, so a
-// file that won't load only leaves the land dark.
-function loadBoth(name) {
-  const quietly = (error) => {
-    console.error(error);
-    return null;
-  };
-  return Promise.all([loadMonth(name), loadWeather(name).catch(quietly)]);
-}
+// A month of prices and its weather forecasts. Without the weather, the land only stays dark.
+const loadBoth = (name) => Promise.all([loadMonth(name), orElse(loadWeather(name), null)]);
