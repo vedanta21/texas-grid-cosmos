@@ -20,11 +20,17 @@ python3 -m venv .venv
 .venv/bin/python plot_week.py 2025-08-04
 .venv/bin/python simple_guess.py
 .venv/bin/python score_report.py
+.venv/bin/python download_weather.py
+.venv/bin/python inputs.py
 .venv/bin/python -m pytest
 ```
 
 Prices from 2024 through today come from ERCOT through [gridstatus](https://github.com/gridstatus/gridstatus)
 and are saved in `data/`, which isn't committed.
+
+Weather forecasts come from [Open-Meteo](https://open-meteo.com) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to Texas time.
+They are the values forecast 48 hours ahead, so they were known before the deadline.
 
 ## Results
 

@@ -1,0 +1,20 @@
+"""The places we get weather forecasts for."""
+
+# One city for each load zone. A zone covers a wide area, so this is a stand-in.
+CITIES = {
+    "LZ_AEN": ("Austin", 30.267, -97.743),
+    "LZ_CPS": ("San Antonio", 29.424, -98.494),
+    "LZ_HOUSTON": ("Houston", 29.760, -95.370),
+    "LZ_LCRA": ("San Marcos", 29.883, -97.941),
+    "LZ_NORTH": ("Dallas", 32.777, -96.797),
+    "LZ_RAYBN": ("Greenville", 33.138, -96.111),
+    "LZ_SOUTH": ("Corpus Christi", 27.801, -97.396),
+    "LZ_WEST": ("Midland", 31.997, -102.078),
+}
+
+# Areas in and around West Texas with many wind farms.
+WIND_AREAS = [
+    ("Sweetwater", 32.471, -100.406),
+    ("McCamey", 31.136, -102.224),
+    ("Panhandle", 35.346, -101.380),
+]

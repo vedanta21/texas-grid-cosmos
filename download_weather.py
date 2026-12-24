@@ -1,0 +1,126 @@
+"""Download past weather forecasts, as they looked two days ahead.
+
+Usage: .venv/bin/python download_weather.py
+
+The data comes from Open-Meteo's previous runs API (free for non-commercial use,
+CC BY 4.0). If a download fails, the script stops with the real error. Finished
+quarters are kept, so running it again picks up where it stopped.
+"""
+
+import time
+
+import pandas as pd
+import requests
+
+from places import CITIES, WIND_AREAS
+from prices import DATA_DIR, FIRST_YEAR, TEXAS_TIME, WEATHER_FILE
+
+API = "https://previous-runs-api.open-meteo.com/v1/forecast"
+MODEL = "gfs_seamless"  # the US weather service's forecast
+
+# Only previous_day2: the value forecast 48 hours before the hour it describes.
+# previous_day1 can include forecasts made after the 10 AM deadline.
+VARIABLES = {
+    "temperature_2m_previous_day2": "Temperature",  # °F, 2 meters up
+    "wind_speed_80m_previous_day2": "Wind Speed",  # mph, 80 meters up
+}
+
+PARTS_DIR = DATA_DIR / "weather_parts"
+PAUSE_SECONDS = 1  # the service refuses requests that come too fast
+WAIT_SECONDS = 60
+MAX_TRIES = 4
+
+
+def download_part(latitude, longitude, first_day, last_day):
+    """Download one place for a few months. Times are asked for in UTC."""
+    settings = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "hourly": ",".join(VARIABLES),
+        "models": MODEL,
+        "start_date": f"{first_day:%Y-%m-%d}",
+        "end_date": f"{last_day:%Y-%m-%d}",
+        "timezone": "GMT",
+        "temperature_unit": "fahrenheit",
+        "wind_speed_unit": "mph",
+    }
+    for attempt in range(1, MAX_TRIES + 1):
+        response = requests.get(API, params=settings, timeout=60)
+        # 429 means "too many requests", so wait before asking again.
+        if response.status_code != 429 or attempt == MAX_TRIES:
+            break
+        print(f"  Asked to slow down: {response.text.strip()} Waiting {WAIT_SECONDS}s")
+        time.sleep(WAIT_SECONDS)
+
+    if not response.ok:
+        raise RuntimeError(f"Open-Meteo error {response.status_code}: {response.text}")
+
+    hourly = pd.DataFrame(response.json()["hourly"]).rename(columns=VARIABLES)
+    hourly.insert(0, "Interval Start", pd.to_datetime(hourly.pop("time"), utc=True))
+    return hourly
+
+
+def find_gaps(weather):
+    """List every run of blank hours: the place, what is blank, and from when to when."""
+    gaps = []
+    for place, rows in weather.groupby("Place"):
+        rows = rows.sort_values("Interval Start")
+        for column in VARIABLES.values():
+            blank = rows[column].isna()
+            # The number goes up each time we switch between blank and filled in,
+            # so every unbroken run of blanks gets a number of its own.
+            run = (blank != blank.shift()).cumsum()
+            for _, hours in rows[blank].groupby(run[blank])["Interval Start"]:
+                gaps.append((column, hours.min(), hours.max(), len(hours), place))
+    return pd.DataFrame(gaps, columns=["Column", "From", "To", "Hours", "Place"])
+
+
+def main():
+    start = pd.Timestamp(f"{FIRST_YEAR}-01-01", tz=TEXAS_TIME)
+    end = pd.Timestamp.now(tz=TEXAS_TIME).normalize() + pd.DateOffset(days=1)
+    expected = pd.date_range(start, end, freq="h", inclusive="left")
+
+    # Texas is behind UTC, so its last evening falls on the next UTC day.
+    last_day = end.tz_convert("UTC").tz_localize(None).normalize()
+    quarters = pd.date_range(f"{FIRST_YEAR}-01-01", last_day, freq="QS")
+
+    PARTS_DIR.mkdir(parents=True, exist_ok=True)
+    parts = []
+    for place, latitude, longitude in [*CITIES.values(), *WIND_AREAS]:
+        for first in quarters:
+            last = min(first + pd.DateOffset(months=3, days=-1), last_day)
+            path = PARTS_DIR / f"{MODEL}_{place}_{first:%Y-%m-%d}.csv"
+            if path.exists():
+                part = pd.read_csv(path, parse_dates=["Interval Start"])
+            else:
+                part = download_part(latitude, longitude, first, last)
+                time.sleep(PAUSE_SECONDS)
+                # The current quarter is still growing, so don't keep it.
+                if last < last_day:
+                    part.to_csv(path, index=False)
+            parts.append(part.assign(Place=place))
+        print(f"{place} done", flush=True)
+
+    weather = pd.concat(parts, ignore_index=True)
+    weather["Interval Start"] = weather["Interval Start"].dt.tz_convert(TEXAS_TIME)
+    weather = weather[weather["Interval Start"].isin(expected)]
+    weather = weather.sort_values(["Interval Start", "Place"])
+    weather[["Interval Start", "Place", *VARIABLES.values()]].to_csv(WEATHER_FILE, index=False)
+    print(f"Saved {len(weather):,} rows to {WEATHER_FILE}")
+
+    places = weather["Place"].nunique()
+    print(f"\nHours expected: {len(expected):,} x {places} places")
+    print(f"Hours missing:  {len(expected) * places - len(weather)}")
+    print(f"Duplicates:     {weather.duplicated(['Interval Start', 'Place']).sum()}")
+
+    print("\nGaps, where the service has the hour but no forecast for it")
+    gaps = find_gaps(weather)
+    for (column, first, last, hours), group in gaps.groupby(["Column", "From", "To", "Hours"]):
+        print(f"  {column}: {first:%Y-%m-%d %H:%M} to {last:%Y-%m-%d %H:%M}, "
+              f"{hours} hours, {len(group)} places")
+    if gaps.empty:
+        print("  none")
+
+
+if __name__ == "__main__":
+    main()
