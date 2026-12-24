@@ -143,9 +143,9 @@ export async function mount(root) {
         `expensive 5% of hours, against ${formatPrice(normal.bot)} in the rest.`;
       line.hidden = false;
     })),
-    attempt(loadIndex().then(({ newest }) => {
+    attempt(loadIndex().then(({ lastHour }) => {
       root.querySelector('.newest').textContent =
-        `They run through ${formatDay(dayOf(newest.hour), { month: 'long', day: 'numeric', year: 'numeric' })}.`;
+        `They run through ${formatDay(dayOf(lastHour), { month: 'long', day: 'numeric', year: 'numeric' })}.`;
     })),
   ]);
 }

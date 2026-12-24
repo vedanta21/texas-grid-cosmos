@@ -61,7 +61,6 @@ def export(prices, uri, folder):
         "zones": [zone_place(zone) for zone in CITIES],
         "months": months,
         "lastHour": hour_codes(prices["Interval Start"]).iloc[-1],
-        "newest": priciest_hour(prices[price_days == price_days.iloc[-1]]),
         "uri": priciest_hour(uri),
         "jumps": [priciest_hour(prices[price_days == day]) for day in JUMP_DAYS],
     }

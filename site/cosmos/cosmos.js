@@ -4,6 +4,7 @@ import {
   clockHour, dayOf, formatDay, formatHour, loadForecasts, loadIndex, loadMonth, monthAfter, monthOf,
 } from '../js/data.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
+import { loadNow } from '../js/now.js';
 import { averageOf, formatPrice, moodAt } from '../js/scale.js';
 import { setMood, stage } from '../sky/sky.js';
 import { openTexas } from '../texas/texas.js';
@@ -42,8 +43,9 @@ export async function mount(root) {
   const [index, texas] = await Promise.all([loadIndex(), openTexas()]);
   const { zones } = index;
 
-  // Open where you left off, or on the newest day at its most expensive hour.
-  const firstHour = lastHour ?? index.newest.hour;
+  // Open where you left off, or on the hour it is now, as on the home page. That way
+  // the stars and the sky stay the same while the camera flies in.
+  const firstHour = lastHour ?? (await loadNow()).code;
   let month = await loadMonth(monthOf(firstHour)); // the month on show
   let at = month.hours.indexOf(firstHour); // which hour of that month
   if (signal.aborted) return; // you left while the files were loading
