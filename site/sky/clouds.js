@@ -196,6 +196,7 @@ export function createClouds(scene, time) {
   scene.add(backdrop);
 
   const { slid } = backdrop.material.uniforms;
+  let blank = true; // a picture of a new size starts out empty
   return {
     uniforms,
 
@@ -204,6 +205,7 @@ export function createClouds(scene, time) {
       picture.setSize(Math.round((short * width) / height), Math.round(short));
       uniforms.size.value.set(picture.width, picture.height);
       uniforms.aspect.value = width / height;
+      blank = true;
     },
 
     paint(renderer, shift) {
@@ -211,13 +213,15 @@ export function createClouds(scene, time) {
       renderer.setRenderTarget(picture);
       renderer.render(canvas, lens);
       renderer.setRenderTarget(null);
+      blank = false;
     },
 
-    // Slide the last painting along with the view. Says when it's gone too far.
+    // Slide the last painting along with the view. Says when a new one is needed,
+    // because there isn't one yet or it has gone too far.
     follow(shift) {
       slid.value.copy(shift).sub(uniforms.shift.value).multiplyScalar(SLIDE);
       slid.value.x /= uniforms.aspect.value;
-      return slid.value.length() > (MARGIN - 1) / 4;
+      return blank || slid.value.length() > (MARGIN - 1) / 4;
     },
   };
 }

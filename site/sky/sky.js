@@ -72,6 +72,7 @@ export function startSky(canvas) {
     if (place) setPlace(place); // a turned phone needs a different one
     for (const part of parts) part.resize?.(stage.size);
     redraw();
+    draw(); // a canvas goes blank when its size changes, so fill it before anyone sees that
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -221,10 +222,14 @@ function frame(time) {
   stars.far.value = now.stars * (1 - 0.5 * now.dim) * now.dawn * number('--sky-stars');
   stars.dust.value = now.stars * (1 - now.dim) * now.dawn;
 
-  // The clouds drift so slowly that painting them 12 times a second is plenty. In
-  // between, the last painting slides along with the view.
-  const often = breath || easing ? 2 : 5;
-  if (clouds.follow(shift.value) || drawn++ % often === 0 || stage.motion.reduced) {
+  // The clouds drift so slowly that painting them 12 times a second is plenty.
+  draw(stage.motion.reduced ? 1 : breath || easing ? 2 : 5);
+}
+
+// Put everything on screen. The clouds get a new painting every so many drawings. In
+// between, the last one slides along with the view.
+function draw(often = 1) {
+  if (clouds.follow(shift.value) || drawn++ % often === 0) {
     clouds.paint(renderer, shift.value);
     clouds.follow(shift.value);
   }
