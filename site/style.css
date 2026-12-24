@@ -300,6 +300,27 @@ tbody th {
 
 /* The menu at the top of every section */
 
+/* Out of sight until the Tab key reaches it. */
+.past-menu {
+  position: fixed;
+  top: 0.5rem;
+  left: var(--side);
+  z-index: 4;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--hairline);
+  background: var(--raised);
+  color: var(--starlight);
+}
+
+.past-menu:not(:focus-visible) {
+  transform: translateY(-200%);
+}
+
+main:focus {
+  outline: none;
+}
+
 header {
   position: sticky;
   top: 0;

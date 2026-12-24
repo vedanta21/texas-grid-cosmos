@@ -68,5 +68,8 @@ async function openSection() {
   }
 }
 
+// The Tab key's first stop. It jumps over the menu to the page itself.
+document.querySelector('.past-menu').addEventListener('click', () => main.focus({ preventScroll: true }));
+
 window.addEventListener('hashchange', openSection);
 openSection();
