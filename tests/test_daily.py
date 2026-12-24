@@ -195,5 +195,18 @@ def test_ercots_own_forecasts_are_saved_even_when_the_rest_fails(monkeypatch):
     assert done == ["ERCOT's forecasts"]
 
 
+# The last hour of a 25-hour day is an hour later than usual, and so is its weather forecast.
+@pytest.mark.parametrize("day, hour", [("2026-12-25", 6), ("2027-11-07", 7), ("2027-11-08", 6), ("2027-03-14", 5), ("2027-03-15", 6)])
+def test_it_says_when_the_weather_will_be_out(monkeypatch, capsys, day, hour):
+    day = pd.Timestamp(day, tz="US/Central")
+    before = day - pd.DateOffset(days=1)
+    assert daily.weather_ready_at(day) == before.replace(hour=hour)
+    for name in ("load_prices", "load_weather"):
+        monkeypatch.setattr(daily, name, lambda: None)
+    monkeypatch.setattr(daily, "still_missing", lambda *_: "some of the weather forecasts it needs")
+    daily.make_live_forecast(before)
+    assert f"Run this again on {before:%A} between {hour} and 10 AM, Texas time." in capsys.readouterr().out
+
+
 def test_the_bot_uses_every_input_it_waits_for():
     assert {"city_temperature", "panhandle_wind", "price_1_days_ago"} <= set(BOT_INPUTS)

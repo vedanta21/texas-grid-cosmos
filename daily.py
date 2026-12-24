@@ -6,9 +6,9 @@ power, before they're taken down.
 Usage: .venv/bin/python daily.py
 
 Run it once a day between 6 and 10 AM Texas time. By 6, the last weather forecast
-the bot needs is out. At 10, the auction for the next day closes, and a forecast
-made after that wouldn't count. Running it again is harmless: a day that already has
-its forecast is left alone.
+the bot needs is out. (It's 7 once a year, for the day the clocks go back.) At 10, the
+auction for the next day closes, and a forecast made after that wouldn't count. Running it
+again is harmless: a day that already has its forecast is left alone.
 """
 
 import traceback
@@ -22,13 +22,14 @@ import export_site_data
 import spikes
 from bot import walk_forward
 from bot_report import add_simple_guesses, grade, keep_shared_hours
-from inputs import add_blank_day, build_inputs, check_no_late_inputs
+from inputs import add_blank_day, build_inputs, check_no_late_inputs, forecast_known_at
 from live_record import (
     add_chances_to_record,
     add_forecast,
     add_ranges_to_record,
     deadline_for,
     has_forecast,
+    hours_in,
     load_chances,
     load_live,
     load_ranges,
@@ -40,14 +41,18 @@ from prices import load_prices, load_weather, texas_now
 from ranges import add_ranges
 
 
+def weather_ready_at(day):
+    """When the last weather forecast for a day is out: 6 AM the day before, or 7 AM if the clocks go back that day."""
+    return forecast_known_at(pd.Series(hours_in(day))).max()
+
+
 def still_missing(prices, weather, day):
     """Say what the bot needs that isn't out yet, or None if it has everything."""
     end = day + pd.DateOffset(days=1)
     if prices["Interval Start"].max() < day - pd.Timedelta(hours=1):
         return "the prices for the day before it"
-    hours = len(pd.date_range(day, end, freq="h", inclusive="left"))
     ready = weather[(weather["Interval Start"] >= day) & (weather["Interval Start"] < end)].dropna()
-    if len(ready) < hours * (len(CITIES) + len(WIND_AREAS)):
+    if len(ready) < len(hours_in(day)) * (len(CITIES) + len(WIND_AREAS)):
         return "some of the weather forecasts it needs"
     return None
 
@@ -90,7 +95,7 @@ def make_live_forecast(now):
     missing = still_missing(prices, weather, day)
     if missing:
         print(f"Too early to forecast {name}: {missing} aren't out yet.")
-        print(f"Run this again on {deadline_for(day):%A} between 6 and 10 AM, Texas time.")
+        print(f"Run this again on {deadline_for(day):%A} between {weather_ready_at(day).hour} and 10 AM, Texas time.")
         return
     # Writing something down checks the clock again, and refuses if it's too late.
     if not has_forecast(load_live(), day):
