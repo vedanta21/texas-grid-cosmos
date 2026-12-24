@@ -105,6 +105,12 @@ const PAGE = /* html */ `
         <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, converted to Texas time.
       </li>
       <li>
+        Why West Texas costs more after dark:
+        <a href="https://modoenergy.com/research/en/ercot-power-prices-2024-energy-arbitrage-ancillary-services-hub-load-zone-west-north-south-houston-panhandle">Modo Energy's study of 2024 prices</a>
+        and the state's
+        <a href="https://interchange.puc.texas.gov/Documents/34677_24_1525404.PDF">2024 market report</a>.
+      </li>
+      <li>
         Map lines:
         <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">US Census Bureau</a>.
       </li>

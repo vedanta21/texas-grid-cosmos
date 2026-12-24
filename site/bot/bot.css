@@ -499,6 +499,20 @@
   left: calc(var(--to) + 1rem);
 }
 
+/* The gap between West Texas and Houston has a smaller copy of the day's chart. */
+
+.bot .gap .day-chart {
+  height: 18rem;
+  margin-top: 0.25rem;
+}
+
+.bot .gap .at-hour {
+  min-height: 2lh; /* the words change as you move along the chart, but the page stays put */
+  margin-top: 0.75rem;
+  color: var(--starlight);
+  text-wrap: pretty;
+}
+
 /* The chance of a spike: the star is what it said, and the dot is how often it happened. */
 
 .bot .spikes li {

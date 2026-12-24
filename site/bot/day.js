@@ -24,6 +24,7 @@ export function readDay(day, zone, forecasts, prices) {
     const forecast = bot?.forecast[i] ?? null;
     return {
       code,
+      hour: clockHour(code),
       forecast,
       low: bot?.low[i] ?? null, // the ends of its likely range
       high: bot?.high[i] ?? null,

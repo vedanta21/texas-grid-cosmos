@@ -4,16 +4,17 @@
 // them into words.
 
 import {
-  capitalize, clockHour, dayOf, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
+  capitalize, clockHour, dayOf, formatClock, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
 } from '../js/data.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeInside, describeLive,
-  describeBrier, describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeSpike,
-  describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour, signed,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeGapAverages, describeGapHour,
+  describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
+  describeRanges, describeScore, describeSpike, describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
+  signed,
 } from './words.js';
 
 const PAGE = /* html */ `
@@ -113,6 +114,27 @@ const PAGE = /* html */ `
         <p class="rules small"></p>
       </div>
       <div class="scores"></div>
+    </section>
+
+    <section class="gap split">
+      <div>
+        <h2>West Texas against Houston</h2>
+        <p class="averages"></p>
+        <p>
+          West Texas is usually cheaper while its solar farms are running. At night it usually costs more, because its oil
+          fields never stop and it has to bring power in.
+        </p>
+      </div>
+      <div>
+        <div class="day-chart">
+          <div class="drawing"></div>
+          <span class="here">${STAR}</span>
+          <input class="explorer" type="range" min="0" aria-label="Hour of the day">
+        </div>
+        <p class="at-hour"></p>
+        <p class="small">Each dot is the middle gap at that hour over the test year. The line is Polaris's middle forecast.</p>
+        <p class="scored"></p>
+      </div>
     </section>
 
     <section class="worst split">
@@ -355,6 +377,7 @@ export async function mount(root) {
   showRanges(find('.sure'), bot.test.range);
   showSpikes(find('.spikes'), bot.test.spike);
   showWorth(find('.worth'), bot.test.battery, index.zones);
+  showGap(find('.gap'), bot.test.gap, signal);
 
   const farthest = Math.max(...bot.test.worst.flatMap(({ forecast, real }) => [forecast, real]));
   for (const worst of bot.test.worst) {
@@ -499,4 +522,21 @@ function showWorth(section, battery, zones) {
   const nameOf = (id) => zones.find((zone) => zone.id === id).name;
   const lines = drawLines({ perfect, bot, typical, last_week, yesterday }, perfect, (amount) => formatPrice(amount, true));
   section.querySelector('.scores').append(paragraph(describeBattery(battery)), lines, paragraph(describeBatteryZones(battery, nameOf)));
+}
+
+// West Texas's price minus Houston's at each hour of the day, with the same marks as the
+// day's chart: the line is the middle forecast, and each point is the middle real gap.
+function showGap(section, gap, signal) {
+  const rows = gap.real.map((real, hour) => ({ hour, real, forecast: gap.forecast[hour], low: null, high: null }));
+  const sides = { above: 'West Texas costs more', below: ['Houston', 'costs more'] };
+  const chart = createDayChart(section.querySelector('.day-chart'), { onPick: showHour, signal, sides });
+  function showHour(hour) {
+    const told = describeGapHour(formatClock(hour), gap.real[hour], gap.forecast[hour]);
+    section.querySelector('.at-hour').textContent = keepTogether(told);
+    chart.pick(hour, told);
+  }
+  section.querySelector('.averages').textContent = describeGapAverages(gap);
+  section.querySelector('.scored').textContent = describeGapRecord(gap);
+  chart.show(rows, 0);
+  showHour(14); // the middle of the afternoon, when the gap is near its widest
 }

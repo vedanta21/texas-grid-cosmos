@@ -30,6 +30,7 @@ python3 -m venv .venv
 .venv/bin/python battery.py
 .venv/bin/python ranges.py
 .venv/bin/python spikes.py
+.venv/bin/python gap.py
 .venv/bin/python -m pytest
 ```
 
@@ -56,8 +57,9 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
 - **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
   and warmer as its power gets more expensive. Click one to see its whole day.
 - **Bot** puts Polaris's forecast and its likely range next to the real price for any day,
-  gives the chance of a price spike, says why it predicted that, lists its worst misses and
-  shows what its forecasts are worth to a battery.
+  gives the chance of a price spike, says why it predicted that, lists its worst misses,
+  shows what its forecasts are worth to a battery, and how West Texas and Houston swap places
+  every day.
 - **Trading Floor** is a market-making game on a hidden past day, against Polaris.
 - **Prediction Market** is play-money betting on hidden past days, against Polaris.
 - **Planner** finds the cheapest hours of a day to run something, and the hours when wind and
@@ -140,6 +142,11 @@ hours for all three. Expensive hours are the top 5% in each zone.
   of the time, 10% happened 8%, 26% happened 25%, 49% happened 50%, 66% happened 69% and 91%
   happened 93%. Their Brier score, the average squared gap between the chance and what
   happened, is 0.062. Going by the day before scores 0.087, and lower is better (`spikes.py`).
+- West Texas and Houston paid almost the same on average over the test year, $35.90 and
+  $35.36, but hour by hour they trade places. West Texas is usually about $8 cheaper in the
+  early afternoon and $3 to $5 dearer at night. A model trained on that gap misses it by $7.11.
+  Subtracting Polaris's two forecasts misses by $7.90, and going by the day before misses by
+  $11.72. When the gap is $2 or more, it gets the cheaper side right 91% of the time (`gap.py`).
 - The Prediction Market's odds hold up too. Asked every kind of question about every zone and
   day, 14,280 in all, Polaris was 80% sure on average and right 80% of the time (`games.py`).
 - In dollars, a simulated 1 MW battery that goes by Polaris would have made $31,163 in the

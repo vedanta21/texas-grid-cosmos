@@ -1,16 +1,18 @@
 // The day's chart. A fine line is Polaris's forecast, with its likely range shaded
 // around it, and each point is a real price landing on it. The thin line between the
-// forecast and the point is the miss.
+// forecast and the point is the miss. The gap between two zones uses the same chart.
 
-import { clockHour, formatClock } from '../js/data.js';
+import { formatClock } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
 import { formatPrice } from '../js/scale.js';
 import { makeSvg as make } from '../js/svg.js';
 
 const EDGE = { top: 34, right: 10, bottom: 30, left: 62 };
 
-// onPick is called with the place in the day of whichever hour you point at.
-export function createDayChart(holder, { onPick, signal }) {
+// onPick is called with the place in the day of whichever hour you point at. sides says
+// what it means to be above and below $0, if the chart needs to. (below is two lines, so
+// it stays clear of the points on a small phone.)
+export function createDayChart(holder, { onPick, signal, sides }) {
   const find = (selector) => holder.querySelector(selector);
   const explorer = find('.explorer');
   let rows = null; // the day on show, one row for each hour
@@ -41,18 +43,25 @@ export function createDayChart(holder, { onPick, signal }) {
       svg.append(make('line', { x1: EDGE.left, x2: width - EDGE.right, y1: y(tick), y2: y(tick), class: tick === 0 ? 'zero' : 'rule' }));
       svg.append(words(EDGE.left - 12, y(tick) + 5, formatPrice(tick, Number.isInteger(tick)), 'end'));
     }
-    rows.forEach(({ code }, i) => {
-      const hour = clockHour(code);
+    rows.forEach(({ hour }, i) => {
       if (hour % (width > 700 ? 3 : 6)) return;
       svg.append(words(x(i), height - 5, hour === 12 ? 'Noon' : formatClock(hour), 'middle'));
     });
 
-    const range = make('path', { d: rangePath(rows, x, y), class: 'range', mask: 'url(#range-edges)' });
-    const edges = fadeOut(
-      { x: EDGE.left, y: EDGE.top - 8, width: width - EDGE.left - EDGE.right, height: floor - EDGE.top + 16 },
-      rows.some((row) => row.high !== null && y(row.high) < EDGE.top - 8),
-      rows.some((row) => row.low !== null && y(row.low) > floor + 8),
-    );
+    if (sides) {
+      svg.append(words((EDGE.left + width - EDGE.right) / 2, EDGE.top + 20, sides.above, 'middle'));
+      sides.below.forEach((line, i) => svg.append(words(EDGE.left + 4, floor - 28 + i * 18, line, 'start')));
+    }
+
+    if (rows.some((row) => row.low !== null)) {
+      const range = make('path', { d: rangePath(rows, x, y), class: 'range', mask: 'url(#range-edges)' });
+      const edges = fadeOut(
+        { x: EDGE.left, y: EDGE.top - 8, width: width - EDGE.left - EDGE.right, height: floor - EDGE.top + 16 },
+        rows.some((row) => row.high !== null && y(row.high) < EDGE.top - 8),
+        rows.some((row) => row.low !== null && y(row.low) > floor + 8),
+      );
+      svg.append(...edges, range);
+    }
 
     const crosshair = make('line', { y1: EDGE.top, y2: floor, class: 'crosshair' });
     const misses = make('g', { class: 'misses' });
@@ -65,7 +74,7 @@ export function createDayChart(holder, { onPick, signal }) {
       misses.append(make('line', { x1: x(i), x2: x(i), y1: y(forecast), y2: y(real), style: `--at: ${i}` }));
     });
     const ring = make('circle', { r: 11, class: 'ring' });
-    svg.append(...edges, range, crosshair, misses, make('path', { d: linePath(rows, x, y), class: 'forecast' }), points, ring);
+    svg.append(crosshair, misses, make('path', { d: linePath(rows, x, y), class: 'forecast' }), points, ring);
     find('.drawing').replaceChildren(svg);
 
     drawing = { svg, width, height, x, y, crosshair, ring };

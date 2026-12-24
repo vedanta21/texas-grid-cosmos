@@ -7,9 +7,9 @@ import { test } from 'node:test';
 import { pricesToFit } from '../site/bot/chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeInside, describeLive,
-  describeBrier, describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeSpike,
-  describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeGapAverages, describeGapHour,
+  describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
+  describeRanges, describeScore, describeSpike, describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
 
 // In the order the files use.
@@ -462,6 +462,60 @@ test('counting the spikes in the price files gives the same record as the page',
     assert.equal(days, spike.groups[i].days);
     assert.ok(Math.abs(said / days - spike.groups[i].said) < 0.001 && Math.abs(happened / days - spike.groups[i].happened) < 0.001);
   });
+});
+
+test('the gap between West Texas and Houston is told as more or less, never with a minus sign', () => {
+  assert.equal(describeGapHour('2 PM', -8.42, -8.97), 'At 2 PM, West Texas usually paid $8.42 less than Houston. Polaris usually said $8.97 less.');
+  assert.equal(describeGapHour('8 AM', 0.29, -0.67), 'At 8 AM, West Texas usually paid $0.29 more than Houston. Polaris usually said $0.67 less.');
+  const record = describeGapRecord({ small: 2, miss: { bot: 7.11, yesterday: 11.72 }, right_side: { bot: 0.908, yesterday: 0.781 } });
+  assert.match(record, /it missed by \$7\.11 on average, and going by the day before missed by \$11\.72\./);
+  assert.match(record, /When the gap was \$2 or more, Polaris got the cheaper side right 91% of the time, against 78%\.$/);
+});
+
+test('working out the gap from the price files gives the same numbers as the page', { skip: missingData }, () => {
+  const { gap, first, last } = load('bot.json').test;
+  const [west, houston] = ['LZ_WEST', 'LZ_HOUSTON'];
+  const real = Array.from({ length: 24 }, () => []); // every gap at each hour of the day
+  const paid = { west: [], houston: [] };
+  let [missed, big, right] = [0, 0, 0];
+  for (const name of files) {
+    const month = load(name);
+    const prices = load(name.replace('bot-', ''));
+    prices.hours.forEach((code, i) => {
+      const day = code.slice(0, 10);
+      if (day < first || day > last) return;
+      paid.west.push(prices.real[west][i]);
+      paid.houston.push(prices.real[houston][i]);
+      const at = month.hours.indexOf(code);
+      if (at === -1) return; // Polaris has no forecast for the spring hours with nothing to look back at
+      const now = prices.real[west][i] - prices.real[houston][i];
+      const before = month.zones[west].yesterday[at] - month.zones[houston].yesterday[at];
+      real[Number(code.slice(11, 13))].push(now);
+      missed += Math.abs(now - before);
+      if (Math.abs(now) < gap.small) return;
+      big += 1;
+      right += now > 0 === before > 0;
+    });
+  }
+  const total = (list) => list.reduce((sum, one) => sum + one, 0);
+  const near = (counted, shown, room, what) => assert.ok(Math.abs(counted - shown) <= room, `${what}: counted ${counted}, but the page says ${shown}`);
+  const hours = total(real.map((list) => list.length));
+  assert.equal(hours, gap.hours);
+  near(total(paid.west) / paid.west.length, gap.average.west, 0.0051, 'West Texas on average');
+  near(total(paid.houston) / paid.houston.length, gap.average.houston, 0.0051, 'Houston on average');
+  near(missed / hours, gap.miss.yesterday, 0.0051, 'the miss of the day before');
+  near(right / big, gap.right_side.yesterday, 0.001, 'the side the day before names');
+  real.forEach((list, hour) => {
+    const sorted = list.toSorted((a, b) => a - b);
+    const [low, high] = [sorted[Math.floor((sorted.length - 1) / 2)], sorted[Math.ceil((sorted.length - 1) / 2)]];
+    near((low + high) / 2, gap.real[hour], 0.0051, `the middle gap at ${hour}:00`);
+  });
+  // The page says the two are almost the same on average, that West Texas is cheaper in the
+  // middle of the day, and that it costs more at night.
+  assert.match(describeGapAverages(gap), /paid almost the same on average: \$\d+\.\d\d in West Texas and \$\d+\.\d\d in Houston\./);
+  assert.ok(Math.abs(gap.average.west - gap.average.houston) < 1);
+  assert.ok(gap.real.slice(9, 17).every((dollars) => dollars < 0));
+  assert.ok([...gap.real.slice(0, 7), ...gap.real.slice(19)].every((dollars) => dollars > 0));
 });
 
 test('every blank forecast in March is explained by the clocks', { skip: missingData }, () => {

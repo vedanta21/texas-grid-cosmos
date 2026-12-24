@@ -276,6 +276,28 @@ export function describeBrier({ brier: { bot, yesterday, how_often: howOften } }
   );
 }
 
+// The gap between two zones' prices: West Texas minus Houston. The middle gap is the one
+// in the middle when a year of them is put in order, so "usually" fits it.
+export function describeGapAverages({ average: { west, houston } }) {
+  return (
+    `Over the test year the two paid almost the same on average: ${formatPrice(west)} in West Texas and ${formatPrice(houston)} ` +
+    "in Houston. Hour by hour, they part ways. When the power lines between them are full, cheap power can't get across."
+  );
+}
+
+export function describeGapHour(hour, real, forecast) {
+  const more = (dollars) => `${formatPrice(Math.abs(dollars))} ${dollars > 0 ? 'more' : 'less'}`;
+  return `At ${hour}, West Texas usually paid ${more(real)} than Houston. Polaris usually said ${more(forecast)}.`;
+}
+
+export function describeGapRecord({ small, miss, right_side: right }) {
+  return (
+    `Polaris has a model just for this gap. In replays of the test year it missed by ${formatPrice(miss.bot)} on average, and going ` +
+    `by the day before missed by ${formatPrice(miss.yesterday)}. When the gap was ${formatPrice(small, true)} or more, Polaris got the ` +
+    `cheaper side right ${percent(right.bot)} of the time, against ${percent(right.yesterday)}.`
+  );
+}
+
 // What the forecasts were worth to a battery that buys low and sells high.
 export function describeBattery({ made }) {
   const { perfect, bot, ...guesses } = made;

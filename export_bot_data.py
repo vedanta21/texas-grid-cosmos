@@ -16,6 +16,7 @@ import math
 
 import pandas as pd
 
+import gap
 from bot import INPUT_GROUPS, TEST_END, TEST_START
 from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries
 from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
@@ -23,11 +24,12 @@ from live_record import deadline_for
 from places import CITIES
 from prices import TEXAS_TIME
 from ranges import PROMISE, add_ranges, held
+from score import mean_absolute_error
 from score_report import mark_expensive
 from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -252,7 +254,24 @@ def spike_record(replays, prices):
     }
 
 
-def summary(replays, live, prices, months):
+def gap_record(gaps, prices):
+    """How well the gap between West Texas and Houston was forecast in the test, and what a usual day looks like."""
+    test = gap.in_the_test(gaps)
+    usual = gap.middle_day(test)
+    names = {"bot": "Forecast", "yesterday": "Yesterday", "last_week": "Last Week"}
+    paid = gap.in_the_test(prices).groupby("Location")["SPP"].mean()
+    return {
+        "hours": len(test),
+        "small": gap.SMALL_GAP,
+        "average": {"west": round(paid[gap.WEST], 2), "houston": round(paid[gap.HOUSTON], 2)},
+        "miss": {name: round(mean_absolute_error(test["Real"], test[column]), 2) for name, column in names.items()},
+        "right_side": {name: round(float(gap.right_side(test["Real"], test[column])), 3) for name, column in names.items()},
+        "real": numbers(usual["Real"]),
+        "forecast": numbers(usual["Forecast"]),
+    }
+
+
+def summary(replays, live, gaps, prices, months):
     """What the site says about the bot's record. Replays and live never mix."""
     graded = keep_shared_hours(add_simple_guesses(replays, prices))
     in_test = graded["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
@@ -285,6 +304,7 @@ def summary(replays, live, prices, months):
             "scores": scores(test),
             "range": range_record(test, around_yesterday),
             "spike": spike_record(replays, prices),
+            "gap": gap_record(gaps, prices),
             "battery": battery_money(test),
             "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
             "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
@@ -322,11 +342,11 @@ def check_games(trading, questions):
             raise ValueError("An answer must be true or false.")
 
 
-def export_bot(replays, live, live_chances, prices, trading, questions, folder):
+def export_bot(replays, live, live_chances, gaps, prices, trading, questions, folder):
     months = month_files(choose_shown(replays, live), choose_chances(replays, live, live_chances), prices)
     check_games(trading, questions)
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")
-    save(summary(replays, live, prices, months), folder / "bot.json")
+    save(summary(replays, live, gaps, prices, months), folder / "bot.json")
     save({"schema_version": SCHEMA_VERSION, "days": trading}, folder / "trading.json")
     save({"schema_version": SCHEMA_VERSION, "questions": questions}, folder / "questions.json")
