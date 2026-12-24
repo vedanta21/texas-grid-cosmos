@@ -143,7 +143,7 @@
 }
 
 .trade[data-guide] :is(h1, .account, .line, label, .both, .action) {
-  opacity: 0.65;
+  opacity: 0.85; /* any dimmer, and the small labels are hard to read */
 }
 
 .trade[data-guide="clue"] h1.latest,

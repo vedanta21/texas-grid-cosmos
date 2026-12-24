@@ -3,7 +3,9 @@
 // Python made every number here. This page only lines them up, draws them and puts
 // them into words.
 
-import { clockHour, dayOf, formatDay, loadBot, loadForecasts, loadIndex, loadMonth, monthOf } from '../js/data.js';
+import {
+  capitalize, clockHour, dayOf, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
+} from '../js/data.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
@@ -269,7 +271,7 @@ export async function mount(root) {
     const row = rows[i];
     place.hour = row.code;
     const codes = rows.map((other) => other.code);
-    const name = nameHour(row.code, codes);
+    const name = capitalize(nameHour(row.code, codes));
     const said = row.forecast === null ? 'No forecast' : formatPrice(row.forecast);
     const real = row.real === null ? noPrice : formatPrice(row.real);
     const miss = describeMiss(row.forecast, row.real);
@@ -292,7 +294,7 @@ export async function mount(root) {
         const line = document.createElement('tr');
         line.innerHTML = '<th scope="row"></th><td></td><td></td><td></td><td></td>';
         const cells = [
-          nameHour(code, codes),
+          capitalize(nameHour(code, codes)),
           forecast === null ? 'None' : formatPrice(forecast),
           describeRange(row).replace(' to', '\u00a0to'), // two lines at most
           real === null ? noPrice : formatPrice(real),
@@ -357,9 +359,6 @@ export async function mount(root) {
 
   await goTo({});
 }
-
-// Never split "3 AM" or "too high" over two lines.
-const keepTogether = (text) => text.replace(/ (AM|PM|high|low)\b/g, '\u00a0$1');
 
 // The steps from the typical price to the forecast, one for each group of inputs.
 // Each one starts where the last one ended, so the dollars visibly add up.

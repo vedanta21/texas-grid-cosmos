@@ -175,10 +175,6 @@
   visibility: hidden;
 }
 
-.plan :is(.reading, tbody th)::first-letter {
-  text-transform: uppercase;
-}
-
 .plan .star-chart {
   position: relative;
   height: clamp(18rem, 42vh, 26rem);

@@ -109,10 +109,6 @@
   white-space: nowrap;
 }
 
-.bot :is(.hour dd, tbody th)::first-letter {
-  text-transform: uppercase;
-}
-
 /* A small sample of each mark, so these numbers are also the chart's key. */
 .bot .reading dt::before {
   display: inline-block;

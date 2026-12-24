@@ -5,7 +5,9 @@
 // sun and demand, for the newest day there is. While that day has no prices yet, it also
 // says when Polaris expects them to be lowest.
 
-import { dayOf, formatDay, loadForecasts, loadGrid, loadIndex, loadMonth, monthOf, readTime } from '../js/data.js';
+import {
+  capitalize, dayOf, formatDay, keepTogether, loadForecasts, loadGrid, loadIndex, loadMonth, monthOf, readTime,
+} from '../js/data.js';
 import { POLARIS } from '../js/polaris.js';
 import { formatPrice } from '../js/scale.js';
 import { averagePrice, describePlan, nameHours, planHours } from './hours.js';
@@ -217,14 +219,12 @@ export async function mount(root) {
   await Promise.all([update(), cleanest]);
 }
 
-const keepTogether = (text) => text.replace(/ (AM|PM)/g, '\u00a0$1'); // never split "3 AM" over two lines
-
 // One row for each hour: its name, what cellsFor says, and whether you'd run then.
 function fillTable(body, codes, hours, cellsFor) {
   const rows = codes.map((_, hour) => {
     const row = document.createElement('tr');
     row.innerHTML = '<th scope="row"></th>';
-    row.firstChild.textContent = nameHours(codes, [hour]);
+    row.firstChild.textContent = capitalize(nameHours(codes, [hour]));
     for (const text of [...cellsFor(hour), hours.includes(hour) ? 'Run' : '']) row.insertCell().textContent = text;
     return row;
   });
@@ -335,7 +335,7 @@ function dayOfPrices(name, day, codes, prices) {
     start: prices.indexOf(Math.min(...prices)),
     say(hour) {
       const price = prices[hour];
-      const hours = nameHours(codes, [hour]);
+      const hours = capitalize(nameHours(codes, [hour]));
       const gap = `${formatPrice(Math.abs(price - average))} ${price < average ? 'below' : 'above'} the day's average`;
       return {
         title: `${hours}: ${formatPrice(price)} per MWh`,
@@ -367,7 +367,7 @@ function dayOfWindAndSun(day, codes, { wind, sun, both }) {
     start: both.indexOf(high),
     say(hour) {
       const shown = roundShares(both[hour], wind[hour]);
-      const hours = nameHours(codes, [hour]);
+      const hours = capitalize(nameHours(codes, [hour]));
       const parts = `${shown.wind}% from wind and ${shown.sun}% from sun`;
       return {
         title: `${hours}: ${shown.both}% wind and sun`,

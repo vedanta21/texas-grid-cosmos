@@ -29,6 +29,7 @@
   --title-size: clamp(2.5rem, 1.6rem + 3.4vw, 4.5rem);
   --lede-size: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem);
   --small-size: 0.875rem; /* nothing is ever smaller */
+  --halo: 0 0 4px var(--void); /* one layer of the darkness behind words */
 
   /* Space */
   --side: clamp(1rem, 2.6vw, 2.25rem); /* the page's left and right edges */
