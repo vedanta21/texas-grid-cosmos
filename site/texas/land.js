@@ -196,7 +196,7 @@ export function addBorder(group, texas, { screen, strength, width }) {
 }
 
 export function addConstellation(group, texas, { screen, strength, width, drawn, pixelRatio }) {
-  const ring = simplify(withoutInlets(mainland(texas)), 0.21);
+  const ring = simplify(withoutInlets(mainland(texas)), 0.24);
   const segments = ringSegments(ring);
   const lines = lineMesh(segments, { screen, strength, width, drawn, tint: color('--starlight') });
   lines.renderOrder = 2;
