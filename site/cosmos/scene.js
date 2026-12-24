@@ -9,7 +9,7 @@ import { watchSize, whenLeaving } from '../js/leaving.js';
 import { brightnessAt, colorAt, gapGlow, heightAt, hexToRgb, squeeze } from '../js/scale.js';
 import * as shaders from './shaders.js';
 
-const GROUND_SIZE = 16; // wide enough for Texas (11 by 11) and its glow
+const BORDER_COLOR = '#64759f'; // dim on purpose: the stars should be the brightest things here
 const GAP_COLOR = '#5fe8b8'; // green, which no star ever is
 const VIEW_ANGLE = 34; // degrees the camera sees from top to bottom
 const START_DIRECTION = new THREE.Vector3(0.04, 0.74, 1).normalize();
@@ -40,7 +40,7 @@ export function createScene(canvas, zones, texas, motion, signal) {
   };
 
   const skyPicture = addSky(renderer, scene, time, pixelRatio);
-  const landPicture = addGround(renderer, scene, texas, light);
+  addGround(scene, texas, light);
   const outline = addOutline(scene, texas);
   const stars = zones.map((zone) => addStar(scene, zone));
   const gaps = addGapLines(scene, stars);
@@ -119,6 +119,7 @@ export function createScene(canvas, zones, texas, motion, signal) {
       part.uniforms.glow.value = glow;
     }
     item.face.uniforms.size.value = 0.42 + glow * 0.95;
+    item.ring.material.color.setRGB(...color.map((part) => part * 0.5), THREE.SRGBColorSpace);
     light.starColor.value[i].fromArray(color);
     light.starGlow.value[i] = glow;
   }
@@ -201,7 +202,6 @@ export function createScene(canvas, zones, texas, motion, signal) {
       item.material?.dispose();
     });
     skyPicture.dispose();
-    landPicture.dispose();
     renderer.dispose();
     renderer.forceContextLoss(); // browsers allow only a few 3D views at once
   });
@@ -301,26 +301,20 @@ function addSky(renderer, scene, time, pixelRatio) {
   return picture;
 }
 
-function addGround(renderer, scene, texas, light) {
-  const picture = new THREE.CanvasTexture(paintTexas(texas));
-  picture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const plane = new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE).rotateX(-Math.PI / 2);
+function addGround(scene, texas, light) {
   const defines = { STARS: light.starPlace.value.length };
 
+  const shapes = texas.outline.map((ring) => new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))));
   const land = new THREE.Mesh(
-    plane,
+    new THREE.ShapeGeometry(shapes).rotateX(-Math.PI / 2), // lay it flat
     new THREE.ShaderMaterial({
       vertexShader: shaders.ground.vertex,
       fragmentShader: shaders.ground.fragment,
-      uniforms: { picture: { value: picture }, ...light },
+      uniforms: light,
       defines,
       side: THREE.DoubleSide,
       transparent: true,
       depthWrite: false,
-      // Cover what's behind the land, and add glow on top of it.
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   );
   land.renderOrder = 0;
@@ -341,43 +335,6 @@ function addGround(renderer, scene, texas, light) {
   );
   lines.renderOrder = 1;
   scene.add(lines);
-  return picture;
-}
-
-// Paint the land in red and the outline's glow in green. The graphics card
-// reads them as two separate layers.
-function paintTexas(texas) {
-  const pixels = 2048;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = pixels;
-  const pen = canvas.getContext('2d');
-  const toPixel = (value) => (value / GROUND_SIZE + 0.5) * pixels;
-
-  const shape = new Path2D();
-  for (const ring of texas.outline) {
-    ring.forEach(([x, y], i) => shape[i ? 'lineTo' : 'moveTo'](toPixel(x), toPixel(-y)));
-    shape.closePath();
-  }
-
-  pen.fillStyle = '#000';
-  pen.fillRect(0, 0, pixels, pixels);
-  pen.globalCompositeOperation = 'lighter';
-  pen.fillStyle = '#f00';
-  pen.fill(shape);
-  pen.lineJoin = 'round';
-
-  // Draw the outline off the edge of the canvas so only its soft shadow lands
-  // on it. Three shadows, wide to narrow, add up to a glow.
-  pen.translate(-2 * pixels, 0);
-  pen.shadowOffsetX = 2 * pixels;
-  pen.strokeStyle = '#000';
-  for (const [blur, width, strength] of [[260, 90, 0.34], [90, 34, 0.4], [26, 11, 0.62]]) {
-    pen.shadowBlur = blur;
-    pen.shadowColor = `rgb(0 255 0 / ${strength})`;
-    pen.lineWidth = width;
-    pen.stroke(shape);
-  }
-  return canvas;
 }
 
 function addOutline(scene, texas) {
@@ -389,7 +346,7 @@ function addOutline(scene, texas) {
   }
   const outline = new LineSegments2(
     new LineSegmentsGeometry().setPositions(corners),
-    new LineMaterial({ color: '#b9d3ff', linewidth: 1.5, depthTest: false }),
+    new LineMaterial({ color: BORDER_COLOR, linewidth: 1, depthTest: false }),
   );
   outline.renderOrder = 2;
   scene.add(outline);
@@ -423,14 +380,20 @@ function addStar(scene, zone) {
 
   const post = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), beam);
   const sprite = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), face);
-  for (const mesh of [post, sprite]) {
+  // A small ring on the ground marks the city.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.076, 0.094, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, ...GLOWING }),
+  );
+  ring.renderOrder = 3;
+  for (const mesh of [post, sprite, ring]) {
     mesh.position.set(zone.x, 0, -zone.y);
     mesh.frustumCulled = false; // the shaders move it, so don't guess if it's visible
     scene.add(mesh);
   }
   post.renderOrder = 4;
   sprite.renderOrder = 5;
-  return { beam, face, sprite, level: 0, target: 0, known: false };
+  return { beam, face, sprite, ring, level: 0, target: 0, known: false };
 }
 
 // One line for every pair of stars: 28 lines for 8 stars.

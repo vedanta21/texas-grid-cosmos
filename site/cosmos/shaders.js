@@ -44,9 +44,9 @@ export const paintSky = {
       float dust = smoothstep(0.40, 0.66, cloud(d * 8.0 + 3.0)) * exp(-across * across / 0.016);
       float wisps = cloud(d * 14.0 + 11.0);
 
-      vec3 sky = mix(vec3(0.018, 0.028, 0.082), vec3(0.030, 0.050, 0.135), cloud(d * 1.3 + 5.0));
-      sky += milky * wisps * wisps * vec3(0.20, 0.29, 0.54);
-      sky += pow(milky, 4.0) * wisps * wisps * vec3(0.42, 0.33, 0.34);
+      vec3 sky = mix(vec3(0.018, 0.027, 0.074), vec3(0.024, 0.038, 0.100), cloud(d * 1.3 + 5.0));
+      sky += milky * wisps * wisps * vec3(0.07, 0.10, 0.19);
+      sky += pow(milky, 4.0) * wisps * wisps * vec3(0.09, 0.08, 0.10);
       sky *= 1.0 - dust * 0.8;
       gl_FragColor = vec4(sky, 1.0);
     }`,
@@ -83,7 +83,7 @@ export const backgroundStars = {
       vec4 place = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0);
       gl_Position = vec4(place.xy, place.w, place.w);
       gl_PointSize = size * pixelRatio;
-      alpha = shine * (0.82 + 0.18 * sin(time * (0.4 + fract(phase) * 0.9) + phase));
+      alpha = shine * 0.7 * (0.82 + 0.18 * sin(time * (0.4 + fract(phase) * 0.9) + phase));
       warmth = fract(phase * 7.0);
     }`,
   fragment: /* glsl */ `
@@ -108,38 +108,22 @@ const LIGHT_POOLS = /* glsl */ `
       float reach = 0.35 + 1.1 * starGlow[i];
       light += starColor[i] * starGlow[i] * starGlow[i] * exp(-dot(away, away) / (reach * reach));
     }
-    return light;
+    return 1.0 - exp(-light); // so three stars side by side don't burn out the ground
   }
 `;
 
 export const ground = {
   vertex: /* glsl */ `
     varying vec2 place;
-    varying vec2 spot;
     void main() {
       place = position.xz;
-      spot = uv;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`,
   fragment: /* glsl */ `
     varying vec2 place;
-    varying vec2 spot;
-    uniform sampler2D picture; // red is land, green is the glow of the outline
     ${LIGHT_POOLS}
     void main() {
-      vec4 here = texture2D(picture, spot);
-      float land = here.r, rim = here.g;
-      vec3 light = lightAt(place);
-
-      vec3 color = land * vec3(0.022, 0.040, 0.105);
-      color += rim * mix(vec3(0.10, 0.22, 0.72), vec3(0.34, 0.62, 1.0), rim) * (0.75 + 0.25 * land);
-      color += light * (land * 0.52 + 0.05 * rim);
-
-      for (int i = 0; i < STARS; i++) {
-        float ring = abs(length(place - starPlace[i]) - 0.085);
-        color += starColor[i] * 0.55 * (1.0 - smoothstep(0.006, 0.018, ring));
-      }
-      gl_FragColor = vec4(color, land * 0.8);
+      vec3 color = vec3(0.040, 0.058, 0.118) + lightAt(place) * 0.26;      gl_FragColor = vec4(color, 0.85);
     }`,
 };
 
@@ -154,7 +138,7 @@ export const countyLines = {
     varying vec2 place;
     ${LIGHT_POOLS}
     void main() {
-      gl_FragColor = vec4(vec3(0.050, 0.085, 0.175) + lightAt(place) * 0.36, 1.0);
+      gl_FragColor = vec4(vec3(0.016, 0.024, 0.044) + lightAt(place) * 0.20, 1.0);
     }`,
 };
 
@@ -255,7 +239,7 @@ export const gapLine = {
       across = position.y;
       strength = glow;
       gl_Position = mix(a, b, along);
-      gl_Position.xy += side * across * (5.0 + 9.0 * glow) * 2.0 / screen * gl_Position.w;
+      gl_Position.xy += side * across * (3.0 + 2.0 * glow) * 2.0 / screen * gl_Position.w;
     }`,
   fragment: /* glsl */ `
     uniform vec3 color;
@@ -263,9 +247,8 @@ export const gapLine = {
     varying float along;
     varying float strength;
     void main() {
-      float middle = exp(-across * across * (40.0 + 60.0 * strength));
-      float halo = exp(-across * across * 5.0) - 0.0067;
+      float middle = exp(-across * across * 14.0);
       float ends = smoothstep(0.02, 0.14, along) * smoothstep(0.02, 0.14, 1.0 - along);
-      gl_FragColor = vec4(color * (middle * 0.62 + halo * 0.2 * strength) * strength * ends, 1.0);
+      gl_FragColor = vec4(color * middle * 0.42 * strength * ends, 1.0);
     }`,
 };
