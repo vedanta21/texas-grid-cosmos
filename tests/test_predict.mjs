@@ -8,6 +8,7 @@ import { seededRandom } from '../site/js/random.js';
 import { askedIn } from '../site/predict/day.js';
 import * as market from '../site/predict/market.js';
 import { litShape } from '../site/predict/moon.js';
+import { describeBet } from '../site/predict/words.js';
 
 const {
   B, GAME_LENGTH, START_MONEY, betTo, brierScore, chanceAt, cost, extendStreak, newGame, nextQuestion, oddsOfYes,
@@ -357,6 +358,31 @@ test('someone who is never wrong always wins, and agreeing with Polaris always t
     assert.equal(play(seed, ({ answer }) => (answer ? 0.99 : 0.01)), 'you');
     assert.equal(play(seed, ({ chance }) => chance), null);
   }
+});
+
+test('the words about your bet match the side you bought, and whether it paid', () => {
+  for (const chance of [0.05, 0.3, 0.5, 0.8]) {
+    for (const yours of [0.04, 0.2, 0.45, 0.6, 0.97]) {
+      for (const answer of [true, false]) {
+        const game = playQuestion(newGame(askAll(chance, answer), 1), yours);
+        const { side } = game.bets.find(({ who }) => who === 'you');
+        const [settled] = game.rounds;
+        assert.ok(describeBet(settled).endsWith(`so you bet on ${side}.`));
+        assert.equal(profit(settled.you) > 0, answer === (side === 'yes'));
+      }
+    }
+  }
+});
+
+test('a call under 50% can still be a bet on yes', () => {
+  // Polaris says 30%, you say 45%, and the answer is no: the right side of 50%, but a lost bet.
+  const [settled] = playQuestion(newGame(askAll(0.3, false), 1), 0.45).rounds;
+  assert.equal(describeBet(settled), 'You said more than Polaris, so you bet on yes.');
+  assert.ok(profit(settled.you) < 0);
+});
+
+test('agreeing with Polaris is no bet, so there is nothing to explain', () => {
+  assert.equal(describeBet(playQuestion(newGame(askAll(0.3, false), 1), 0.3).rounds[0]), '');
 });
 
 test('a streak counts right calls in a row and remembers the best', () => {

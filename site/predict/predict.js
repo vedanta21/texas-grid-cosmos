@@ -15,6 +15,7 @@ import {
   polarisReplies, questionOf, reachOf, readStreak, settle, winnerOf,
 } from './market.js';
 import { DIAL, createDial, smallMoon } from './moon.js';
+import { describeBet } from './words.js';
 
 const PAGE = /* html */ `
   <section class="play">
@@ -218,7 +219,8 @@ export async function mount(root) {
 
   function showResult() {
     const question = questionOf(game);
-    const { answer, you, polaris } = game.rounds.at(-1);
+    const round = game.rounds.at(-1);
+    const { answer, you, polaris } = round;
     const agreed = you.cost === 0;
     play.dataset.stage = 'settled';
     find('.odds strong').textContent = answer ? 'Yes' : 'No';
@@ -228,11 +230,11 @@ export async function mount(root) {
     find('.figures').innerHTML =
       figure(agreed ? 'You agreed, so no bet' : `You said ${percentOf(you.chance)}%`, profitShown(you)) +
       figure(`${POLARIS} said ${percentOf(polaris.chance)}%`, profitShown(polaris));
-    find('.go p').textContent = describeStreak(you.chance);
+    find('.go p').textContent = describeBet(round);
     action.textContent = game.at + 1 < game.questions.length ? 'Next question' : 'See how you did';
     showProgress();
-    find('.spoken').textContent =
-      `The answer is ${answer ? 'yes' : 'no'}. ${question.result} ` +
+    find('[role=status]').textContent =
+      `The answer is ${answer ? 'yes' : 'no'}. ${question.result} ${describeBet(round)} ` +
       `You made ${signed(profitShown(you))}, and Polaris made ${signed(profitShown(polaris))}.`;
     showDay();
   }
@@ -250,11 +252,6 @@ export async function mount(root) {
       figureBox.classList.add('failed');
       find('.problem-here').textContent = `The day's prices didn't load. ${error.message}`;
     }
-  }
-
-  function describeStreak(chance) {
-    if (streak.current > 0) return `Right side of 50%. Streak: ${streak.current}`;
-    return percentOf(chance) === 50 ? '50% picks no side. Streak: 0' : 'Wrong side of 50%. Streak: 0';
   }
 
   // Five small moons: the ones that are done show their answer and what you made.
