@@ -29,6 +29,7 @@ VARIABLES = {
 }
 
 PARTS_DIR = DATA_DIR / "weather_parts"
+SETTLED = pd.DateOffset(days=7)  # the last forecasts of a quarter could come late, so give them a week
 PAUSE_SECONDS = 1  # the service refuses requests that come too fast
 WAIT_SECONDS = 60
 MAX_TRIES = 4
@@ -78,13 +79,13 @@ def find_gaps(weather):
     return pd.DataFrame(gaps, columns=["Column", "From", "To", "Hours", "Place"])
 
 
-def download_places(places, clock, folder):
+def download_places(places, clock, folder, now=None):
     """Download every place's forecasts, from FIRST_YEAR through tomorrow on this clock.
 
     Return them, and the hours there should be. Finished quarters are kept in folder.
     """
     start = pd.Timestamp(f"{FIRST_YEAR}-01-01", tz=clock)
-    now = pd.Timestamp.now(tz=clock)
+    now = now or pd.Timestamp.now(tz=clock)
     end = now.normalize() + pd.DateOffset(days=2)  # through tomorrow, which the bot forecasts next
     expected = pd.date_range(start, end, freq="h", inclusive="left")
     # Before the 48-hour-old forecast for an hour is out, the service quietly gives
@@ -107,8 +108,8 @@ def download_places(places, clock, folder):
                 part = download_part(latitude, longitude, first, last)
                 time.sleep(PAUSE_SECONDS)
                 # The current quarter is still growing, so don't keep it.
-                if last < last_day:
-                    part.to_csv(path, index=False)
+                if last + SETTLED < last_day:
+                    save_table(part, path)
             parts.append(part.assign(Place=place))
         print(f"{place} done", flush=True)
 
