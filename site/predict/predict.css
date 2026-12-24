@@ -272,10 +272,10 @@
 }
 
 .predict .end {
-  bottom: calc(100% + 0.15rem);
+  bottom: calc(100% + 0.9rem); /* clear of your dot and Polaris's star */
   left: 0;
   z-index: 1;
-  background: var(--void); /* the fine line and Polaris's star pass behind it */
+  background: var(--void); /* the fine line passes behind it */
   color: var(--starlight);
 }
 
