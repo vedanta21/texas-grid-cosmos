@@ -4,7 +4,7 @@
 // them into words.
 
 import { clockHour, dayOf, formatDay, loadBot, loadForecasts, loadIndex, loadMonth, monthOf } from '../js/data.js';
-import { POLARIS } from '../js/polaris.js';
+import { POLARIS, STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
@@ -15,7 +15,7 @@ import {
 
 const PAGE = /* html */ `
   <div class="intro">
-    <h1>Meet ${POLARIS}Polaris</h1>
+    <h1>Meet ${POLARIS}</h1>
     <p class="lede">Polaris is a bot that predicts the price of Texas electricity a day ahead, hour by hour.</p>
   </div>
 
@@ -36,13 +36,13 @@ const PAGE = /* html */ `
       </div>
       <dl class="reading figures">
         <div class="hour"><dt>Hour</dt><dd></dd></div>
-        <div class="said"><dt><i>${POLARIS}</i>Forecast</dt><dd></dd></div>
+        <div class="said"><dt><i>${STAR}</i>Forecast</dt><dd></dd></div>
         <div class="real"><dt>Real price</dt><dd></dd></div>
         <div class="miss"><dt>Miss</dt><dd></dd></div>
       </dl>
       <div class="day-chart">
         <div class="drawing"></div>
-        <span class="here">${POLARIS}</span>
+        <span class="here">${STAR}</span>
         <input class="explorer" type="range" min="0" aria-label="Hour of the day">
       </div>
       <p class="result" role="status"></p>
@@ -250,7 +250,7 @@ export async function mount(root) {
     find('.real dd').textContent = real;
     find('.miss dd').textContent = keepTogether(miss);
     chart.pick(i, `${name}. Forecast: ${said}. Real price: ${real}. Miss: ${miss}.`);
-    find('.reason').innerHTML = keepTogether(explainHour(row, codes)).replace('Polaris', `${POLARIS}Polaris`);
+    find('.reason').innerHTML = keepTogether(explainHour(row, codes)).replace('Polaris', POLARIS);
     steps.show(row);
   }
 
@@ -309,7 +309,7 @@ export async function mount(root) {
     item.innerHTML = `
       <button type="button">
         <strong>${formatDay(dayOf(hour), DATE)}</strong>
-        <span class="apart" style="--said: ${(forecast / farthest) * 100}%; --real-at: ${(real / farthest) * 100}%"><i></i>${POLARIS}<b></b></span>
+        <span class="apart" style="--said: ${(forecast / farthest) * 100}%; --real-at: ${(real / farthest) * 100}%"><i></i>${STAR}<b></b></span>
         <span class="told">${keepTogether(describeWorst(worst, index.zones.find(({ id }) => id === zone).name))}</span>
       </button>`;
     on(item.firstElementChild, 'click', async () => {
@@ -332,7 +332,7 @@ const keepTogether = (text) => text.replace(/ (AM|PM|high|low)\b/g, '\u00a0$1');
 function createSteps(list) {
   const lines = ['typical', ...Object.keys(STEP_NAMES), 'forecast'].map((kind) => {
     const line = document.createElement('li');
-    line.innerHTML = `<span class="name"></span><span class="track"><i></i>${kind === 'forecast' ? POLARIS : ''}</span><strong></strong>`;
+    line.innerHTML = `<span class="name"></span><span class="track"><i></i>${kind === 'forecast' ? STAR : ''}</span><strong></strong>`;
     list.append(line);
     return line;
   });
@@ -393,7 +393,7 @@ function scoreLines(score, longest) {
     const line = document.createElement('li');
     if (key === 'bot') line.className = 'own';
     line.style.setProperty('--to', `${(score[key] / longest) * 100}%`);
-    line.innerHTML = `<span>${name}</span><span class="track"><i></i>${key === 'bot' ? POLARIS : '<b></b>'}<strong>${formatPrice(score[key])}</strong></span>`;
+    line.innerHTML = `<span>${name}</span><span class="track"><i></i>${key === 'bot' ? STAR : '<b></b>'}<strong>${formatPrice(score[key])}</strong></span>`;
     list.append(line);
   }
   return list;

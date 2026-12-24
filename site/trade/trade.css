@@ -1,0 +1,557 @@
+/* The Trading Floor section. One column for the whole game: words on top, the
+   price scale across the middle, and the one button under it. */
+
+.trade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  row-gap: clamp(0rem, 6vh - 2.7rem, 1.25rem); /* nothing extra on a laptop, so it all fits */
+  max-width: calc(76rem + 2 * var(--side));
+  padding-top: clamp(0.5rem, 6vh - 2.2rem, 3.5rem);
+  padding-bottom: 1rem;
+}
+
+/* data-part is where you are in the game, and data-in is where a piece belongs. */
+.trade[data-part="start"] [data-in]:not([data-in~="start"]),
+.trade[data-part="play"] [data-in]:not([data-in~="play"]),
+.trade[data-part="end"] [data-in]:not([data-in~="end"]) {
+  display: none;
+}
+
+.trade:not([data-part]) {
+  visibility: hidden; /* until the days have loaded */
+}
+
+.trade [hidden] {
+  display: none;
+}
+
+.trade h1 {
+  max-width: none;
+  outline: none; /* it only takes focus so its words are read out */
+}
+
+.trade .do {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  min-height: 3rem;
+}
+
+.trade .action {
+  flex: none;
+}
+
+.trade .news {
+  color: var(--starlight);
+}
+
+.trade dd.up {
+  color: var(--up);
+}
+
+.trade dd.down {
+  color: var(--down);
+}
+
+/* Before the game. The button comes before the scale, so it's never out of sight. */
+
+.trade .pitch {
+  max-width: 47rem;
+}
+
+.trade .pitch .lede {
+  max-width: none;
+  margin-top: 0.75rem;
+}
+
+.trade[data-part="start"] .do {
+  order: 1;
+  margin-top: 1.5rem;
+}
+
+.trade[data-part="start"] .scale {
+  order: 2;
+  margin-top: 1.5rem;
+}
+
+.trade .fine-print {
+  order: 3;
+  margin-top: 1.5rem;
+}
+
+/* During the game, the newest clue is the largest thing to read. */
+
+.trade[data-part="play"] .words {
+  min-height: 12.25rem; /* room for the longest clue, so the scale never jumps */
+}
+
+.trade .where {
+  color: var(--muted);
+}
+
+.trade[data-part="play"] h1 {
+  max-width: 54rem;
+  font-size: 2.75rem;
+  line-height: 1.05;
+}
+
+.trade :is(.earlier, .guide) {
+  max-width: 48rem;
+  margin-top: 0.5rem;
+}
+
+.trade .earlier {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.trade .account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 3rem;
+  margin-top: 1rem;
+}
+
+.trade .account dd {
+  min-width: 5rem;
+  font-size: 1.5rem;
+}
+
+/* The guide lights up one thing at a time. The rest dims but keeps working. */
+
+.trade .guide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.trade .guide[hidden],
+.trade[data-guide] .earlier {
+  display: none;
+}
+
+.trade .guide p {
+  flex-basis: 100%;
+  color: var(--starlight);
+  font-size: 1.125rem;
+}
+
+.trade :is(h1, .account, .line, label, .both, .action, .news) {
+  transition: opacity var(--quick), background-color var(--quick);
+}
+
+.trade[data-guide] :is(h1, .account, .line, label, .both, .action) {
+  opacity: 0.65;
+}
+
+.trade[data-guide="clue"] h1.latest,
+.trade[data-guide="buy"] .marks .buy,
+.trade[data-guide="sell"] .marks .sell,
+.trade[data-guide="open"] .do .action {
+  opacity: 1;
+}
+
+/* While visitors arrive, the button and the last round's news wait. */
+.trade .action[aria-disabled="true"],
+.trade .action[aria-disabled="true"] + .news {
+  opacity: 0.45;
+}
+
+/* The price scale. Its layers, from the back: your two lines, the engraving, the
+   names of the clues, your price boxes, and visitors on their way. */
+
+.trade .scale {
+  position: relative;
+  isolation: isolate;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.trade .scale > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.trade .engraving {
+  z-index: 1;
+}
+
+.trade .air {
+  z-index: 4;
+}
+
+/* Darkness around the words, so lines and clouds break off behind them */
+.trade .scale text {
+  fill: var(--muted);
+  font-size: var(--small-size);
+  paint-order: stroke;
+  stroke: var(--void);
+  stroke-linejoin: round;
+  stroke-width: 6px;
+}
+
+.trade .scale text.up {
+  fill: var(--up);
+}
+
+.trade .scale text.down {
+  fill: var(--down);
+}
+
+.trade .edge {
+  stroke: var(--starlight);
+  stroke-opacity: 0.75;
+}
+
+.trade .named {
+  stroke: var(--starlight);
+  stroke-opacity: 0.6;
+}
+
+.trade :is(.middle, .fine) {
+  stroke: var(--starlight);
+  stroke-opacity: 0.32;
+}
+
+.trade .clue {
+  stroke: var(--starlight);
+  stroke-opacity: 0.4;
+}
+
+.trade .tags p {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  background: rgb(3 3 5 / 0.75);
+  color: var(--muted);
+  font-size: var(--small-size);
+  line-height: 19px;
+  white-space: nowrap;
+}
+
+.trade .range {
+  stroke: var(--starlight);
+  stroke-opacity: 0.22;
+}
+
+.trade :is(.trade-dot, .air circle) {
+  fill: var(--starlight);
+}
+
+.trade .trade-dot.buy {
+  fill: var(--up);
+}
+
+.trade .trade-dot.sell {
+  fill: var(--down);
+}
+
+.trade .air text {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* Your two prices */
+
+.trade .marks {
+  position: absolute;
+  inset: 0;
+}
+
+.trade[data-part="end"] .marks {
+  display: none;
+}
+
+.trade .buy {
+  --color: var(--up);
+}
+
+.trade .sell {
+  --color: var(--down);
+}
+
+.trade .line {
+  position: absolute;
+  top: 0;
+  bottom: 3.6rem; /* your prices hang below the lines */
+  left: -0.75px;
+  width: 1.5px;
+  background: var(--color);
+}
+
+.trade .scale label {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  left: 0;
+  padding: 0 0.6rem;
+  line-height: 1.2;
+}
+
+.trade .scale label.buy {
+  text-align: right;
+}
+
+.trade .scale label span {
+  display: block;
+  color: var(--color);
+  font-size: 0.9375rem;
+}
+
+.trade .scale input {
+  display: block;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  font-size: 1.5rem;
+  font-weight: 500;
+  text-align: inherit;
+  transition: border-color var(--quick);
+}
+
+.trade .scale input:is(:hover, :focus) {
+  border-color: var(--color);
+}
+
+/* The space between them, joined by a line like a measurement on a drawing */
+.trade .both {
+  position: absolute;
+  z-index: 3;
+  top: var(--edge);
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(var(--muted), var(--muted)) center calc(100% - 3.6rem) / 100% 1px no-repeat;
+}
+
+.trade .scale[data-grab] {
+  cursor: ew-resize;
+}
+
+.trade .scale[data-grab="both"] {
+  cursor: grab;
+}
+
+.trade .scale.dragging {
+  cursor: grabbing;
+}
+
+/* The end: the real price drops onto the scale, and every trade reaches out from it. */
+
+.trade[data-part="end"] h1 {
+  font-size: clamp(2.5rem, 1.6rem + 2vw, 3.25rem);
+}
+
+.trade .outcome {
+  margin-top: 0.3rem;
+}
+
+.trade[data-part="end"] .scale {
+  margin-top: 0.5rem;
+}
+
+.trade[data-part="end"] .news {
+  display: none;
+}
+
+.trade .real-line {
+  stroke: var(--starlight);
+  stroke-width: 1.5;
+}
+
+.trade .scale .real text {
+  fill: var(--starlight);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.trade .ray.up {
+  stroke: var(--up);
+}
+
+.trade .ray.down {
+  stroke: var(--down);
+}
+
+.trade .key {
+  margin-top: 0.25rem;
+}
+
+.trade .scores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 2.75rem;
+  margin-top: 0.75rem;
+}
+
+.trade .scores dd {
+  font-size: 2.25rem;
+  line-height: 1.1;
+}
+
+.trade .reasons {
+  display: flex;
+  align-items: center;
+  gap: 2.25rem;
+  margin-top: 0.75rem;
+}
+
+.trade .reasons .figures {
+  flex: none;
+  gap: 0.75rem 2.25rem;
+}
+
+.trade .reasons dd {
+  font-size: 1.375rem;
+}
+
+.trade :is(.reasons p, .strategy) {
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+
+.trade .strategy {
+  margin-top: 0.5rem;
+}
+
+/* Nothing says how you did until the price has landed. Then it comes in order:
+   the price, what each trade was worth, your score, and why. */
+
+.trade.hushed :is(.outcome, .key, .scores, .reasons, .strategy) {
+  opacity: 0;
+}
+
+.trade.landing .real-line {
+  animation: trade-drop 900ms var(--settle) both;
+  transform-origin: top;
+}
+
+.trade.landing :is(.outcome, .scale .real text) {
+  animation: trade-appear 400ms 400ms both;
+}
+
+.trade.landing .ray {
+  animation: trade-reach 700ms 600ms var(--settle) both;
+}
+
+.trade.landing .gain {
+  animation: trade-appear 400ms 900ms both;
+}
+
+.trade.landing :is(.key, .scores, .reasons, .strategy) {
+  animation: trade-appear 500ms 1100ms both;
+}
+
+@keyframes trade-drop {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes trade-reach {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes trade-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* On a wide screen, the next game starts on the same line as the result. */
+@media (min-width: 860px) {
+  .trade[data-part="end"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .trade[data-part="end"] > :not(.scores, .do) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 859px) {
+  .trade {
+    row-gap: 0;
+  }
+
+  /* The earlier clues go last, so the button stays near the prices. */
+  .trade .words {
+    display: contents;
+  }
+
+  .trade .earlier {
+    order: 1;
+    margin-top: 1rem;
+  }
+
+  .trade .where {
+    font-size: var(--small-size);
+  }
+
+  .trade[data-part="play"] h1 {
+    min-height: 3.75em; /* three lines */
+    font: 600 1.375rem/1.25 var(--words);
+    letter-spacing: 0;
+  }
+
+  .trade[data-part="play"][data-guide] h1 {
+    min-height: 0;
+  }
+
+  .trade .do {
+    align-items: start;
+    flex-direction: column;
+    margin-top: 0.75rem;
+  }
+
+  .trade[data-part="play"] .news {
+    min-height: 3rem; /* so your account doesn't jump when the news comes in */
+  }
+
+  .trade .account {
+    margin-top: 0.5rem;
+  }
+
+  .trade .account .figures {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 0.5rem 1.1rem;
+  }
+
+  .trade .account dd {
+    min-width: 0;
+    font-size: 1.125rem;
+  }
+
+  .trade .reasons {
+    display: block;
+    margin-top: 1.25rem;
+  }
+
+  .trade .reasons p {
+    margin-top: 1rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .trade[data-part="play"] h1 {
+    font-size: 1.25rem;
+  }
+
+  .trade[data-part="play"]:not([data-guide]) h1 {
+    min-height: 5em; /* four lines */
+  }
+}

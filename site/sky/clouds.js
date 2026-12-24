@@ -43,6 +43,7 @@ const paint = /* glsl */ `
   uniform float cloudLight;
   uniform float bandLight;
   uniform float crimson;   // 0 is an emerald sky, 1 a crimson one
+  uniform float storm;     // how much brighter a fully crimson sky is
   uniform float spread;    // the opening grows this from 0 to 1
   uniform vec3 breath;     // extra light: emerald, crimson, how much
   uniform vec4 place;      // across, up, reach, hollow
@@ -99,7 +100,7 @@ const paint = /* glsl */ `
     float hollow = 1.0 - 0.9 * exp(-pow(distance / place.w, 2.6));
     float cloud = smoothstep(0.36, 0.76, here);
     float amount = cloud * (0.20 + lit * 1.75) * (0.20 + 1.55 * strands);
-    amount *= around * hollow * cloudLight * spread * (1.0 + 0.55 * crimson * crimson);
+    amount *= around * hollow * cloudLight * spread * (1.0 + storm * crimson * crimson);
     amount *= smoothstep(0.0, 0.34, dot(p, clear.xy) - clear.z);
 
     // Crimson rolls in from the north, the way cold fronts reach Texas. Where it
@@ -112,7 +113,9 @@ const paint = /* glsl */ `
     vec3 light = mix(
       ramp(emerald[0], emerald[1], emerald[2], amount),
       ramp(crimsons[0], crimsons[1], crimsons[2], amount), isCrimson);
-    float swell = breath.z * around * (0.10 + cloud * (0.35 + lit));
+    // A breath lights the whole sky a little, and the nebula slightly more. It never
+    // gets so bright that words over it are hard to read.
+    float swell = breath.z * (0.30 * exp(-0.9 * distance * distance) + around * cloud * (0.25 + 0.35 * lit));
     light += (breath.x * emerald[1] + breath.y * crimsons[1]) * swell;
 
     // The galactic band: a diagonal river of star dust with dark lanes in it. It
@@ -155,6 +158,7 @@ export function createClouds(scene, time) {
     crimson: { value: 0 },
     spread: { value: 1 },
     breath: { value: new THREE.Vector3() },
+    storm: { value: 0 },
     place: { value: new THREE.Vector4() },
     clear: { value: new THREE.Vector3(0, 0, -1) },
     emerald: { value: ['--emerald-deep', '--emerald', '--emerald-light'].map((name) => new THREE.Vector3(...color(name))) },

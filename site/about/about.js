@@ -3,7 +3,7 @@
 
 import { dayOf, formatDay, loadBot, loadIndex } from '../js/data.js';
 import { loadNow } from '../js/now.js';
-import { POLARIS } from '../js/polaris.js';
+import { STAR } from '../js/polaris.js';
 import { formatPrice, GAP_AT_REST, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
 
 const PAGE = /* html */ `
@@ -50,7 +50,7 @@ const PAGE = /* html */ `
   </section>
 
   <section>
-    <h2>${POLARIS}How Polaris predicts</h2>
+    <h2>${STAR}How Polaris predicts</h2>
     <div>
       <p>
         It adds up recent prices, weather forecasts and the calendar, each with a weight it learned from

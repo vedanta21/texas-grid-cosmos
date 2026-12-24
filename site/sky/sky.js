@@ -46,7 +46,7 @@ const slide = { x: 0, y: 0 }; // the map's own turning and tilting
 
 // Settings that ease toward a goal instead of jumping. The page starts in the dark:
 // dawn brings out the far stars, and spread lets the nebula breathe outward.
-const now = { crimson: 0, across: 0, up: 0, reach: 1, hollow: 1, light: 0, clearX: 0, clearY: 0, clearFrom: -1, stars: 1, dim: 0, dawn: 0, spread: 0 };
+const now = { crimson: 0, across: 0, up: 0, reach: 1, hollow: 1, light: 0, clearX: 0, clearY: 0, clearFrom: -1, storm: 0, stars: 1, dim: 0, dawn: 0, spread: 0 };
 const goal = { ...now };
 let breath = null;
 let place = null; // the tab the nebula is placed for
@@ -124,13 +124,19 @@ export function setPlace(name) {
   const tall = stage.size.height > stage.size.width * 1.2;
   const [across, up, reach, hollow, light, stars, clearX = 0, clearY = 0, clearFrom = -1] =
     numbers(name === 'home' && tall ? '--sky-at-home-tall' : `--sky-at-${name}`);
-  aim({ across, up, reach, hollow, light, stars, clearX, clearY, clearFrom, dim: 0 });
+  const storm = name === 'pages' ? 0 : 0.55; // behind words, a storm changes the color but adds no light
+  aim({ across, up, reach, hollow, light, stars, clearX, clearY, clearFrom, storm, dim: 0 });
 }
 
 // Dim the sky while words scroll over it. 1 is as dim as it gets.
 export function dimSky(share) {
   now.dim = goal.dim = share;
   redraw();
+}
+
+// The same, but gently, for a page that has just filled with words.
+export function hushSky(share) {
+  aim({ dim: share });
 }
 
 // The map tells the sky how it's turned, so both move together.
@@ -174,7 +180,10 @@ function easeBreath(seconds) {
   if (!breath) return value.set(0, 0, 0);
   breath.age += seconds / 2.4;
   if (breath.age >= 1) breath = null;
-  else value.set(breath.up ? 1 : 0, breath.up ? 0 : 1, Math.sin(Math.PI * breath.age ** 0.55));
+  else {
+    const strength = number('--sky-breath') * Math.sin(Math.PI * breath.age ** 0.55);
+    value.set(breath.up ? 1 : 0, breath.up ? 0 : 1, strength);
+  }
 }
 
 let last = 0;
@@ -201,8 +210,9 @@ function frame(time) {
   shift.value.x += (slide.x - pointer.x * strength - shift.value.x) * (stage.motion.reduced ? 1 : follow);
   shift.value.y += (slide.y - pointer.y * strength - shift.value.y) * (stage.motion.reduced ? 1 : follow);
 
-  const { crimson, spread, cloudLight, bandLight, place, clear } = clouds.uniforms;
+  const { crimson, storm, spread, cloudLight, bandLight, place, clear } = clouds.uniforms;
   crimson.value = stage.mood.value = now.crimson;
+  storm.value = now.storm;
   spread.value = now.spread;
   cloudLight.value = now.light * (1 - 0.8 * now.dim) * number('--sky-clouds');
   bandLight.value = now.dawn * (1 - 0.5 * now.dim) * number('--sky-band');

@@ -3,14 +3,14 @@
 
 import { clockHour, dayOf, formatClock, formatDay, formatHour, monthOf } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
-import { POLARIS } from '../js/polaris.js';
+import { STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { makeSvg as make } from '../js/svg.js';
 
 // Each line on the chart. Polaris's part of a month file is added when it arrives.
 const SERIES = [
   { key: 'real', name: 'Real price' },
-  { key: 'forecast', name: "Polaris's forecast", star: POLARIS },
+  { key: 'forecast', name: "Polaris's forecast", star: STAR },
   { key: 'guess', name: 'Simple guess' },
 ];
 const GUESS_NOTE = 'The simple guess is the price at the same hour one week earlier.';
