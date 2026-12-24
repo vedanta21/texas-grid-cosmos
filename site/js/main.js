@@ -6,7 +6,8 @@
 // Only one section runs at a time, and its files load when you first open it.
 
 const main = document.querySelector('main');
-const links = [...document.querySelectorAll('nav a')];
+const tabs = document.querySelector('nav');
+const links = [...tabs.querySelectorAll('a')];
 
 let running = null; // the section on screen
 
@@ -22,6 +23,7 @@ async function openSection() {
   const root = document.createElement('div');
   main.replaceChildren(root);
   window.scrollTo(0, 0);
+  if (tabs.matches(':popover-open')) tabs.hidePopover(); // the phone's menu
   document.title = `${link.textContent} | Texas Grid Cosmos`;
   for (const other of links) other.setAttribute('aria-current', other === link ? 'page' : 'false');
 

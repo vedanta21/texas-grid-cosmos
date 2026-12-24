@@ -1,0 +1,39 @@
+/* Every visual setting, in one place. Change a value here, reload, and the whole
+   site follows. The pages use these as ordinary CSS, and the sky reads them too. */
+
+:root {
+  /* Colors */
+  --void: #030305; /* most of the screen */
+  --raised: #0a0a0f; /* menus and panels */
+  --starlight: #f4efe6; /* titles and key numbers */
+  --text: #cbc6bf; /* ordinary reading */
+  --muted: #9a97a3; /* small labels */
+  --hairline: rgb(244 239 230 / 0.14);
+
+  --emerald-deep: #04241b;
+  --emerald: #0e7a57;
+  --emerald-light: #3be3a4;
+  --crimson-deep: #3a0610;
+  --crimson: #a3142e;
+  --crimson-light: #ff4d5e;
+
+  /* Green means up, buy or profit. Red means down, sell or loss. Always add a
+     sign, an arrow or a word, for people who can't tell the two apart. */
+  --up: var(--emerald-light);
+  --down: var(--crimson-light);
+
+  /* Lettering */
+  --titles: "Libre Caslon Display", "Big Caslon", Georgia, serif; /* only at 40px and above */
+  --words: Overpass, "Helvetica Neue", Arial, sans-serif;
+  --title-size: clamp(2.5rem, 1.6rem + 3.4vw, 4.5rem);
+  --lede-size: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem);
+  --small-size: 0.875rem; /* nothing is ever smaller */
+
+  /* Space */
+  --side: clamp(1rem, 2.6vw, 2.25rem); /* the page's left and right edges */
+  --page-width: 68rem;
+
+  /* Movement */
+  --quick: 200ms; /* buttons, labels, menus */
+  --settle: cubic-bezier(0.2, 0.7, 0.2, 1); /* start fast, then settle */
+}

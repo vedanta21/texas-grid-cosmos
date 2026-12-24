@@ -42,8 +42,8 @@
   padding: 0.5rem 0.75rem 0.55rem;
   border: 0;
   border-radius: 0.5rem;
-  background: rgb(6 10 28 / 0.8);
-  color: var(--ink-soft);
+  background: rgb(3 3 5 / 0.8);
+  color: var(--text);
   font-size: 0.8125rem;
   line-height: 1.35;
   text-align: left;
@@ -64,7 +64,7 @@
 }
 
 .label strong {
-  color: var(--ink);
+  color: var(--starlight);
   font-size: 1.125rem;
   font-weight: 600;
 }
@@ -80,8 +80,8 @@
   align-items: center;
   gap: 0 1.25rem;
   padding: 1rem var(--side) max(0.6rem, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--night) 45%);
-  color: var(--ink-soft);
+  background: linear-gradient(transparent, var(--void) 45%);
+  color: var(--text);
   font-size: 0.9375rem;
 }
 
@@ -98,7 +98,7 @@
 .bar button:hover,
 .bar select:hover,
 .when:hover .day {
-  color: var(--ink);
+  color: var(--starlight);
 }
 
 .bar .play,
@@ -109,7 +109,7 @@
 }
 
 .bar .play {
-  border: 1px solid rgb(143 157 196 / 0.45);
+  border: 1px solid rgb(244 239 230 / 0.45);
   border-radius: 50%;
 }
 
@@ -146,7 +146,7 @@
   width: 1.65rem;
   height: 1.65rem;
   place-items: center;
-  border: 1px solid rgb(143 157 196 / 0.45);
+  border: 1px solid rgb(244 239 230 / 0.45);
   border-radius: 50%;
 }
 
@@ -175,7 +175,7 @@
   inset: 50% 0 auto -0.5rem;
   padding: 0 0.5rem;
   border: 0;
-  background: var(--night);
+  background: var(--void);
   opacity: 0;
   transform: translateY(-50%);
   cursor: pointer;
@@ -200,7 +200,7 @@
   left: 7px;
   width: calc(100% - 14px);
   height: 1.6rem;
-  border-bottom: 1px solid var(--ink);
+  border-bottom: 1px solid var(--starlight);
   opacity: 0.32;
 }
 
@@ -225,8 +225,8 @@
   width: 14px;
   height: 100%;
   background:
-    radial-gradient(circle at 50% calc(100% - 0.6rem), var(--ink-soft) 4.5px, transparent 5px),
-    linear-gradient(var(--ink-soft), var(--ink-soft)) center 0.4rem / 1.5px calc(100% - 1rem) no-repeat;
+    radial-gradient(circle at 50% calc(100% - 0.6rem), var(--text) 4.5px, transparent 5px),
+    linear-gradient(var(--text), var(--text)) center 0.4rem / 1.5px calc(100% - 1rem) no-repeat;
   appearance: none;
 }
 
@@ -240,8 +240,8 @@
   border: 0;
   border-radius: 0;
   background:
-    radial-gradient(circle at 50% calc(100% - 0.6rem), var(--ink-soft) 4.5px, transparent 5px),
-    linear-gradient(var(--ink-soft), var(--ink-soft)) center 0.4rem / 1.5px calc(100% - 1rem) no-repeat;
+    radial-gradient(circle at 50% calc(100% - 0.6rem), var(--text) 4.5px, transparent 5px),
+    linear-gradient(var(--text), var(--text)) center 0.4rem / 1.5px calc(100% - 1rem) no-repeat;
 }
 
 .bar .speed {
@@ -253,7 +253,7 @@
 }
 
 .speed option {
-  background: var(--night);
+  background: var(--void);
 }
 
 .message:not(:empty) {
@@ -263,7 +263,7 @@
   max-width: min(36rem, 100% - 2 * var(--side));
   padding: 0.6rem 0.9rem;
   border-radius: 0.5rem;
-  background: var(--dusk);
+  background: var(--raised);
   font-size: 0.9375rem;
 }
 
@@ -276,10 +276,10 @@
   margin: 0;
   padding: 1rem 1.15rem;
   overflow-y: auto;
-  border: 1px solid rgb(143 157 196 / 0.28);
+  border: 1px solid rgb(244 239 230 / 0.28);
   border-radius: 0.75rem;
-  background: #0a1129;
-  color: var(--ink-soft);
+  background: var(--raised);
+  color: var(--text);
   font-size: 0.875rem;
 }
 
@@ -294,7 +294,7 @@
 }
 
 #legend .ground {
-  stroke: var(--ink-faint);
+  stroke: var(--muted);
 }
 
 #legend .stem {
@@ -302,7 +302,7 @@
 }
 
 #legend text {
-  fill: var(--ink-soft);
+  fill: var(--text);
   font-size: 11px;
   text-anchor: middle;
 }
@@ -344,7 +344,7 @@
 
 #spikes p {
   padding: 0 1.15rem 0.4rem;
-  color: var(--ink-faint);
+  color: var(--muted);
   font-size: 0.8125rem;
 }
 
@@ -362,11 +362,11 @@
 }
 
 #spikes span {
-  color: var(--ink-soft);
+  color: var(--text);
 }
 
 #spikes button:hover {
-  background: var(--dusk);
+  background: var(--raised);
 }
 
 #spikes button:focus-visible {
@@ -383,7 +383,7 @@
   width: min(27rem, 100%);
   padding: 3.75rem var(--side) 1rem 3.5rem;
   overflow-y: auto;
-  background: linear-gradient(90deg, transparent, rgb(6 10 28 / 0.88) 3.5rem);
+  background: linear-gradient(90deg, transparent, rgb(3 3 5 / 0.88) 3.5rem);
 }
 
 .panel[hidden] {
@@ -404,7 +404,7 @@
 }
 
 .panel p {
-  color: var(--ink-soft);
+  color: var(--text);
   font-size: 0.875rem;
 }
 
@@ -443,7 +443,7 @@
 }
 
 .readings dt {
-  color: var(--ink-soft);
+  color: var(--text);
 }
 
 /* A short sample of each chart line, so this list is also the chart's key. */
@@ -466,13 +466,13 @@
 
 .readings .guess dt::before,
 .chart-tip .guess::before {
-  border-top-color: var(--guess);
+  border-top-color: var(--muted);
   border-top-style: dashed;
 }
 
 .readings .model dt::before,
 .chart-tip .model::before {
-  border-top-color: var(--ink-faint);
+  border-top-color: var(--muted);
   border-top-style: dotted;
 }
 
@@ -489,7 +489,7 @@
 }
 
 .readings .model dd {
-  color: var(--ink-faint);
+  color: var(--muted);
   font-size: 1rem;
   font-weight: 400;
 }
@@ -510,20 +510,20 @@
 }
 
 .chart text {
-  fill: var(--ink-faint);
+  fill: var(--muted);
   font-size: 12px;
 }
 
 .chart .grid {
-  stroke: rgb(143 157 196 / 0.18);
+  stroke: rgb(244 239 230 / 0.18);
 }
 
 .chart .zero {
-  stroke: rgb(143 157 196 / 0.55);
+  stroke: rgb(244 239 230 / 0.55);
 }
 
 .chart .marker {
-  stroke: var(--ink);
+  stroke: var(--starlight);
   stroke-opacity: 0.55;
 }
 
@@ -539,27 +539,27 @@
 }
 
 .chart .line.guess {
-  stroke: var(--guess);
+  stroke: var(--muted);
   stroke-dasharray: 5 4;
 }
 
 .chart .line.model {
-  stroke: var(--ink-soft);
+  stroke: var(--text);
   stroke-dasharray: 1.5 4;
   stroke-linecap: round;
 }
 
 .chart .dot {
-  stroke: var(--night);
+  stroke: var(--void);
   stroke-width: 2;
 }
 
 .chart .dot.guess {
-  fill: var(--guess);
+  fill: var(--muted);
 }
 
 .chart .dot.model {
-  fill: var(--ink-soft);
+  fill: var(--text);
 }
 
 /* Above the chart, so it never covers the line you're reading. */
@@ -568,7 +568,7 @@
   bottom: calc(100% - 0.4rem);
   padding: 0.45rem 0.65rem;
   border-radius: 0.4rem;
-  background: var(--dusk);
+  background: var(--raised);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -578,7 +578,7 @@
 }
 
 .chart-tip strong {
-  color: var(--ink);
+  color: var(--starlight);
 }
 
 .panel .note {
@@ -609,7 +609,7 @@
 }
 
 .numbers th {
-  color: var(--ink-soft);
+  color: var(--text);
 }
 
 .numbers :is(th, td):first-child {
@@ -662,8 +662,8 @@
     width: 100%;
     max-height: 60vh;
     padding: 1rem var(--side) max(1rem, env(safe-area-inset-bottom));
-    border-top: 1px solid rgb(185 211 255 / 0.35);
-    background: var(--night);
+    border-top: 1px solid rgb(244 239 230 / 0.35);
+    background: var(--void);
   }
 
   .panel h2 {

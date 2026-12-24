@@ -35,7 +35,7 @@ const PAGE = /* html */ `
 `;
 
 export function mount(root) {
-  root.className = 'about';
+  root.className = 'page about';
   root.innerHTML = PAGE;
 }
 

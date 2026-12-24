@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Texas Grid Cosmos</title>
     <meta name="description" content="An interactive 3D map of hourly Texas electricity prices.">
-    <meta name="theme-color" content="#060a1c">
+    <meta name="theme-color" content="#030305">
     <link rel="icon" href="data:,">
     <link rel="preload" href="fonts/overpass-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/libre-caslon-display-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="cosmos/cosmos.css">
     <link rel="stylesheet" href="about/about.css">
@@ -28,8 +30,9 @@
   <body>
     <header>
       <a class="home" href="#/cosmos">Texas Grid Cosmos</a>
-      <nav aria-label="Sections">
-        <a href="#/cosmos">Map</a>
+      <button class="menu" type="button" popovertarget="tabs">Menu</button>
+      <nav id="tabs" aria-label="Sections" popover>
+        <a href="#/cosmos">Cosmos</a>
         <a href="#/about">About</a>
       </nav>
     </header>

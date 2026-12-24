@@ -5,6 +5,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
+import { seededRandom } from '../js/random.js';
 import { brightnessAt, colorAt, gapGlow, heightAt, hexToRgb, squeeze } from '../js/scale.js';
 import * as shaders from './shaders.js';
 import { createView } from './view.js';
@@ -208,7 +209,7 @@ function addSky(renderer, scene, time, pixelRatio) {
 
   // Background stars are decoration, scattered by chance and thicker near the
   // Milky Way. The same starting number gives the same sky every visit.
-  const random = repeatableRandom(1845);
+  const random = seededRandom(1845);
   const count = 15000;
   const places = [];
   const sizes = [];
@@ -395,14 +396,5 @@ function addGapLines(scene, stars) {
       from.needsUpdate = to.needsUpdate = glow.needsUpdate = true;
       return moving;
     },
-  };
-}
-
-function repeatableRandom(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
