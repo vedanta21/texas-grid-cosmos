@@ -1,100 +1,24 @@
 // The map section. It keeps every part showing the same hour.
 
 import { clockHour, dayOf, formatDay, formatHour, loadIndex, loadMonth, loadTexas, monthAfter, monthOf } from '../js/data.js';
-import { createLabels } from './labels.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
-import { drawLegend } from './legend.js';
-import { createPanel } from './panel.js';
 import { formatPrice } from '../js/scale.js';
+import { createLabels } from './labels.js';
+import { drawLegend } from './legend.js';
+import { PAGE } from './page.js';
+import { createPanel } from './panel.js';
 import { createScene } from './scene.js';
 import { createTimeline } from './timeline.js';
 import { TAP_WOBBLE } from './view.js';
 
-const PAGE = /* html */ `
-  <canvas id="sky" tabindex="0" role="application" aria-label="Map of Texas. Arrow keys move it, plus and minus zoom."></canvas>
-  <div id="labels" role="group" aria-label="Load zones"></div>
+const MENU_HEIGHT = 52; // pixels, the site's menu at the top
+const SHORT_DAY = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
 
-  <header id="top">
-    <p id="day">Loading prices</p>
-    <p id="hour"><span id="clock"></span> <span class="unit">Day-ahead power prices in $/MWh</span></p>
-  </header>
+// How many hours go by for each second of playing.
+const SPEEDS = { '½×': 3, '1×': 6, '4×': 24 };
+const CALM_SPEEDS = { '½×': 1, '1×': 2, '2×': 4 };
 
-  <details id="key">
-    <summary>How to read the stars</summary>
-    <div id="magnitudes"></div>
-    <p>
-      A higher price makes a star taller, brighter and warmer. Below zero, it sinks under the map.
-      The scale is squeezed, so each step up is a bigger jump in price.
-    </p>
-    <p>
-      Each star stands in for a wide region. It sits at one city, but its price is for a whole load
-      zone, one of 8 areas of the power market.
-    </p>
-    <div id="gap-key">
-      <span>$10 gap</span><i></i><span>$200 or more</span>
-    </div>
-    <p>
-      A line lights up when two zones' prices split apart. It shows a price gap, not a real power
-      line.
-    </p>
-  </details>
-
-  <aside id="panel" aria-labelledby="zone" hidden>
-    <button id="close" type="button" aria-label="Close">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-    <h2 id="zone"></h2>
-    <p id="stands-for"></p>
-    <dl id="readings"></dl>
-    <p id="no-guess">There's no price at this hour one week earlier, so there's no simple guess.</p>
-    <h3 id="chart-title"></h3>
-    <div id="plot">
-      <div id="chart"></div>
-      <div id="tip" hidden></div>
-    </div>
-    <p class="note">
-      Prices are in $/MWh. The simple guess is the price at the same hour one week earlier.
-    </p>
-    <details>
-      <summary>Show the numbers</summary>
-      <table id="numbers"></table>
-    </details>
-  </aside>
-
-  <footer id="controls">
-    <p id="message" role="status"></p>
-    <div class="row">
-      <div class="buttons">
-        <button id="back" type="button" aria-label="Back one hour">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-        </button>
-        <button id="play" type="button" aria-label="Play">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path class="play-shape" d="M8 5l11 7-11 7z"/><path class="pause-shape" d="M8 5v14M16 5v14"/>
-          </svg>
-        </button>
-        <button id="forward" type="button" aria-label="Forward one hour">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-        </button>
-      </div>
-      <label><span>Date</span> <input id="date" type="date" required></label>
-      <label><span>Speed</span> <select id="speed"></select></label>
-      <button id="reset" type="button">Reset view</button>
-      <div id="jumps" role="group" aria-label="Jump to a day with very high prices"></div>
-    </div>
-
-    <div id="horizon">
-      <canvas id="skyline" aria-hidden="true"></canvas>
-      <input id="slider" type="range" min="0" max="1" value="0" step="1" aria-label="Hour of the month">
-      <div id="days" aria-hidden="true"></div>
-    </div>
-  </footer>
-`;
-
-const SPEEDS = [2, 6, 24]; // hours of prices for each second of playing
-const CALM_SPEEDS = [1, 2, 4];
-
-let visit = null; // set while the section is on screen
+let visit = null; // set while the map is on screen
 let lastHour = null; // so coming back from another section keeps your place
 
 export function unmount() {
@@ -106,9 +30,9 @@ export async function mount(root) {
   const { signal } = visit;
   root.className = 'cosmos';
   root.innerHTML = PAGE;
-  const find = (id) => root.querySelector(`#${id}`);
+  const find = (selector) => root.querySelector(selector);
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
-  const message = (text) => (find('message').textContent = text);
+  const say = (text) => (find('.message').textContent = text);
 
   // Some people get dizzy from movement and ask their device to reduce it.
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -120,41 +44,40 @@ export async function mount(root) {
   if (signal.aborted) return; // you left while the files were loading
   const { zones } = index;
 
-  const scene = createScene(find('sky'), zones, texas, motion, signal);
-  const labels = createLabels(find('labels'), zones, (i) => choose(i === chosen ? null : i), signal);
+  const scene = createScene(find('.sky'), zones, texas, motion, signal);
+  const labels = createLabels(find('.labels'), zones, (i) => choose(i === chosen ? null : i), signal);
   scene.onDraw(labels.place);
-  drawLegend(find('magnitudes'));
-  find('key').open = window.innerWidth >= 900 && window.innerHeight >= 700;
+  drawLegend(find('.magnitudes'));
 
   // --- The hour on show ---
 
+  const date = find('.date');
   let month = null; // the loaded month
   let at = 0; // which hour of that month
   let latestRequest = 0;
 
-  const timeline = createTimeline(
-    { slider: find('slider'), skyline: find('skyline'), days: find('days') },
-    (i) => {
-      pause();
-      show(month, i);
-    },
-    signal,
-  );
+  const timeline = createTimeline({ slider: find('.slider'), skyline: find('.skyline') }, moveTo, signal);
 
   function show(nextMonth, i) {
     month = nextMonth;
     at = i;
     const code = month.hours[at];
-    lastHour = code;
+    const day = dayOf(code);
     const prices = zones.map((zone) => month.real[zone.id][at]);
+    lastHour = code;
 
-    find('day').textContent = formatDay(dayOf(code));
-    find('clock').textContent = formatHour(code);
-    find('date').value = dayOf(code);
+    find('.day').textContent = formatDay(day, SHORT_DAY);
+    find('.clock').textContent = formatHour(code);
+    if (document.activeElement !== date) date.value = day; // don't interrupt someone typing
     scene.setPrices(prices, playing !== null);
     labels.setPrices(prices);
     timeline.show(month, at);
     if (chosen !== null) panel.show(zones[chosen], month, at);
+  }
+
+  function moveTo(i) {
+    pause();
+    show(month, i);
   }
 
   // Load a month and show one of its hours. If someone asks for another month
@@ -164,13 +87,13 @@ export async function mount(root) {
     try {
       const loaded = await loadMonth(name);
       if (signal.aborted || request !== latestRequest) return false;
-      message('');
+      say('');
       show(loaded, pickHour(loaded.hours));
       return true;
     } catch (error) {
       if (!signal.aborted && request === latestRequest) {
         pause();
-        message(`${error.message}. Check that start_site.py is still running.`);
+        say(`${error.message}. Check that start_site.py is still running.`);
       }
       return false;
     }
@@ -178,110 +101,110 @@ export async function mount(root) {
 
   const goToHour = (code) => goTo(monthOf(code), (hours) => hours.indexOf(code));
 
-  // Move one hour, crossing into the next or previous month when needed.
-  async function step(direction) {
-    const next = at + direction;
-    if (next >= 0 && next < month.hours.length) {
-      show(month, next);
-      return true;
-    }
-    const name = monthOf(month.hours[at]);
-    const neighbor = direction > 0 ? monthAfter(name) : index.months.find((other) => monthAfter(other) === name);
-    if (!index.months.includes(neighbor)) return false;
-    return goTo(neighbor, (hours) => (direction > 0 ? 0 : hours.length - 1));
-  }
-
   // --- Playing ---
 
   let playing = null; // the waiting timer, or null when paused
 
-  function speeds() {
-    const choices = motion.reduced ? CALM_SPEEDS : SPEEDS;
-    const name = (hours) => (hours === 24 ? '1 day' : hours === 1 ? '1 hour' : `${hours} hours`);
-    find('speed').replaceChildren(...choices.map((hours) => new Option(`${name(hours)} a second`, hours)));
-    find('speed').value = choices[1];
-  }
-
   function play() {
-    find('play').setAttribute('aria-label', 'Pause');
-    find('play').classList.add('playing');
+    find('.play').setAttribute('aria-label', 'Pause');
+    find('.play').classList.add('playing');
     playing = setTimeout(async function next() {
       const mine = playing;
-      const moved = await step(1);
+      const moved = await step();
       if (playing !== mine) return; // paused while loading
       if (!moved) return pause();
-      if (month.hours.length - at === 72) loadMonth(nextMonthName()).catch(() => {});
-      playing = setTimeout(next, 1000 / Number(find('speed').value));
+      const speeds = motion.reduced ? CALM_SPEEDS : SPEEDS;
+      playing = setTimeout(next, 1000 / speeds[find('.speed').value]);
     }, 0);
-  }
-
-  function nextMonthName() {
-    const name = monthAfter(monthOf(month.hours[at]));
-    return index.months.includes(name) ? name : monthOf(month.hours[at]);
   }
 
   function pause() {
     clearTimeout(playing);
     playing = null;
-    find('play').setAttribute('aria-label', 'Play');
-    find('play').classList.remove('playing');
+    find('.play').setAttribute('aria-label', 'Play');
+    find('.play').classList.remove('playing');
   }
 
-  on(find('play'), 'click', () => (playing === null ? play() : pause()));
-  on(find('back'), 'click', () => (pause(), step(-1)));
-  on(find('forward'), 'click', () => (pause(), step(1)));
+  // Move on one hour, into the next month when this one ends.
+  async function step() {
+    const next = monthAfter(monthOf(month.hours[at]));
+    const more = index.months.includes(next);
+    if (at + 1 < month.hours.length) {
+      if (more && month.hours.length - at === 72) loadMonth(next).catch(() => {}); // get it early
+      show(month, at + 1);
+      return true;
+    }
+    return more && goTo(next, () => 0);
+  }
+
+  function listSpeeds() {
+    find('.speed').replaceChildren(...Object.keys(motion.reduced ? CALM_SPEEDS : SPEEDS).map((name) => new Option(name)));
+    find('.speed').value = '1×';
+  }
+  listSpeeds();
+  on(reduceMotion, 'change', () => {
+    motion.reduced = reduceMotion.matches;
+    listSpeeds();
+  });
+  on(find('.play'), 'click', () => (playing === null ? play() : pause()));
   whenLeaving(signal, pause);
 
   // --- Picking a date ---
 
+  // The date is shown in words. The real date field lies on top, invisible until
+  // someone types in it with a keyboard.
   const lastDay = dayOf(index.lastHour);
-  find('date').min = `${index.months[0]}-01`;
-  find('date').max = lastDay;
-  on(find('date'), 'change', () => {
-    const day = find('date').value;
-    if (!day) return;
+  date.min = `${index.months[0]}-01`;
+  date.max = lastDay;
+  on(date, 'pointerdown', () => date.classList.add('clicked'));
+  on(date, 'keydown', () => date.classList.remove('clicked'));
+  on(date, 'click', () => {
+    try {
+      date.showPicker();
+    } catch {
+      date.classList.remove('clicked'); // this browser can't open a calendar, so show the field
+    }
+  });
+  on(date, 'blur', () => (date.value = dayOf(month.hours[at]))); // drop a half-typed date
+  on(date, 'change', () => {
+    const day = date.value;
+    if (day < '1000') return; // the year is still being typed
     pause();
     if (!index.months.includes(monthOf(day)) || day > lastDay) {
-      message(`No prices for that date. Pick a day in February 2021, or from January 1, 2024 to ${formatDay(lastDay, { month: 'long', day: 'numeric', year: 'numeric' })}.`);
-      find('date').value = dayOf(month.hours[at]);
+      say(`No prices for that date. Pick a day in February 2021, or from January 1, 2024 to ${formatDay(lastDay, { month: 'long', day: 'numeric', year: 'numeric' })}.`);
+      date.value = dayOf(month.hours[at]);
       return;
     }
     const wanted = clockHour(month.hours[at]);
     goTo(monthOf(day), (hours) => hours.findIndex((code) => dayOf(code) === day && clockHour(code) >= wanted));
   });
 
-  // --- Jump buttons ---
+  // --- Price spikes ---
 
-  const jumps = [
-    { name: 'Winter Storm Uri', ...index.uri },
-    ...index.jumps.map((jump) => ({
-      name: formatDay(dayOf(jump.hour), { month: 'short', day: 'numeric', year: 'numeric' }),
-      ...jump,
-    })),
-  ];
-  for (const { name, hour, price } of jumps) {
+  for (const { hour, price } of [index.uri, ...index.jumps]) {
     const button = document.createElement('button');
     button.type = 'button';
-    const peak = document.createElement('span');
-    peak.textContent = `peak ${formatPrice(price)}`;
+    const name = document.createElement('span');
+    name.textContent = formatDay(dayOf(hour), { month: 'long', day: 'numeric', year: 'numeric' });
+    if (hour === index.uri.hour) name.append(document.createElement('br'), 'Winter Storm Uri');
+    const peak = document.createElement('strong');
+    peak.textContent = formatPrice(price, true);
     button.append(name, ' ', peak);
     on(button, 'click', () => {
       pause();
+      find('#spikes').hidePopover();
       goToHour(hour);
     });
-    find('jumps').append(button);
+    find('#spikes').append(button);
   }
 
   // --- Picking a star ---
 
   let chosen = null; // which star's panel is open
 
-  const panel = createPanel(find, {
+  const panel = createPanel(find('.panel'), {
     onClose: closePanel,
-    onPickHour(i) {
-      pause();
-      show(month, i);
-    },
+    onPickHour: moveTo,
     signal,
   });
 
@@ -295,69 +218,54 @@ export async function mount(root) {
   }
 
   function closePanel() {
-    const label = find('labels').children[chosen];
+    const label = find('.labels').children[chosen];
     choose(null);
     label.focus(); // so keyboard users keep their place
   }
 
   on(document, 'keydown', (event) => {
-    if (event.key === 'Escape' && chosen !== null) closePanel();
+    if (event.key !== 'Escape' || chosen === null) return;
+    if (find(':popover-open')) return; // Escape closes that first
+    closePanel();
   });
 
   // A tap picks a star. A drag moves the camera, so ignore those.
   let pressed = null;
-  on(find('sky'), 'pointerdown', (event) => (pressed = event.isPrimary ? event : null));
-  on(find('sky'), 'pointerup', (event) => {
+  on(find('.sky'), 'pointerdown', (event) => (pressed = event.isPrimary ? event : null));
+  on(find('.sky'), 'pointerup', (event) => {
     if (!pressed || Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > TAP_WOBBLE) return;
     choose(scene.starNear(event.clientX, event.clientY));
   });
-  on(find('sky'), 'pointermove', (event) => {
+  on(find('.sky'), 'pointermove', (event) => {
     if (event.buttons) return;
-    find('sky').classList.toggle('over-star', scene.starNear(event.clientX, event.clientY) !== null);
+    find('.sky').classList.toggle('over-star', scene.starNear(event.clientX, event.clientY) !== null);
   });
 
   // --- The view ---
 
-  on(find('reset'), 'click', scene.goHome);
+  on(find('.reset'), 'click', scene.goHome);
 
+  // Tell the map which edges are covered, so Texas stays in the clear part. A
+  // star's panel opens at the side, or along the bottom on a phone.
   function measureEdges() {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    const box = (id) => find(id).getBoundingClientRect();
-    const controls = box('controls').height;
-    document.body.style.setProperty('--controls', `${controls}px`);
-    document.body.style.setProperty('--top', `${box('top').bottom}px`);
-
-    // On a wide window the date and the key sit beside Texas, not above it. A
-    // star's panel comes in from the side there, and from the bottom on a phone.
-    const beside = width > height;
-    const open = chosen !== null;
-    const side = width >= 900;
-    const key = side && find('key').open ? box('key').right : 0;
-    const words = Math.max(key, beside && !side ? box('top').right : 0);
-
-    const free = {
-      // On a big window with no panel, the key can share the empty sky.
-      left: open || width < 1200 ? words : words * 0.6,
-      right: open && side ? find('panel').offsetWidth : 0,
-      top: beside ? 12 : box('top').bottom,
-      bottom: Math.max(controls, open && !side ? find('panel').offsetHeight : 0) + 18,
+    const bar = find('.bar').offsetHeight;
+    const { offsetWidth, offsetHeight } = find('.panel'); // both 0 when it's closed
+    const beside = offsetWidth < root.clientWidth;
+    root.style.setProperty('--bar', `${bar}px`);
+    const covered = {
+      top: MENU_HEIGHT,
+      left: 0,
+      right: beside ? offsetWidth : 0,
+      bottom: beside ? bar : offsetHeight,
     };
-    scene.setInsets(free);
+    scene.setInsets(covered);
     labels.setSpace(
-      { left: 4, top: 4, right: width - free.right - 4, bottom: height - free.bottom },
-      key ? [box('top'), box('key')] : [box('top')],
+      { left: 4, top: 4, right: root.clientWidth - covered.right - 4, bottom: root.clientHeight - covered.bottom },
+      [],
     );
   }
-  for (const id of ['controls', 'top', 'panel']) watchSize(find(id), measureEdges, signal);
-  on(find('key'), 'toggle', measureEdges);
+  for (const part of [root, find('.bar'), find('.panel')]) watchSize(part, measureEdges, signal);
 
-  on(reduceMotion, 'change', () => {
-    motion.reduced = reduceMotion.matches;
-    speeds();
-  });
-  speeds();
-
-  // Open on the newest day, at its most expensive hour.
+  // Open where you left off, or on the newest day at its most expensive hour.
   await goToHour(lastHour ?? index.newest.hour);
 }

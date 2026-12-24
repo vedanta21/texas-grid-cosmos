@@ -17,15 +17,15 @@ const SERIES = [
 const HEIGHT = 190;
 const EDGE = { top: 12, right: 10, bottom: 24, left: 56 };
 
-export function createPanel(find, { onClose, onPickHour, signal }) {
-  const panel = find('panel');
-  const chart = find('chart');
-  const tip = find('tip');
+export function createPanel(panel, { onClose, onPickHour, signal }) {
+  const find = (selector) => panel.querySelector(selector);
+  const chart = find('.chart');
+  const tip = find('.chart-tip');
   let now = null; // what's on show: { zone, month, at }
   let day = null; // the day the chart was drawn for
   let drawing = null;
 
-  find('close').addEventListener('click', onClose, { signal });
+  find('.close').addEventListener('click', onClose, { signal });
   watchSize(chart, () => now && draw(), signal);
 
   const readings = SERIES.map((series) => {
@@ -35,7 +35,7 @@ export function createPanel(find, { onClose, onPickHour, signal }) {
     name.textContent = series.name;
     const value = document.createElement('dd');
     row.append(name, value);
-    find('readings').append(row);
+    find('.readings').append(row);
     return value;
   });
 
@@ -45,8 +45,8 @@ export function createPanel(find, { onClose, onPickHour, signal }) {
     now = { zone, month, at };
     panel.hidden = false;
 
-    find('zone').textContent = zone.name;
-    find('stands-for').textContent =
+    find('#zone').textContent = zone.name;
+    find('.stands-for').textContent =
       zone.name === zone.city
         ? `The star sits at the city, but its price is for the whole ${zone.name} zone.`
         : `The star sits at ${zone.city}, but its price is for the whole ${zone.name} zone.`;
@@ -54,7 +54,7 @@ export function createPanel(find, { onClose, onPickHour, signal }) {
       const price = month[series.key]?.[zone.id][at] ?? null;
       readings[i].textContent = price === null ? series.missing : formatPrice(price);
     });
-    find('no-guess').hidden = month.guess[zone.id][at] !== null;
+    find('.no-guess').hidden = month.guess[zone.id][at] !== null;
 
     if (sameChart) markHour();
     else draw();
@@ -101,7 +101,7 @@ export function createPanel(find, { onClose, onPickHour, signal }) {
     chart.replaceChildren(svg);
 
     drawing = { hours, first, lines, marker, dots, x, y, width };
-    find('chart-title').textContent = `${formatDay(day)}, hour by hour`;
+    find('.chart-title').textContent = `${formatDay(day)}, hour by hour`;
     markHour();
     fillTable();
   }
@@ -172,7 +172,7 @@ export function createPanel(find, { onClose, onPickHour, signal }) {
       row.append(...lines.map((line) => cell('td', line.prices[i] === null ? line.missing : formatPrice(line.prices[i]))));
       return row;
     });
-    find('numbers').replaceChildren(head, ...rows);
+    find('.numbers').replaceChildren(head, ...rows);
   }
 
   return {

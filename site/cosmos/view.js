@@ -6,10 +6,13 @@ import { whenLeaving } from '../js/leaving.js';
 
 const VIEW_ANGLE = 34; // degrees the camera sees from top to bottom
 
-// Home looks at the ground a little north of the middle of Texas, from the
-// south and above. That leaves room for tall stars.
-const HOME = new THREE.Vector3(0, 0, -1.2);
-const HOME_ANGLE = new THREE.Spherical().setFromVector3(new THREE.Vector3(0.04, 0.74, 1));
+// Home looks at the middle of Texas from the south and above. The tilt is in
+// radians from straight down. A tall phone screen gets a steeper view, which
+// makes Texas fill more of it.
+const HOME = new THREE.Vector3(0, 0, 0);
+const HOME_TILT = 0.93;
+const HOME_TILT_TALL = 0.62;
+const HOME_TURN = 0.04;
 
 // The middle of the screen has to stay inside this circle. Every spot in it is
 // within 1.2 map units of Texas, and even the closest zoom shows more than that.
@@ -101,11 +104,14 @@ export function createView(canvas, motion, signal) {
   }, { signal });
   canvas.addEventListener('wheel', () => (atHome = false), { signal, passive: true });
 
+  const free = () => ({
+    width: Math.max(200, size.width - insets.left - insets.right),
+    height: Math.max(200, size.height - insets.top - insets.bottom),
+  });
+
   // How far back to stand so all of Texas fits in the free part of the screen.
   function fittingDistance() {
-    const freeWidth = Math.max(200, size.width - insets.left - insets.right);
-    const freeHeight = Math.max(200, size.height - insets.top - insets.bottom);
-    const perUnit = Math.min(freeWidth / 12.4, freeHeight / 9.2); // pixels for each map unit
+    const perUnit = Math.min(free().width / 12.4, free().height / 9.2); // pixels for each map unit
     return size.height / perUnit / (2 * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2))) + 1.5;
   }
 
@@ -113,12 +119,11 @@ export function createView(canvas, motion, signal) {
   const seat = new THREE.Spherical(); // where the camera sits, seen from its target
   function glideHome(share) {
     seat.setFromVector3(camera.position.clone().sub(controls.target));
-    const left = [fittingDistance() - seat.radius, HOME_ANGLE.phi - seat.phi, HOME_ANGLE.theta - seat.theta];
+    const tilt = free().height > free().width ? HOME_TILT_TALL : HOME_TILT;
+    const left = { radius: fittingDistance() - seat.radius, phi: tilt - seat.phi, theta: HOME_TURN - seat.theta };
     const away = controls.target.distanceTo(HOME);
-    if (Math.abs(left[0]) + away < 0.01 && Math.abs(left[1]) + Math.abs(left[2]) < 0.001) share = 1;
-    seat.radius += left[0] * share;
-    seat.phi += left[1] * share;
-    seat.theta += left[2] * share;
+    if (Math.abs(left.radius) + away < 0.01 && Math.abs(left.phi) + Math.abs(left.theta) < 0.001) share = 1;
+    for (const part of ['radius', 'phi', 'theta']) seat[part] += left[part] * share;
     controls.target.lerp(HOME, share);
     camera.position.setFromSpherical(seat).add(controls.target);
     return share < 1;
