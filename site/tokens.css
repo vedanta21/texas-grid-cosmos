@@ -36,4 +36,23 @@
   /* Movement */
   --quick: 200ms; /* buttons, labels, menus */
   --settle: cubic-bezier(0.2, 0.7, 0.2, 1); /* start fast, then settle */
+
+  /* The sky, read once when the page loads. 0 turns a thing off, 2 doubles it. */
+  --sky-stars: 1; /* light of the far stars */
+  --sky-star-count: 9000;
+  --sky-twinkle: 0.2; /* how much their light wavers, as a share */
+  --sky-band: 1; /* light of the galactic band */
+  --sky-clouds: 1; /* light of the nebula */
+  --sky-folds: 1; /* how finely the nebula is folded */
+  --sky-drift: 1; /* how fast it moves */
+  --sky-dust-count: 34; /* motes close to you */
+  --sky-parallax: 1; /* how far the layers slide with the pointer */
+  --sky-seconds-to-change: 1.5; /* for the color to follow the price */
+  --sky-shooting-star: 25 60; /* seconds between them, at least and at most */
+
+  /* Where the nebula sits behind each tab, measured in screen heights from the
+     middle: across, up, how far it reaches, how wide its dark middle is, its light. */
+  --sky-at-home: 0.34 0.02 0.62 0.3 1;
+  --sky-at-cosmos: 0 0.05 0.95 0.55 0.6;
+  --sky-at-pages: 0.75 0.3 0.6 0.1 0.35;
 }

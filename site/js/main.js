@@ -5,6 +5,16 @@
 // the page and starts the section. unmount() stops everything mount started.
 // Only one section runs at a time, and its files load when you first open it.
 
+import { setPlace, startSky } from '../sky/sky.js';
+
+// Without 3D graphics the sky stays plain black, and everything else still works.
+try {
+  startSky(document.querySelector('#sky'));
+  setPlace('pages');
+} catch (error) {
+  console.error(error);
+}
+
 const main = document.querySelector('main');
 const tabs = document.querySelector('nav');
 const links = [...tabs.querySelectorAll('a')];
