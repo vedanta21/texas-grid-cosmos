@@ -26,7 +26,15 @@ SOURCES = {
 }
 
 
+class PageServer(ThreadingHTTPServer):
+    # A browser asks for all of a page's files at once. The usual waiting line
+    # of 5 turns some of them away, and then the map doesn't load.
+    request_queue_size = 128
+
+
 class PageHandler(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # lets the browser reuse a connection
+
     def end_headers(self):
         # Make the browser check for newer files, so fresh prices show up.
         self.send_header("Cache-Control", "no-cache")
@@ -73,7 +81,7 @@ def refresh_site_data():
 def start_server(address):
     for port in range(8000, 8020):
         try:
-            return ThreadingHTTPServer((address, port), partial(PageHandler, directory=SITE))
+            return PageServer((address, port), partial(PageHandler, directory=SITE))
         except OSError:
             continue  # something else is using this port
     raise SystemExit("Ports 8000 to 8019 are all in use.")

@@ -17,7 +17,11 @@
         }
       }
     </script>
-    <script type="module" src="js/main.js"></script>
+    <script
+      type="module"
+      src="js/main.js"
+      onerror="document.getElementById('day').textContent = 'The map didn\'t load. Try reloading.'"
+    ></script>
   </head>
   <body>
     <canvas id="sky" aria-label="A 3D map of Texas at night with a star for each of the 8 load zones"></canvas>
