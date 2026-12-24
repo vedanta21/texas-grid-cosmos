@@ -11,7 +11,7 @@ import os
 import certifi
 from gridstatus import Ercot
 
-from prices import URI_FILE
+from prices import URI_FILE, save_table
 
 
 def main():
@@ -24,8 +24,7 @@ def main():
     february = prices[(start.year == 2021) & (start.month == 2)]
     february = february.sort_values(["Interval Start", "Location"])
 
-    URI_FILE.parent.mkdir(exist_ok=True)
-    february.to_csv(URI_FILE, index=False)
+    save_table(february, URI_FILE)
     print(f"Saved {len(february):,} rows to {URI_FILE}")
 
 

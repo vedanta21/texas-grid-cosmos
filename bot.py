@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from inputs import build_inputs, check_no_late_inputs
-from prices import DATA_DIR, load_prices, load_weather
+from prices import DATA_DIR, load_prices, load_weather, save_table
 from ridge import fit, predict
 
 FORECASTS_FILE = DATA_DIR / "bot_forecasts.csv"
@@ -208,7 +208,7 @@ def main():
     check_no_late_inputs(inputs, known_at)
     last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
     forecasts = walk_forward(inputs, CHOOSING_START, last_day)
-    forecasts.to_csv(FORECASTS_FILE, index=False)
+    save_table(forecasts, FORECASTS_FILE)
     print(f"Saved {len(forecasts):,} forecasts to {FORECASTS_FILE}")
 
 

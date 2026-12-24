@@ -67,7 +67,7 @@ def download_prices():
             raise RuntimeError(f"The service sent no prices for {first:%B %Y}. Its own message is above.")
         month = tidy_month(raw, first, end)
         if end <= today:  # this month is still growing, so don't keep it
-            month.to_csv(path, index=False)
+            save_table(month, path)
         parts.append(month)
         print(f"Prices for {first:%B %Y}: {len(month):,}", flush=True)
 

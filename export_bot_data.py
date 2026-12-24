@@ -23,7 +23,7 @@ from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries
 from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
 from live_record import deadline_for, missed_days
 from places import CITIES
-from prices import TEXAS_TIME
+from prices import TEXAS_TIME, save_table
 from ranges import PROMISE, add_ranges, held
 from realtime import grade_real_time
 from score import mean_absolute_error
@@ -363,7 +363,7 @@ def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, qu
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")
     table = make_spreadsheet(shown, chances, prices)
-    table.to_csv(folder / "polaris.csv", index=False)
+    save_table(table, folder / "polaris.csv")
     download = {"rows": len(table), "megabytes": round((folder / "polaris.csv").stat().st_size / 1e6, 1)}
     record = summary(replays, live, gaps, real_time, prices, months, now)
     save({**record, "download": download}, folder / "bot.json")

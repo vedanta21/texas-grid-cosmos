@@ -4,6 +4,8 @@ web page can read."""
 import json
 from pathlib import Path
 
+from prices import swapped_in
+
 SITE_DATA = Path(__file__).parent / "site" / "data"
 
 
@@ -21,7 +23,6 @@ def numbers(column):
 
 
 def save(contents, path):
-    """Write a JSON file next to the old one, then swap it in. So nobody ever loads half a file."""
-    fresh = path.with_name(path.name + ".new")
-    fresh.write_text(json.dumps(contents, separators=(",", ":"), allow_nan=False))
-    fresh.replace(path)
+    """Write a JSON file in one piece, so nobody ever loads half of it."""
+    with swapped_in(path) as fresh:
+        fresh.write_text(json.dumps(contents, separators=(",", ":"), allow_nan=False))

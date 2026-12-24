@@ -1,6 +1,8 @@
 """Load the saved prices and weather forecasts. Shared by the other scripts."""
 
+import os
 import warnings
+from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
@@ -46,15 +48,27 @@ def load_realtime():
     return read_with_times(REALTIME_FILE, ["Interval Start"])
 
 
-def save_table(table, path):
-    """Write a CSV to a second file, then swap it in.
+@contextmanager
+def swapped_in(path):
+    """Give a second file to write to, then swap it in for the first.
 
-    If the script is interrupted halfway, the old file is still there in one piece.
+    It works like open(): `with swapped_in(path) as fresh:`, and then write to fresh. If the
+    script is interrupted halfway, the old file is still there in one piece. The second
+    file's name has the running program's number in it, so two runs at once don't share it.
     """
     path.parent.mkdir(exist_ok=True)
-    fresh = path.with_name(path.name + ".new")
-    table.to_csv(fresh, index=False)
-    fresh.replace(path)
+    fresh = path.with_name(f"{path.name}.{os.getpid()}.new")
+    try:
+        yield fresh
+        fresh.replace(path)
+    finally:
+        fresh.unlink(missing_ok=True)  # it's only still there if something went wrong
+
+
+def save_table(table, path):
+    """Write a CSV in one piece."""
+    with swapped_in(path) as fresh:
+        table.to_csv(fresh, index=False)
 
 
 def read_with_times(path, time_columns):

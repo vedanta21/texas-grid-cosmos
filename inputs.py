@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from places import CITIES, TEXAS
-from prices import DATA_DIR, load_prices, load_weather
+from prices import DATA_DIR, load_prices, load_weather, save_table
 from simple_guess import load_zones_only, same_hour_earlier
 
 INPUTS_FILE = DATA_DIR / "model_inputs.csv"
@@ -229,7 +229,7 @@ def check_no_late_inputs(inputs, known_at):
 def main():
     inputs, known_at = build_inputs(load_prices(), load_weather())
     check_no_late_inputs(inputs, known_at)
-    inputs.to_csv(INPUTS_FILE, index=False)
+    save_table(inputs, INPUTS_FILE)
     print(f"Saved {len(inputs):,} rows to {INPUTS_FILE}")
 
     names = input_names(inputs)
