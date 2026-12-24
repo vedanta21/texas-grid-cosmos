@@ -1,0 +1,139 @@
+"""Build one table of model inputs: a row for each load zone and hour.
+
+Usage: .venv/bin/python inputs.py
+
+Every input comes with the time it became known. The table isn't saved if any
+input was still unknown at 10 AM Central the day before the price it predicts.
+"""
+
+import pandas as pd
+
+from places import CITIES, WIND_AREAS
+from prices import DATA_DIR, TEXAS_TIME, load_prices, load_weather
+from simple_guess import load_zones_only, same_hour_earlier
+
+INPUTS_FILE = DATA_DIR / "model_inputs.csv"
+
+PRICE_DAYS = [1, 2, 7]
+
+# Open-Meteo's previous_day2 comes from the newest forecast started at least 48
+# hours before the hour it describes. That forecast then takes hours to publish:
+# 5.5 to 6.4 when we checked on Dec 23, 2026, so 7 is on the safe side.
+FORECAST_LEAD = pd.Timedelta(hours=48)
+PUBLISHING_TIME = pd.Timedelta(hours=7)
+
+# These come from the calendar, so they are always known.
+CALENDAR_INPUTS = ["hour", "weekday", "month"]
+
+
+def day_before_at(hours, clock):
+    """For each hour, give a clock time (like "10:00") on the day before, in Texas."""
+    day = hours.dt.tz_localize(None).dt.normalize()
+    moment = day - pd.DateOffset(days=1) + pd.Timedelta(f"{clock}:00")
+    return moment.dt.tz_localize(TEXAS_TIME)
+
+
+def deadline(hours):
+    """The auction closes at 10 AM the day before. Nothing later may be used."""
+    return day_before_at(hours, "10:00")
+
+
+def build_inputs(prices, weather):
+    """Return two tables with matching rows: the inputs, and when each was known."""
+    zones = load_zones_only(prices)
+    hours = zones["Interval Start"]
+    # ERCOT posts a day's prices by about 1:30 PM the day before.
+    zones["Posted"] = day_before_at(hours, "13:30")
+
+    inputs = zones[["Interval Start", "Location", "SPP"]].copy()
+    known_at = zones[["Interval Start", "Location"]].copy()
+
+    # Prices for the same hour on earlier days. Each price brings along the time
+    # it was posted, so a wrong number of days would show up as a late input.
+    for days in PRICE_DAYS:
+        name = f"price_{days}_days_ago"
+        earlier = same_hour_earlier(zones, days, ["SPP", "Posted"])
+        inputs[name] = earlier["SPP"]
+        known_at[name] = earlier["Posted"]
+
+    # The latest day whose prices are out by the deadline is the day before.
+    # Its prices were posted the afternoon before that.
+    day = hours.dt.tz_localize(None).dt.normalize()
+    daily = zones.groupby(["Location", day]).agg({"SPP": "mean", "Posted": "max"})
+    latest_day = pd.MultiIndex.from_arrays([zones["Location"], day - pd.DateOffset(days=1)])
+    latest = daily.reindex(latest_day).set_axis(zones.index)
+    inputs["latest_day_average_price"] = latest["SPP"]
+    known_at["latest_day_average_price"] = latest["Posted"]
+
+    inputs["hour"] = hours.dt.hour
+    inputs["weekday"] = hours.dt.weekday  # Monday is 0
+    inputs["month"] = hours.dt.month
+
+    # Weather is matched on the exact moment, offset included, so the clock
+    # changes can't mix up two hours.
+    forecast_known = hours - FORECAST_LEAD + PUBLISHING_TIME
+    city = zones["Location"].map({zone: place[0] for zone, place in CITIES.items()})
+    by_place = weather.set_index(["Place", "Interval Start"])[["Temperature", "Wind Speed"]]
+
+    def add_weather(place, column, name):
+        wanted = pd.MultiIndex.from_arrays([place, hours])
+        inputs[name] = by_place[column].reindex(wanted).to_numpy()
+        known_at[name] = forecast_known.where(inputs[name].notna())
+
+    add_weather(city, "Temperature", "city_temperature")
+    add_weather(city, "Wind Speed", "city_wind")
+    for area, _, _ in WIND_AREAS:
+        everywhere = pd.Series(area, index=zones.index)
+        add_weather(everywhere, "Wind Speed", f"{area.lower()}_wind")
+
+    return inputs, known_at
+
+
+def input_names(inputs):
+    """The columns a model may use. SPP is the real price, which is the answer."""
+    return [name for name in inputs if name not in ("Interval Start", "Location", "SPP")]
+
+
+def hours_to_spare(known_at):
+    """For each input, the fewest hours between being known and the deadline.
+
+    A negative number means the input was used before anyone could have known it.
+    """
+    limit = deadline(known_at["Interval Start"])
+    names = [name for name in known_at if name not in ("Interval Start", "Location")]
+    return pd.Series(
+        {name: (limit - known_at[name]).min() / pd.Timedelta(hours=1) for name in names}
+    )
+
+
+def check_no_late_inputs(inputs, known_at):
+    """Stop with an error if any input is late, or never says when it was known."""
+    unexplained = set(input_names(inputs)) - set(CALENDAR_INPUTS) - set(known_at)
+    if unexplained:
+        raise ValueError(f"No known time for: {sorted(unexplained)}")
+
+    spare = hours_to_spare(known_at)
+    late = spare[spare < 0]
+    if len(late):
+        raise ValueError(f"Known only after the 10 AM deadline: {sorted(late.index)}")
+
+
+def main():
+    inputs, known_at = build_inputs(load_prices(), load_weather())
+    check_no_late_inputs(inputs, known_at)
+    inputs.to_csv(INPUTS_FILE, index=False)
+    print(f"Saved {len(inputs):,} rows to {INPUTS_FILE}")
+
+    names = input_names(inputs)
+    print("\nFewest hours between an input being known and the 10 AM deadline")
+    spare = hours_to_spare(known_at)
+    for name in names:
+        print(f"  {name:26} {f'{spare[name]:.1f}' if name in spare else 'always known'}")
+
+    print("\nBlank inputs")
+    print(inputs[names].isna().sum().to_string())
+    print(f"\nRows with every input filled in: {inputs[names].notna().all(axis=1).sum():,}")
+
+
+if __name__ == "__main__":
+    main()

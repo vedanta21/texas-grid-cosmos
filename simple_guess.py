@@ -12,29 +12,38 @@ import pandas as pd
 from prices import load_prices
 
 
-def add_simple_guess(prices):
-    """Return the load zone prices with a "Simple Guess" column added.
+def same_hour_earlier(zones, days, columns):
+    """Look up columns for the same zone and clock hour, some days earlier.
 
-    The guess is blank (NaN) when there is no such hour 7 days earlier.
+    The result lines up with the rows of zones. It is blank (NaN) when that
+    hour doesn't exist, such as 2 AM on the spring day that skips it.
     """
-    zones = prices[prices["Location Type"] == "Load Zone"].sort_values("Interval Start")
-
     # The time a clock on the wall in Texas would show, with no UTC offset.
-    # Subtracting 7 days from it always lands on the same clock hour.
+    # Subtracting whole days from it always lands on the same clock hour.
     clock_time = zones["Interval Start"].dt.tz_localize(None)
-    zones = zones.assign(clock_time=clock_time, week_ago=clock_time - pd.DateOffset(days=7))
 
-    # The prices to look up. In fall, 1 AM happens twice, so keep the first.
-    # The rows are in time order, so the first one listed happened first.
-    earlier = zones.drop_duplicates(["Location", "clock_time"], keep="first")
-    earlier = earlier[["Location", "clock_time", "SPP"]].rename(
-        columns={"clock_time": "week_ago", "SPP": "Simple Guess"}
+    # The rows to look up. In fall, 1 AM happens twice, so keep the first one.
+    earlier = zones.assign(clock_time=clock_time).sort_values("Interval Start")
+    earlier = earlier.drop_duplicates(["Location", "clock_time"], keep="first")
+    earlier = earlier.set_index(["Location", "clock_time"])[columns]
+
+    wanted = pd.MultiIndex.from_arrays(
+        [zones["Location"], clock_time - pd.DateOffset(days=days)]
     )
+    return earlier.reindex(wanted).set_axis(zones.index)
 
-    # A "left" merge keeps every row of zones, and leaves the guess blank when
-    # nothing matches, such as 2 AM on the spring day that skips it.
-    result = zones.merge(earlier, on=["Location", "week_ago"], how="left")
-    return result.drop(columns=["clock_time", "week_ago"])
+
+def load_zones_only(prices):
+    """Keep the 8 load zones, in time order."""
+    zones = prices[prices["Location Type"] == "Load Zone"]
+    return zones.sort_values(["Interval Start", "Location"], ignore_index=True)
+
+
+def add_simple_guess(prices):
+    """Return the load zone prices with a "Simple Guess" column added."""
+    zones = load_zones_only(prices)
+    zones["Simple Guess"] = same_hour_earlier(zones, 7, ["SPP"])["SPP"]
+    return zones
 
 
 def main():

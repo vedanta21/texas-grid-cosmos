@@ -1,0 +1,172 @@
+"""Tests for the model inputs, using small made-up tables.
+
+The most important one checks that nothing comes from after 10 AM Central on the
+day before the price being predicted.
+"""
+
+import pandas as pd
+import pytest
+
+import inputs as inputs_module
+from inputs import (
+    CALENDAR_INPUTS,
+    build_inputs,
+    check_no_late_inputs,
+    deadline,
+    hours_to_spare,
+    input_names,
+)
+from places import CITIES, WIND_AREAS
+
+
+def make_tables(first_day, last_day):
+    """Prices and weather for every zone. Each value is unique, so it's traceable."""
+    start = pd.Timestamp(first_day, tz="US/Central")
+    end = pd.Timestamp(last_day, tz="US/Central") + pd.DateOffset(days=1)
+    hours = pd.date_range(start, end, freq="h", inclusive="left")
+
+    prices = pd.concat(
+        pd.DataFrame(
+            {
+                "Interval Start": hours,
+                "Location": zone,
+                "Location Type": "Load Zone",
+                "SPP": [1000.0 * number + i for i in range(len(hours))],
+            }
+        )
+        for number, zone in enumerate(CITIES)
+    )
+    places = [city for city, _, _ in CITIES.values()] + [area for area, _, _ in WIND_AREAS]
+    weather = pd.concat(
+        pd.DataFrame(
+            {
+                "Interval Start": hours,
+                "Place": place,
+                "Temperature": [1000.0 * number + i for i in range(len(hours))],
+                "Wind Speed": [1000.0 * number + i + 0.5 for i in range(len(hours))],
+            }
+        )
+        for number, place in enumerate(places)
+    )
+    return prices.reset_index(drop=True), weather.reset_index(drop=True)
+
+
+def value_at(table, time, column, zone="LZ_WEST"):
+    row = table[(table["Interval Start"] == pd.Timestamp(time)) & (table["Location"] == zone)]
+    assert len(row) == 1
+    return row[column].iloc[0]
+
+
+# Normal days, the spring clock change and the fall one.
+PERIODS = [
+    ("2025-08-01", "2025-08-20"),
+    ("2025-03-01", "2025-03-20"),
+    ("2025-10-25", "2025-11-12"),
+]
+
+
+@pytest.mark.parametrize("period", PERIODS)
+def test_no_input_is_from_after_10am_the_day_before(period):
+    inputs, known_at = build_inputs(*make_tables(*period))
+    limit = deadline(inputs["Interval Start"])
+
+    for name in input_names(inputs):
+        if name in CALENDAR_INPUTS:
+            continue
+        # A new input without a known time fails here with a KeyError.
+        used = inputs[name].notna()
+        assert used.any()
+        assert known_at.loc[used, name].notna().all(), name
+        assert (known_at.loc[used, name] <= limit[used]).all(), name
+
+
+@pytest.mark.parametrize("period", PERIODS)
+def test_changing_later_prices_does_not_change_the_inputs(period):
+    # Doesn't trust the known times. On the morning before the target day, that
+    # day's prices don't exist yet, so changing them must not matter.
+    prices, weather = make_tables(*period)
+    for target in pd.date_range(*period, tz="US/Central")[8:]:
+        changed = prices.copy()
+        changed.loc[changed["Interval Start"] >= target, "SPP"] = -999999.0
+
+        rows = lambda table: table["Interval Start"].dt.normalize() == target
+        before, _ = build_inputs(prices, weather)
+        after, _ = build_inputs(changed, weather)
+        names = input_names(before)
+        pd.testing.assert_frame_equal(before.loc[rows(before), names], after.loc[rows(after), names])
+
+
+def test_a_late_price_is_caught(monkeypatch):
+    # The same day's price isn't posted until 1:30 PM, after the deadline.
+    monkeypatch.setattr(inputs_module, "PRICE_DAYS", [0, 7])
+    inputs, known_at = build_inputs(*make_tables(*PERIODS[0]))
+    with pytest.raises(ValueError, match="price_0_days_ago"):
+        check_no_late_inputs(inputs, known_at)
+
+
+def test_a_one_day_old_forecast_is_caught(monkeypatch):
+    # This is why previous_day1 isn't safe.
+    monkeypatch.setattr(inputs_module, "FORECAST_LEAD", pd.Timedelta(hours=24))
+    inputs, known_at = build_inputs(*make_tables(*PERIODS[0]))
+    with pytest.raises(ValueError, match="city_temperature"):
+        check_no_late_inputs(inputs, known_at)
+
+
+def test_an_input_with_no_known_time_is_caught():
+    inputs, known_at = build_inputs(*make_tables(*PERIODS[0]))
+    inputs["mystery"] = 1.0
+    with pytest.raises(ValueError, match="mystery"):
+        check_no_late_inputs(inputs, known_at)
+
+
+def test_deadline_is_10am_the_day_before():
+    hours = pd.Series(pd.to_datetime(["2025-08-13 00:00-05:00", "2025-08-13 23:00-05:00"]))
+    limits = deadline(hours.dt.tz_convert("US/Central"))
+    assert (limits == pd.Timestamp("2025-08-12 10:00-05:00")).all()
+
+
+def test_earlier_prices_come_from_the_right_hours():
+    inputs, _ = build_inputs(*make_tables(*PERIODS[0]))
+    target = "2025-08-13 17:00-05:00"
+    for days, source in [(1, "2025-08-12"), (2, "2025-08-11"), (7, "2025-08-06")]:
+        expected = value_at(inputs, f"{source} 17:00-05:00", "SPP")
+        assert value_at(inputs, target, f"price_{days}_days_ago") == expected
+
+
+def test_latest_day_average_is_the_day_before_in_the_same_zone():
+    prices, weather = make_tables(*PERIODS[0])
+    inputs, _ = build_inputs(prices, weather)
+    day = prices["Interval Start"].dt.strftime("%Y-%m-%d") == "2025-08-12"
+    expected = prices[day & (prices["Location"] == "LZ_WEST")]["SPP"].mean()
+    for hour in ["00", "23"]:
+        got = value_at(inputs, f"2025-08-13 {hour}:00-05:00", "latest_day_average_price")
+        assert got == pytest.approx(expected)
+
+
+def test_spring_blanks_only_the_hour_that_never_happened():
+    inputs, _ = build_inputs(*make_tables(*PERIODS[1]))
+    assert pd.isna(value_at(inputs, "2025-03-10 02:00-05:00", "price_1_days_ago"))
+    assert pd.isna(value_at(inputs, "2025-03-11 02:00-05:00", "price_2_days_ago"))
+    assert pd.isna(value_at(inputs, "2025-03-16 02:00-05:00", "price_7_days_ago"))
+    assert value_at(inputs, "2025-03-10 03:00-05:00", "price_1_days_ago") == value_at(
+        inputs, "2025-03-09 03:00-05:00", "SPP"
+    )
+
+
+def test_fall_uses_the_first_1am_price_but_each_hours_own_weather():
+    prices, weather = make_tables(*PERIODS[2])
+    inputs, _ = build_inputs(prices, weather)
+    first, second = "2025-11-02 01:00-05:00", "2025-11-02 01:00-06:00"
+
+    assert value_at(inputs, "2025-11-03 01:00-06:00", "price_1_days_ago") == value_at(
+        inputs, first, "SPP"
+    )
+    midland = weather[weather["Place"] == "Midland"].set_index("Interval Start")["Temperature"]
+    for time in [first, second]:
+        assert value_at(inputs, time, "city_temperature") == midland[pd.Timestamp(time)]
+
+
+def test_the_real_price_is_not_an_input():
+    inputs, known_at = build_inputs(*make_tables(*PERIODS[0]))
+    assert "SPP" not in input_names(inputs)
+    assert (hours_to_spare(known_at) >= 0).all()
