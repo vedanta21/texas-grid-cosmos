@@ -75,6 +75,7 @@ export function startSky(canvas) {
     draw(); // a canvas goes blank when its size changes, so fill it before anyone sees that
   };
   new ResizeObserver(resize).observe(canvas);
+  canvas.addEventListener('webglcontextrestored', redraw); // the device took the graphics away and gave them back
   resize();
 
   still.addEventListener('change', () => {
