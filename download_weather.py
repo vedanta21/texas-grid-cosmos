@@ -78,9 +78,13 @@ def find_gaps(weather):
     return pd.DataFrame(gaps, columns=["Column", "From", "To", "Hours", "Place"])
 
 
-def main():
-    start = pd.Timestamp(f"{FIRST_YEAR}-01-01", tz=TEXAS_TIME)
-    now = pd.Timestamp.now(tz=TEXAS_TIME)
+def download_places(places, clock, folder):
+    """Download every place's forecasts, from FIRST_YEAR through tomorrow on this clock.
+
+    Return them, and the hours there should be. Finished quarters are kept in folder.
+    """
+    start = pd.Timestamp(f"{FIRST_YEAR}-01-01", tz=clock)
+    now = pd.Timestamp.now(tz=clock)
     end = now.normalize() + pd.DateOffset(days=2)  # through tomorrow, which the bot forecasts next
     expected = pd.date_range(start, end, freq="h", inclusive="left")
     # Before the 48-hour-old forecast for an hour is out, the service quietly gives
@@ -91,12 +95,12 @@ def main():
     last_day = end.tz_convert("UTC").tz_localize(None).normalize()
     quarters = pd.date_range(f"{FIRST_YEAR}-01-01", last_day, freq="QS")
 
-    PARTS_DIR.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     parts = []
-    for place, latitude, longitude in [*CITIES.values(), *WIND_AREAS]:
+    for place, latitude, longitude in places:
         for first in quarters:
             last = min(first + pd.DateOffset(months=3, days=-1), last_day)
-            path = PARTS_DIR / f"{MODEL}_{place}_{first:%Y-%m-%d}.csv"
+            path = folder / f"{MODEL}_{place}_{first:%Y-%m-%d}.csv"
             part = pd.read_csv(path, parse_dates=["Interval Start"]) if path.exists() else None
             # Files saved before we asked for a new column don't have it.
             if part is None or not set(VARIABLES.values()) <= set(part):
@@ -109,11 +113,16 @@ def main():
         print(f"{place} done", flush=True)
 
     weather = pd.concat(parts, ignore_index=True)
-    weather["Interval Start"] = weather["Interval Start"].dt.tz_convert(TEXAS_TIME)
+    weather["Interval Start"] = weather["Interval Start"].dt.tz_convert(clock)
     weather = weather[weather["Interval Start"].isin(expected)]
     weather = weather.sort_values(["Interval Start", "Place"])
-    save_table(weather[["Interval Start", "Place", *VARIABLES.values()]], WEATHER_FILE)
-    print(f"Saved {len(weather):,} rows to {WEATHER_FILE}")
+    return weather[["Interval Start", "Place", *VARIABLES.values()]], expected
+
+
+def save_weather(weather, expected, path):
+    """Save the forecasts, then say what's missing, doubled or blank."""
+    save_table(weather, path)
+    print(f"Saved {len(weather):,} rows to {path}")
 
     places = weather["Place"].nunique()
     print(f"\nHours expected: {len(expected):,} x {places} places")
@@ -127,6 +136,11 @@ def main():
               f"{hours} hours, {len(group)} places")
     if gaps.empty:
         print("  none")
+
+
+def main():
+    weather, expected = download_places([*CITIES.values(), *WIND_AREAS], TEXAS_TIME, PARTS_DIR)
+    save_weather(weather, expected, WEATHER_FILE)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 """The load zones, and the places we get weather forecasts for."""
 
+from typing import NamedTuple
+
 # The names people know the zones by.
 ZONE_NAMES = {
     "LZ_AEN": "Austin Energy",
@@ -36,3 +38,16 @@ WIND_AREAS = [
     ("McCamey", 31.136, -102.224),
     ("Panhandle", 35.346, -101.380),
 ]
+
+
+class Market(NamedTuple):
+    """The places the bot looks at. Trying it in another market takes another one of these."""
+
+    name: str
+    zones: dict  # the city that stands in for each price zone
+    cities: list  # every city that counts in the market's average temperature
+    wind_areas: list
+    sun_places: dict
+
+
+TEXAS = Market("texas", CITIES, [*CITIES.values()], WIND_AREAS, SUN_PLACES)

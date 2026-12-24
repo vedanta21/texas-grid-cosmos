@@ -9,8 +9,8 @@ input was still unknown at 10 AM Central the day before the price it predicts.
 import numpy as np
 import pandas as pd
 
-from places import CITIES, SUN_PLACES, WIND_AREAS
-from prices import DATA_DIR, TEXAS_TIME, load_prices, load_weather
+from places import CITIES, TEXAS
+from prices import DATA_DIR, load_prices, load_weather
 from simple_guess import load_zones_only, same_hour_earlier
 
 INPUTS_FILE = DATA_DIR / "model_inputs.csv"
@@ -40,10 +40,10 @@ def forecast_known_at(hours):
 
 
 def day_before_at(hours, clock):
-    """For each hour, give a clock time (like "10:00") on the day before, in Texas."""
+    """For each hour, give a clock time (like "10:00") on the day before, in the same time zone."""
     day = hours.dt.tz_localize(None).dt.normalize()
     moment = day - pd.DateOffset(days=1) + pd.Timedelta(f"{clock}:00")
-    return moment.dt.tz_localize(TEXAS_TIME)
+    return moment.dt.tz_localize(hours.dt.tz)
 
 
 def deadline(hours):
@@ -51,7 +51,7 @@ def deadline(hours):
     return day_before_at(hours, "10:00")
 
 
-def build_inputs(prices, weather):
+def build_inputs(prices, weather, market=TEXAS):
     """Return two tables with matching rows: the inputs, and when each was known."""
     zones = load_zones_only(prices)
     hours = zones["Interval Start"]
@@ -97,7 +97,7 @@ def build_inputs(prices, weather):
     # Weather is matched on the exact moment, offset included, so the clock
     # changes can't mix up two hours.
     forecast_known = forecast_known_at(hours)
-    city = zones["Location"].map({zone: place[0] for zone, place in CITIES.items()})
+    city = zones["Location"].map({zone: place[0] for zone, place in market.zones.items()})
     by_place = weather.set_index(["Place", "Interval Start"])[["Temperature", "Wind Speed"]]
 
     def add_weather(place, column, name):
@@ -107,22 +107,23 @@ def build_inputs(prices, weather):
 
     add_weather(city, "Temperature", "city_temperature")
     add_weather(city, "Wind Speed", "city_wind")
-    for area, _, _ in WIND_AREAS:
+    for area, _, _ in market.wind_areas:
         everywhere = pd.Series(area, index=zones.index)
         add_weather(everywhere, "Wind Speed", f"{area.lower()}_wind")
 
     # All of Texas shares one grid, so a cold night in Dallas also raises prices in
     # Midland. This is the average temperature over the 8 cities.
-    cities = [city for city, _, _ in CITIES.values()]
-    texas = weather.pivot(index="Interval Start", columns="Place", values="Temperature")[cities]
-    inputs["texas_temperature"] = texas.mean(axis=1, skipna=False).reindex(hours).to_numpy()
-    known_at["texas_temperature"] = forecast_known.where(inputs["texas_temperature"].notna())
+    statewide = f"{market.name}_temperature"
+    cities = [city for city, _, _ in market.cities]
+    temperatures = weather.pivot(index="Interval Start", columns="Place", values="Temperature")[cities]
+    inputs[statewide] = temperatures.mean(axis=1, skipna=False).reindex(hours).to_numpy()
+    known_at[statewide] = forecast_known.where(inputs[statewide].notna())
 
     # How much sunshine the whole day should bring, in kilowatt-hours per square meter.
     # That takes every hour of the day, so it's known when the last one is.
     sunshine = weather.pivot(index="Interval Start", columns="Place", values="Sunshine")
     whole_day_known = forecast_known.groupby(day).transform("max")
-    for side, places in SUN_PLACES.items():
+    for side, places in market.sun_places.items():
         watts = sunshine[places].mean(axis=1, skipna=False).reindex(hours.unique())
         total = watts.groupby(watts.index.tz_localize(None).normalize()).agg(lambda hourly: hourly.sum(skipna=False))
         inputs[f"{side}_sunshine"] = total.reindex(day).to_numpy() / 1000
@@ -131,8 +132,8 @@ def build_inputs(prices, weather):
     # The same forecasts for the day before, known a day sooner. They tell the bot
     # whether it's getting warmer, windier or sunnier than when yesterday's prices were set.
     names = [
-        "city_temperature", "city_wind", *(f"{area.lower()}_wind" for area, _, _ in WIND_AREAS),
-        "texas_temperature", *(f"{side}_sunshine" for side in SUN_PLACES),
+        "city_temperature", "city_wind", *(f"{area.lower()}_wind" for area, _, _ in market.wind_areas),
+        statewide, *(f"{side}_sunshine" for side in market.sun_places),
     ]
     clock = zones[["Interval Start", "Location"]]
     values = same_hour_earlier(clock.join(inputs[names]), 1, names)
@@ -142,7 +143,7 @@ def build_inputs(prices, weather):
         known_at[f"day_before_{name}"] = times[name]
 
     # Known as soon as the temperature forecast is.
-    for place in ("city", "texas"):
+    for place in ("city", market.name):
         temperature = inputs[f"{place}_temperature"]
         past = {f"{place}_cold_below_{mark}": mark - temperature for mark in COLD_BELOW}
         past |= {f"{place}_heat_above_{mark}": temperature - mark for mark in HEAT_ABOVE}
