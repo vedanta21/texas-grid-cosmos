@@ -22,7 +22,7 @@ htmlcov/
 # Secrets
 .env
 
-# Downloaded data (recreate it with the download script)
+# Downloaded data and the website's copy (recreate them with the scripts)
 data/
 
 # macOS
