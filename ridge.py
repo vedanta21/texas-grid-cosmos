@@ -1,5 +1,7 @@
 """Ridge regression: predict a price by adding up weighted inputs."""
 
+import numpy as np
+
 
 def fit(inputs, prices, penalty):
     """Learn from past hours. Return (intercept, weights).
@@ -12,9 +14,15 @@ def fit(inputs, prices, penalty):
 
     intercept is one number. weights is a 1-D numpy array, one per input.
     """
-    raise NotImplementedError("Write fit")
+    input_means = inputs.mean(axis=0)
+    price_mean = prices.mean()
+    X = inputs - input_means
+    y = prices - price_mean
+    weights = np.linalg.solve(X.T @ X + penalty * np.eye(X.shape[1]), X.T @ y)
+    intercept = price_mean - input_means @ weights
+    return intercept, weights
 
 
 def predict(inputs, intercept, weights):
     """Return a 1-D numpy array with one predicted price per row of inputs."""
-    raise NotImplementedError("Write predict")
+    return intercept + inputs @ weights
