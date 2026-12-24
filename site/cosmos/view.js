@@ -104,6 +104,19 @@ export function createView(canvas, motion, signal) {
   }, { signal });
   canvas.addEventListener('wheel', () => (atHome = false), { signal, passive: true });
 
+  // Safari on a Mac reports a trackpad pinch with its own events. On an iPhone
+  // it sends them for two fingers too, but OrbitControls already handles those.
+  let pinched = 1;
+  const pinch = (event) => {
+    event.preventDefault(); // don't zoom the whole page
+    if (controls.state !== NOT_HELD) return;
+    if (event.type === 'gesturechange') controls.zoomToward(event.clientX, event.clientY, Math.log(pinched / event.scale));
+    pinched = event.scale;
+    atHome = false;
+  };
+  canvas.addEventListener('gesturestart', pinch, { signal });
+  canvas.addEventListener('gesturechange', pinch, { signal });
+
   const free = () => ({
     width: Math.max(200, size.width - insets.left - insets.right),
     height: Math.max(200, size.height - insets.top - insets.bottom),
