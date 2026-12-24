@@ -5,8 +5,12 @@
 // Python worked these out, so the page never does its own time zone math.
 
 async function loadJson(name) {
-  const response = await fetch(`data/${name}.json`);
-  if (!response.ok) throw new Error(`Couldn't load data/${name}.json (${response.status})`);
+  const response = await fetch(`data/${name}.json`).catch(() => {
+    throw new Error("Can't reach the site's server. Run start_site.py, then reload.");
+  });
+  if (!response.ok) {
+    throw new Error(`Couldn't load data/${name}.json (${response.status}). Run export_site_data.py, then reload.`);
+  }
   return response.json();
 }
 

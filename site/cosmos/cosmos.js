@@ -38,11 +38,14 @@ export async function mount(root) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const motion = { reduced: reduceMotion.matches };
 
-  const [index, texas] = await Promise.all([loadIndex(), loadTexas()]).catch((error) => {
-    throw new Error(`${error.message}. Run export_site_data.py, then reload.`, { cause: error });
-  });
-  if (signal.aborted) return; // you left while the files were loading
+  const [index, texas] = await Promise.all([loadIndex(), loadTexas()]);
   const { zones } = index;
+
+  // Open where you left off, or on the newest day at its most expensive hour.
+  const firstHour = lastHour ?? index.newest.hour;
+  let month = await loadMonth(monthOf(firstHour)); // the month on show
+  let at = month.hours.indexOf(firstHour); // which hour of that month
+  if (signal.aborted) return; // you left while the files were loading
 
   const scene = createScene(find('.sky'), zones, texas, motion, signal);
   const labels = createLabels(find('.labels'), zones, (i) => choose(i === chosen ? null : i), signal);
@@ -52,8 +55,6 @@ export async function mount(root) {
   // --- The hour on show ---
 
   const date = find('.date');
-  let month = null; // the loaded month
-  let at = 0; // which hour of that month
   let latestRequest = 0;
 
   const timeline = createTimeline({ slider: find('.slider'), skyline: find('.skyline') }, moveTo, signal);
@@ -93,7 +94,7 @@ export async function mount(root) {
     } catch (error) {
       if (!signal.aborted && request === latestRequest) {
         pause();
-        say(`${error.message}. Check that start_site.py is still running.`);
+        say(error.message);
       }
       return false;
     }
@@ -266,6 +267,5 @@ export async function mount(root) {
   }
   for (const part of [root, find('.bar'), find('.panel')]) watchSize(part, measureEdges, signal);
 
-  // Open where you left off, or on the newest day at its most expensive hour.
-  await goToHour(lastHour ?? index.newest.hour);
+  show(month, at);
 }
