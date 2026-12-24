@@ -1,118 +1,81 @@
-// The name and price beside each star. They're real buttons, so you can also
-// reach every star with the keyboard.
+// Each star's name, price and gap from the simple guess. They stay hidden until
+// you point at a star, reach it with the keyboard, or pick it. They're real
+// buttons, so keyboards and screen readers can use every star.
 
-import { watchSize } from '../js/leaving.js';
-import { formatPrice } from '../js/scale.js';
+import { describeGap, formatPrice } from '../js/scale.js';
 
-const GAP = 15; // pixels between a star and its label
+const GAP = 8; // pixels between a star's ring and its label
+const NEAR = 10; // pixels around a star's middle that a label should keep clear
 
-export function createLabels(holder, zones, onChoose, signal) {
-  // On a small screen, use shorter names and whole dollars. The panel has the cents.
-  const small = window.matchMedia('(max-width: 599px)');
-
+export function createLabels(holder, zones, { onChoose, onFocus, signal }) {
   const labels = zones.map((zone, i) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'label';
     const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = zone.name;
     const price = document.createElement('strong');
-    button.append(name, ' ', price);
+    const gap = document.createElement('span');
+    gap.className = 'gap';
+    button.append(name, ' ', price, ' ', gap);
     button.addEventListener('click', () => onChoose(i), { signal });
+    button.addEventListener('focus', () => onFocus(button.matches(':focus-visible') ? i : null), { signal });
+    button.addEventListener('blur', () => onFocus(null), { signal });
     holder.append(button);
-    return { button, name, price, width: 0, height: 0, spot: 0 };
+    return { button, price, gap };
   });
 
-  function measure() {
-    for (const label of labels) {
-      label.width = label.button.offsetWidth;
-      label.height = label.button.offsetHeight;
-    }
-  }
-  document.fonts.ready.then(measure);
-
-  let edges = { left: 0, top: 0, right: Infinity, bottom: Infinity };
-  let blocked = [];
-  watchSize(holder, measure, signal);
-
-  let prices = zones.map(() => null);
-  function write() {
-    labels.forEach((label, i) => {
-      label.name.textContent = small.matches ? zones[i].name.replace(' Energy', '') : zones[i].name;
-      label.price.textContent = formatPrice(prices[i], small.matches);
-    });
-    measure();
-  }
-  small.addEventListener('change', write, { signal });
+  let space = { left: 0, top: 0, right: Infinity, bottom: Infinity };
+  const between = (low, value, high) => Math.max(low, Math.min(value, high));
 
   return {
-    setPrices(next) {
-      prices = next;
-      write();
+    setPrices(prices, guesses) {
+      labels.forEach(({ price, gap }, i) => {
+        price.textContent = prices[i] === null ? 'No price' : `${formatPrice(prices[i])} per MWh`;
+        gap.textContent = describeGap(prices[i], guesses[i]);
+      });
     },
 
-    choose(chosen) {
-      labels.forEach((label, i) => label.button.setAttribute('aria-pressed', i === chosen));
+    // lit is a set of star numbers. chosen is the one whose panel is open.
+    show(lit, chosen) {
+      labels.forEach(({ button }, i) => {
+        button.classList.toggle('shown', lit.has(i));
+        button.setAttribute('aria-expanded', i === chosen);
+      });
     },
 
-    // Where labels can go: inside the edges, and not over the blocked boxes.
-    setSpace(nextEdges, nextBlocked) {
-      edges = nextEdges;
-      blocked = nextBlocked;
+    // The part of the screen that isn't covered by words and buttons.
+    setSpace(next) {
+      space = next;
     },
 
-    // Give each label the clearest of 8 spots around its star.
+    // Put each label that's showing next to its star, on the side where it hides
+    // the fewest stars. If sides tie, the first one in the list wins.
     place(points) {
-      const taken = [...blocked];
-      labels.forEach((label, i) => {
-        const { x, y, visible } = points[i];
-        const others = points.filter((_, j) => j !== i);
-        const scores = spotsAround(x, y, label).map((box, spot) => {
-          // Earlier spots are nicer. Staying put avoids labels that flicker.
-          const habit = spot * 25 - (spot === label.spot ? 60 : 0);
-          return habit + clutter(box, taken, others);
-        });
-        label.spot = scores.indexOf(Math.min(...scores));
-        const box = spotsAround(x, y, label)[label.spot];
-        if (visible) taken.push(box);
-        label.button.style.transform = `translate(${box.left.toFixed(1)}px, ${box.top.toFixed(1)}px)`;
-        label.button.style.visibility = visible ? 'visible' : 'hidden';
+      labels.forEach(({ button }, i) => {
+        if (!button.classList.contains('shown')) return;
+        const { x, y, reach } = points[i];
+        const { offsetWidth: width, offsetHeight: height } = button;
+        const away = reach + GAP;
+        const sides = [
+          { left: x + away, top: y - height / 2 },
+          { left: x - away - width, top: y - height / 2 },
+          { left: x - width / 2, top: y + away },
+          { left: x - width / 2, top: y - away - height },
+        ].map(({ left, top }) => ({
+          left: between(space.left, left, space.right - width),
+          top: between(space.top, top, space.bottom - height),
+        }));
+        const hides = ({ left, top }) =>
+          points.filter(
+            (star) =>
+              between(left - NEAR, star.x, left + width + NEAR) === star.x &&
+              between(top - NEAR, star.y, top + height + NEAR) === star.y,
+          ).length;
+        const { left, top } = sides.reduce((best, side) => (hides(side) < hides(best) ? side : best));
+        button.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       });
     },
   };
-
-  // How bad a spot is: leaving the screen or covering words is worst, then
-  // covering another star.
-  function clutter(box, taken, stars) {
-    let score = 0;
-    for (const other of taken) {
-      const wide = Math.min(box.right, other.right) - Math.max(box.left, other.left);
-      const tall = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
-      if (wide > 0 && tall > 0) score += 300 + wide * tall;
-    }
-    const outside =
-      Math.max(0, edges.left - box.left) + Math.max(0, box.right - edges.right) +
-      Math.max(0, edges.top - box.top) + Math.max(0, box.bottom - edges.bottom);
-    if (outside > 0) score += 500 + outside * 20;
-    for (const { x, y } of stars) {
-      const near = x > box.left - 6 && x < box.right + 6 && y > box.top - 4 && y < box.bottom + 4;
-      if (near) score += 250;
-    }
-    return score;
-  }
-}
-
-function spotsAround(x, y, { width, height }) {
-  const right = x + GAP;
-  const left = x - GAP - width;
-  const spots = [
-    [right, y - height / 2],
-    [left, y - height / 2],
-    [right - 5, y - height - 3],
-    [left + 5, y - height - 3],
-    [right - 5, y + 3],
-    [left + 5, y + 3],
-    [x - width / 2, y - GAP - height],
-    [x - width / 2, y + GAP],
-  ];
-  return spots.map(([spotLeft, top]) => ({ left: spotLeft, top, right: spotLeft + width, bottom: top + height }));
 }

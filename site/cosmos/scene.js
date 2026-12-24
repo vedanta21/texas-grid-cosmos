@@ -93,7 +93,7 @@ export function createScene(canvas, zones, texas, motion, signal) {
       shrink.value = Math.sqrt(view.closeness());
       for (const { ring } of stars) ring.scale.setScalar(shrink.value);
       renderer.render(scene, view.camera);
-      afterDraw(stars.map((item) => onScreen(item.sprite.position)));
+      afterDraw(stars.map(spotAndReach));
     }
   }
 
@@ -105,6 +105,15 @@ export function createScene(canvas, zones, texas, motion, signal) {
       y: ((1 - point.y) / 2) * size.height,
       visible: point.z < 1,
     };
+  }
+
+  // Where a star is on the screen, and how many pixels its ring reaches out.
+  function spotAndReach(item) {
+    const { camera } = view;
+    const depth = -point.copy(item.sprite.position).applyMatrix4(camera.matrixWorldInverse).z;
+    const perUnit = (camera.projectionMatrix.elements[5] * size.height) / 2 / depth; // pixels for each map unit
+    const reach = shaders.RING * item.face.uniforms.size.value * shrink.value * perUnit;
+    return { ...onScreen(item.sprite.position), reach };
   }
 
   // The star nearest to a tap, counting its whole beam. Null if none is close.
@@ -156,8 +165,9 @@ export function createScene(canvas, zones, texas, motion, signal) {
       gaps.setPrices(prices);
       changed = true;
     },
-    choose(chosen) {
-      stars.forEach((item, i) => (item.face.uniforms.chosen.value = i === chosen ? 1 : 0));
+    // Put a ring around some stars. lit is a set of their numbers.
+    light(lit) {
+      stars.forEach((item, i) => (item.face.uniforms.ringed.value = lit.has(i) ? 1 : 0));
       changed = true;
     },
     onDraw(callback) {
@@ -310,7 +320,7 @@ function addStar(scene, zone, shrink) {
       shrink,
       color: { value: new THREE.Vector3() },
       glow: { value: 0 },
-      chosen: { value: 0 },
+      ringed: { value: 0 },
     },
     ...GLOWING,
   });

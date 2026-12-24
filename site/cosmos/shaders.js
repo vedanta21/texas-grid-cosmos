@@ -173,6 +173,9 @@ export const beam = {
 };
 
 // The star itself: a hot middle, a soft halo and five points, for the Lone Star.
+// How far out a star's ring sits, as a share of the star's size.
+export const RING = 0.42;
+
 export const star = {
   vertex: /* glsl */ `
     uniform float size;
@@ -187,7 +190,7 @@ export const star = {
   fragment: /* glsl */ `
     uniform vec3 color;
     uniform float glow;
-    uniform float chosen;
+    uniform float ringed;
     varying vec2 spot;
     void main() {
       float r = length(spot);
@@ -208,12 +211,12 @@ export const star = {
 
       float core = exp(-r * r * 210.0);
       float halo = 0.020 / (r * r + 0.020);
-      float ring = chosen * (1.0 - smoothstep(0.010, 0.026, abs(r - 0.42)));
+      float ring = ringed * (1.0 - smoothstep(0.008, 0.022, abs(r - ${RING})));
 
       vec3 light = mix(color, vec3(1.0), 0.75) * core * 1.5;
       light += mix(color, vec3(1.0), 0.30) * points * (0.55 + glow * 0.75);
       light += color * halo * (0.35 + glow * 0.95);
-      gl_FragColor = vec4(light * edge + ring * vec3(0.85, 0.91, 1.0) * 0.8, 1.0);
+      gl_FragColor = vec4(light * edge + ring * vec3(0.85, 0.91, 1.0) * 0.6, 1.0);
     }`,
 };
 

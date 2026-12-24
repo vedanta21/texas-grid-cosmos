@@ -66,6 +66,16 @@ export function formatPrice(price, whole = false) {
   return text === '-$0' ? '$0' : text.replace('-', '\u2212');
 }
 
+// How a price compares with the simple guess, in words. Prices are whole cents,
+// so compare them as cents: 28.53 - 28.52 isn't exactly 0.01 on a computer.
+export function describeGap(price, guess) {
+  if (price === null) return '';
+  if (guess === null) return 'No simple guess for this hour';
+  const cents = Math.round(price * 100) - Math.round(guess * 100);
+  if (cents === 0) return 'Same as the simple guess';
+  return `${formatPrice(Math.abs(cents) / 100)} ${cents > 0 ? 'above' : 'below'} the simple guess`;
+}
+
 // How brightly the line between two stars glows, from 0 to 1. It starts at a
 // $10 gap and is full at $200. Each doubling of the gap adds the same amount.
 export const GAP_STARTS = 10;

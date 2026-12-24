@@ -48,8 +48,14 @@ export async function mount(root) {
   if (signal.aborted) return; // you left while the files were loading
 
   const scene = createScene(find('.sky'), zones, texas, motion, signal);
-  const labels = createLabels(find('.labels'), zones, (i) => choose(i === chosen ? null : i), signal);
-  scene.onDraw(labels.place);
+  const labels = createLabels(find('.labels'), zones, {
+    onChoose: (i) => choose(i === chosen ? null : i),
+    onFocus: (i) => {
+      focused = i;
+      lightStars();
+    },
+    signal,
+  });
   drawLegend(find('.magnitudes'));
 
   // --- The hour on show ---
@@ -65,13 +71,14 @@ export async function mount(root) {
     const code = month.hours[at];
     const day = dayOf(code);
     const prices = zones.map((zone) => month.real[zone.id][at]);
+    const guesses = zones.map((zone) => month.guess[zone.id][at]);
     lastHour = code;
 
     find('.day').textContent = formatDay(day, SHORT_DAY);
     find('.clock').textContent = formatHour(code);
     if (document.activeElement !== date) date.value = day; // don't interrupt someone typing
     scene.setPrices(prices, playing !== null);
-    labels.setPrices(prices);
+    labels.setPrices(prices, guesses);
     timeline.show(month, at);
     if (chosen !== null) panel.show(zones[chosen], month, at);
   }
@@ -199,9 +206,18 @@ export async function mount(root) {
     find('#spikes').append(button);
   }
 
-  // --- Picking a star ---
+  // --- Stars ---
 
-  let chosen = null; // which star's panel is open
+  // At rest a star has no words. These three can each light one up.
+  let chosen = null; // its panel is open
+  let pointed = null; // the mouse is on it
+  let focused = null; // the keyboard is on it
+
+  function lightStars() {
+    const lit = new Set([chosen, pointed, focused]);
+    labels.show(lit, chosen);
+    scene.light(lit);
+  }
 
   const panel = createPanel(find('.panel'), {
     onClose: closePanel,
@@ -211,8 +227,7 @@ export async function mount(root) {
 
   function choose(i) {
     chosen = i;
-    labels.choose(i);
-    scene.choose(i);
+    lightStars();
     if (i === null) panel.hide();
     else panel.show(zones[i], month, at);
     measureEdges();
@@ -220,8 +235,9 @@ export async function mount(root) {
 
   function closePanel() {
     const label = find('.labels').children[chosen];
+    const wasInside = find('.panel').contains(document.activeElement);
     choose(null);
-    label.focus(); // so keyboard users keep their place
+    if (wasInside) label.focus(); // so keyboard users keep their place
   }
 
   on(document, 'keydown', (event) => {
@@ -230,16 +246,38 @@ export async function mount(root) {
     closePanel();
   });
 
-  // A tap picks a star. A drag moves the camera, so ignore those.
+  // Point at a star to see its price. Fingers can't point without touching, so
+  // on a touch screen a tap does this and opens the panel too.
+  const sky = find('.sky');
+  let pointer = null; // where the mouse is, unless it's dragging or off the map
+
+  function lookUnderPointer() {
+    const found = pointer && scene.starNear(pointer.clientX, pointer.clientY);
+    if (found === pointed) return;
+    pointed = found;
+    sky.classList.toggle('over-star', found !== null);
+    lightStars();
+  }
+
+  on(sky, 'pointermove', (event) => {
+    pointer = event.buttons ? null : event;
+    lookUnderPointer();
+  });
+  on(sky, 'pointerleave', () => {
+    pointer = null;
+    lookUnderPointer();
+  });
+  scene.onDraw((points) => {
+    lookUnderPointer(); // the stars move too
+    labels.place(points);
+  });
+
+  // A click or tap picks a star. A drag moves the camera, so ignore those.
   let pressed = null;
-  on(find('.sky'), 'pointerdown', (event) => (pressed = event.isPrimary ? event : null));
-  on(find('.sky'), 'pointerup', (event) => {
+  on(sky, 'pointerdown', (event) => (pressed = event.isPrimary && event.button === 0 ? event : null));
+  on(sky, 'pointerup', (event) => {
     if (!pressed || Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > TAP_WOBBLE) return;
     choose(scene.starNear(event.clientX, event.clientY));
-  });
-  on(find('.sky'), 'pointermove', (event) => {
-    if (event.buttons) return;
-    find('.sky').classList.toggle('over-star', scene.starNear(event.clientX, event.clientY) !== null);
   });
 
   // --- The view ---
@@ -260,10 +298,12 @@ export async function mount(root) {
       bottom: beside ? bar : offsetHeight,
     };
     scene.setInsets(covered);
-    labels.setSpace(
-      { left: 4, top: 4, right: root.clientWidth - covered.right - 4, bottom: root.clientHeight - covered.bottom },
-      [],
-    );
+    labels.setSpace({
+      left: 8,
+      top: MENU_HEIGHT,
+      right: root.clientWidth - covered.right - 8,
+      bottom: root.clientHeight - covered.bottom - 8,
+    });
   }
   for (const part of [root, find('.bar'), find('.panel')]) watchSize(part, measureEdges, signal);
 

@@ -25,7 +25,7 @@
   cursor: grabbing;
 }
 
-/* Star labels */
+/* A star's name and price. The map underneath still gets every click and drag. */
 
 .labels {
   position: absolute;
@@ -38,18 +38,35 @@
   position: absolute;
   top: 0;
   left: 0;
-  min-height: 1.5rem;
-  padding: 0.1rem 0.3rem;
+  min-height: 0;
+  padding: 0.5rem 0.75rem 0.55rem;
   border: 0;
-  border-radius: 0.25rem;
-  background: none;
+  border-radius: 0.5rem;
+  background: rgb(6 10 28 / 0.8);
   color: var(--ink-soft);
-  font: inherit;
-  font-size: 0.875rem;
-  line-height: 1.2;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: left;
   white-space: nowrap;
-  cursor: pointer;
-  pointer-events: auto;
+  opacity: 0;
+}
+
+.label.shown {
+  opacity: 1;
+}
+
+.label :is(.name, strong, .gap) {
+  display: block;
+}
+
+.label .name {
+  font-size: 0.9375rem;
+}
+
+.label strong {
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 600;
 }
 
 /* The line of controls */
@@ -254,7 +271,7 @@
 
 .cosmos [popover] {
   inset: auto var(--side) var(--bar) auto;
-  width: min(21rem, 100vw - 2 * var(--side));
+  width: min(22rem, 100vw - 2 * var(--side));
   max-height: calc(100vh - var(--bar) - 4rem);
   margin: 0;
   padding: 1rem 1.15rem;
