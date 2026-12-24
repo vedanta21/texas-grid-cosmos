@@ -9,7 +9,7 @@ import pytest
 from bot import INPUT_GROUPS
 from live_record import (
     COLUMNS, add_chances_to_record, add_forecast, add_ranges_to_record, hours_to_forecast, load_chances, load_live,
-    load_ranges, next_open_day,
+    load_ranges, missed_days, next_open_day,
 )
 from places import CITIES
 
@@ -43,6 +43,25 @@ def test_the_next_open_day_moves_on_at_10_am(now, day):
     assert next_open_day(texas(now)) == texas(day)
     # The same moment, on a computer set to another time zone.
     assert next_open_day(texas(now).tz_convert("Asia/Tokyo")) == texas(day)
+
+
+@pytest.mark.parametrize(
+    "written, now, missed",
+    [
+        (["2026-12-25"], "2026-12-24 06:11", []),
+        (["2026-12-25"], "2026-12-25 09:59", []),  # there's still a minute left for the 26th
+        (["2026-12-25"], "2026-12-25 10:00", ["2026-12-26"]),
+        (["2026-12-25", "2026-12-28"], "2026-12-27 12:00", ["2026-12-26", "2026-12-27"]),
+        # Around the clock changes, when a day is 23 or 25 hours long.
+        (["2026-03-07", "2026-03-10"], "2026-03-09 12:00", ["2026-03-08", "2026-03-09"]),
+        (["2026-10-31", "2026-11-03"], "2026-11-02 12:00", ["2026-11-01", "2026-11-02"]),
+        ([], "2026-12-25 10:00", []),
+    ],
+)
+def test_a_day_without_a_forecast_counts_as_missed_once_its_auction_closes(written, now, missed):
+    live = pd.concat([make_forecast(day) for day in written]) if written else pd.DataFrame()
+    assert missed_days(live, texas(now)) == [texas(day) for day in missed]
+    assert missed_days(live, texas(now).tz_convert("Asia/Tokyo")) == [texas(day) for day in missed]
 
 
 @pytest.mark.parametrize("day, before", [("2026-12-25", "2026-12-24"), ("2026-03-09", "2026-03-08")])

@@ -28,7 +28,7 @@ from inputs import build_inputs, check_no_late_inputs
 from live_record import load_chances, load_live, load_ranges
 from matches import find_matches
 from places import CITIES, WIND_AREAS, ZONE_NAMES
-from prices import URI_FILE, load_prices, load_realtime, load_weather, read_with_times
+from prices import TEXAS_TIME, URI_FILE, load_prices, load_realtime, load_weather, read_with_times
 from ranges import add_ranges
 from simple_guess import add_simple_guess
 from site_files import SITE_DATA, hour_codes, numbers, save
@@ -59,7 +59,8 @@ def main():
     trading, questions = make_games(inputs, known_at, replays)
     live = load_live().merge(load_ranges(), on=["Interval Start", "Location"], how="left")
     gaps = forecast_gaps(inputs, known_at)
-    export_bot(add_ranges(replays), live, load_chances(), gaps, load_realtime(), prices, trading, questions, SITE_DATA)
+    now = pd.Timestamp.now(tz=TEXAS_TIME)
+    export_bot(add_ranges(replays), live, load_chances(), gaps, load_realtime(), prices, trading, questions, SITE_DATA, now)
     print(f"Saved the bot's forecasts, {len(trading)} trading days and {len(questions)} questions")
 
 

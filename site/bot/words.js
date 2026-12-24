@@ -331,14 +331,22 @@ export function describeBatteryZones({ zones }, nameOf) {
 
 export const describeDownload = ({ rows, megabytes }) => `It's a spreadsheet with ${count.format(rows)} rows (${megabytes}\u00a0MB).`;
 
-export function describeLive({ days, scores, range }) {
+export function describeLive({ days, missed, scores, range }) {
   if (days.length === 0) return '';
   if (!scores) {
     const forecasts = days.length === 1 ? '1 live forecast' : `${days.length} live forecasts`;
-    return `Polaris has also written down ${forecasts}. ${days.length === 1 ? 'It gets' : 'They get'} a separate grade once the real prices are out.`;
+    return `Polaris has also written down ${forecasts}. ${days.length === 1 ? 'It gets' : 'They get'} a separate grade once the real prices are out.${describeMissed(missed)}`;
   }
   const inside = range ? ` ${count.format(range.held)} of ${range.prices === scores.hours ? 'them' : count.format(range.prices)} landed in its likely ranges.` : '';
-  return `Written down before each auction closed, and graded on ${count.format(scores.hours)} prices so far.${inside}`;
+  return `Written down before each auction closed, and graded on ${count.format(scores.hours)} prices so far.${inside}${describeMissed(missed)}`;
+}
+
+// A forecast can't be written down late, so a skipped day stays skipped.
+function describeMissed(days) {
+  if (days.length === 0) return '';
+  const names = days.map((day) => formatDay(day, { month: 'long', day: 'numeric' }));
+  const which = days.length <= 2 ? names.join(' or ') : `${days.length} days, most recently ${names.at(-1)}`;
+  return ` No forecast was written down in time for ${which}.`;
 }
 
 export function describeWorst({ hour, forecast, real }, zoneName) {

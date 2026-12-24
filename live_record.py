@@ -67,6 +67,15 @@ def has_forecast(record, day):
     return len(record) > 0 and (record["Interval Start"].dt.normalize() == day).any()
 
 
+def missed_days(live, now):
+    """The days since the first live one whose auction closed with no forecast written down."""
+    if len(live) == 0:
+        return []
+    written = set(live["Interval Start"].dt.normalize())
+    last_closed = next_open_day(now) - pd.DateOffset(days=1)
+    return [day for day in pd.date_range(min(written), last_closed, freq="D") if day not in written]
+
+
 def hours_in(day):
     """The day's hours: 24, or 23 and 25 when the clocks change."""
     return pd.date_range(day, day + pd.DateOffset(days=1), freq="h", inclusive="left")

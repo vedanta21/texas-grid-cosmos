@@ -95,6 +95,16 @@ def test_running_it_twice_changes_nothing_the_second_time(at_7_am, capsys):
     assert saved() == first
 
 
+def test_the_record_says_which_days_were_missed(at_7_am, monkeypatch, capsys):
+    daily.make_live_forecast(NOW)
+    capsys.readouterr()
+    daily.show_record()
+    assert "in time" not in capsys.readouterr().out
+    monkeypatch.setattr(daily, "texas_now", lambda: NOW + pd.Timedelta(days=2, hours=4))  # 11 AM on Aug 21
+    daily.show_record()
+    assert "No forecast was written down in time for August 21, August 22." in capsys.readouterr().out
+
+
 def test_a_forecast_without_ranges_gets_them_and_stays_the_same(at_7_am, capsys):
     # As on Dec 24, 2026, when the first live forecast was made before there were ranges.
     forecast = daily.forecast_day(*at_7_am, pd.Timestamp("2025-08-20", tz="US/Central"))

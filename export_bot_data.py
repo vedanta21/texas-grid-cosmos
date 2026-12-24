@@ -21,7 +21,7 @@ import gap
 from bot import INPUT_GROUPS, TEST_END, TEST_START
 from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries
 from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
-from live_record import deadline_for
+from live_record import deadline_for, missed_days
 from places import CITIES
 from prices import TEXAS_TIME
 from ranges import PROMISE, add_ranges, held
@@ -32,7 +32,7 @@ from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 from spreadsheet import make_spreadsheet
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -274,7 +274,7 @@ def gap_record(gaps, prices):
     }
 
 
-def summary(replays, live, gaps, real_time, prices, months):
+def summary(replays, live, gaps, real_time, prices, months, now):
     """What the site says about the bot's record. Replays and live never mix."""
     graded = keep_shared_hours(add_simple_guesses(replays, prices))
     in_test = graded["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
@@ -283,7 +283,8 @@ def summary(replays, live, gaps, real_time, prices, months):
     month = test["Interval Start"].dt.strftime("%Y-%m")
     worst = worst_days(test)
 
-    record = {"days": [], "scores": None, "range": None}
+    missed = [f"{day:%Y-%m-%d}" for day in missed_days(live, now)]
+    record = {"days": [], "missed": missed, "scores": None, "range": None}
     if len(live):
         record["days"] = sorted(live["Interval Start"].dt.strftime("%Y-%m-%d").unique())
         zones = prices[prices["Location Type"] == "Load Zone"][["Interval Start", "Location", "SPP"]]
@@ -346,7 +347,7 @@ def check_games(trading, questions):
             raise ValueError("An answer must be true or false.")
 
 
-def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, questions, folder):
+def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, questions, folder, now):
     shown, chances = choose_shown(replays, live), choose_chances(replays, live, live_chances)
     months = month_files(shown, chances, prices)
     check_games(trading, questions)
@@ -355,6 +356,7 @@ def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, qu
     table = make_spreadsheet(shown, chances, prices)
     table.to_csv(folder / "polaris.csv", index=False)
     download = {"rows": len(table), "megabytes": round((folder / "polaris.csv").stat().st_size / 1e6, 1)}
-    save({**summary(replays, live, gaps, real_time, prices, months), "download": download}, folder / "bot.json")
+    record = summary(replays, live, gaps, real_time, prices, months, now)
+    save({**record, "download": download}, folder / "bot.json")
     save({"schema_version": SCHEMA_VERSION, "days": trading}, folder / "trading.json")
     save({"schema_version": SCHEMA_VERSION, "questions": questions}, folder / "questions.json")

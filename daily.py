@@ -32,6 +32,7 @@ from live_record import (
     load_chances,
     load_live,
     load_ranges,
+    missed_days,
     next_open_day,
 )
 from places import CITIES, WIND_AREAS, ZONE_NAMES
@@ -116,6 +117,9 @@ def make_live_forecast(now):
 
 def show_record():
     live = load_live()
+    missed = missed_days(live, texas_now())
+    if missed:
+        print(f"No forecast was written down in time for {', '.join(f'{day:%B} {day.day}' for day in missed)}.")
     zones = load_prices()[["Interval Start", "Location", "SPP"]]
     finished = live.merge(zones, on=["Interval Start", "Location"], how="left")
     finished = keep_shared_hours(add_simple_guesses(finished, load_prices())) if len(live) else live

@@ -251,9 +251,17 @@ test('a score is compared with the better of the two simple guesses', () => {
 });
 
 test('the live record is never described as part of the replays', () => {
-  assert.equal(describeLive({ days: [], scores: null }), '');
-  assert.match(describeLive({ days: ['2026-12-25'], scores: null }), /1 live forecast\. It gets a separate grade/);
-  assert.match(describeLive({ days: ['2026-12-25'], scores: { hours: 192 } }), /graded on 192 prices so far/);
+  const live = { days: ['2026-12-25'], missed: [], scores: null };
+  assert.equal(describeLive({ days: [], missed: [], scores: null }), '');
+  assert.match(describeLive(live), /1 live forecast\. It gets a separate grade once the real prices are out\.$/);
+  assert.match(describeLive({ ...live, scores: { hours: 192 } }), /graded on 192 prices so far\.$/);
+});
+
+test('a skipped day is owned up to', () => {
+  const say = (missed) => describeLive({ days: ['2026-12-25'], missed, scores: { hours: 192 } });
+  assert.match(say(['2026-12-26']), / No forecast was written down in time for December 26\.$/);
+  assert.match(say(['2026-12-26', '2026-12-28']), / in time for December 26 or December 28\.$/);
+  assert.match(say(['2026-12-26', '2026-12-28', '2026-12-29']), / in time for 3 days, most recently December 29\.$/);
 });
 
 test('a worst miss says what it said and what happened', () => {
@@ -596,7 +604,7 @@ test('the record says how often prices landed inside, and never hides a rival th
 });
 
 test('live ranges are counted apart from the replays', () => {
-  const live = { days: ['2026-12-25'], scores: { hours: 192 }, range: { held: 150, prices: 192 } };
+  const live = { days: ['2026-12-25'], missed: [], scores: { hours: 192 }, range: { held: 150, prices: 192 } };
   assert.match(describeLive(live), /graded on 192 prices so far\. 150 of them landed in its likely ranges\.$/);
   assert.match(describeLive({ ...live, range: { held: 150, prices: 190 } }), / 150 of 190 landed in its likely ranges\.$/);
   assert.match(describeLive({ ...live, range: null }), /so far\.$/);

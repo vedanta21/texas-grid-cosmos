@@ -48,7 +48,8 @@ It downloads what's new, forecasts the next day before its auction closes, and
 grades the days that are over. Forecasts go in `live_forecasts.csv`, their likely ranges in
 `live_ranges.csv`, and each day's chance of a price spike in `live_chances.csv`. The files
 only ever grow: a late forecast, one with missing hours, or a second one for the same day is
-refused. Running it again changes nothing.
+refused. Running it again changes nothing. A day without a forecast by 10 AM stays missed, and
+the Bot tab says so.
 The first day, December 25, 2026, was written before Polaris looked at sunshine, so its
 lines end one number sooner than the rest.
 It also saves ERCOT's own forecasts of demand, wind and solar power for the next day.
