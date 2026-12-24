@@ -1,12 +1,14 @@
 """Tests for the live record. It must never take a late forecast or change an old one."""
 
 import resource
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
 import pytest
 
+import live_record
 from bot import INPUT_GROUPS
 from live_record import (
     COLUMNS, add_chances_to_record, add_forecast, add_ranges_to_record, hours_to_forecast, load_chances, load_live,
@@ -241,7 +243,16 @@ def test_a_forecast_covers_every_hour_that_can_be_looked_up(day, count, has_2_am
     assert (2 in hours.hour) == has_2_am
 
 
-def test_two_runs_at_once_write_one_forecast(tmp_path):
+def test_two_runs_at_once_write_one_forecast(tmp_path, monkeypatch):
+    # Wait a moment between looking and writing. Without the lock, every run would find the day empty.
+    look = live_record.has_forecast
+
+    def look_slowly(record, day):
+        found = look(record, day)
+        time.sleep(0.03)
+        return found
+
+    monkeypatch.setattr(live_record, "has_forecast", look_slowly)
     record = tmp_path / "live.csv"
     forecast = make_forecast("2026-12-25")
 
