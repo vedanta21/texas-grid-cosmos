@@ -123,6 +123,8 @@ hours for all three. Expensive hours are the top 5% in each zone.
   79% of them: 80% in normal hours, 54% in expensive ones, and 70% in January, its worst
   month. A typical range is $17 wide. Built the same way around yesterday's price, it would
   have to be $28 wide to do as well (`ranges.py`).
+- The Prediction Market's odds hold up too. Asked every kind of question about every zone and
+  day, 14,280 in all, Polaris was 79% sure on average and right 78% of the time (`games.py`).
 - In dollars, a simulated 1 MW battery that goes by Polaris would have made $30,643 in the
   year in the average zone, or 82% of what a perfect forecast could make. The best simple
   guess, the typical price at each hour, would have made $25,616. West Texas paid the most

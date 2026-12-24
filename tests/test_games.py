@@ -4,7 +4,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from games import KINDS, Clue, Days, chance_of, check_clues, clock, dollars, friendly, make_games, possible_days, question, round_dollars
+from games import (
+    KINDS, Clue, Days, chance_of, check_clues, clock, dollars, every_hour, friendly, highest, make_games, possibilities,
+    question, round_dollars,
+)
 from inputs import build_inputs
 from places import CITIES, WIND_AREAS
 
@@ -86,15 +89,33 @@ def make_days(real, forecast):
     return days
 
 
-def test_possible_days_replays_past_misses_on_top_of_the_forecast():
+def test_possibilities_replay_past_misses_on_top_of_the_forecast():
     # On day 1 the bot said $20 and the price was $40. On day 2 it was exactly right.
     days = make_days(real=[40.0, 30.0, 999.0, 999.0], forecast=[20.0, 30.0, 20.0, 40.0])
-    same = possible_days(days, "LZ_WEST", pd.Timestamp("2026-01-03"))
+    same = possibilities(days, "LZ_WEST", pd.Timestamp("2026-01-03"), every_hour)
     assert same[12].tolist() == pytest.approx([40, 20])
+    # Every hour of these days costs the same, so their highest prices give the same two answers.
+    assert possibilities(days, "LZ_WEST", pd.Timestamp("2026-01-03"), highest).tolist() == pytest.approx([40, 20])
     # A forecast twice as high gets a bigger miss. By hand, arcsinh(2) = 1.44364 and
     # arcsinh(1) = 0.88137, so 20 x sinh(1.44364 + 1.44364 - 0.88137) = 72.98.
-    bigger = possible_days(days, "LZ_WEST", pd.Timestamp("2026-01-04"))
+    bigger = possibilities(days, "LZ_WEST", pd.Timestamp("2026-01-04"), every_hour)
     assert bigger[12].iloc[0] == pytest.approx(72.98, abs=0.01)
+
+
+def test_a_peak_at_another_hour_is_not_a_higher_peak():
+    # The day's highest price is always $98. The bot gets that right, but says 5 PM when
+    # it's really 6 PM. On the hidden day it says 6 PM. That doesn't make $100 any likelier.
+    prices, weather, forecasts = make_history()
+    day = pd.Timestamp("2026-01-08")
+    clock = prices["Interval Start"].dt.tz_localize(None)
+    prices["SPP"] = np.where(clock.dt.hour == 18, 98.0, 30.0)
+    peak = np.where(clock.dt.normalize() == day, 18, 17)
+    forecasts["Forecast"] = np.where(clock.dt.hour == peak, 98.0, 30.0)
+    days = Days(*build_inputs(prices, weather), forecasts)
+
+    made = question(days, "LZ_WEST", day, "high", np.random.default_rng(0))
+    assert made["question"] == "Will any hour in the West zone cost more than $100?"
+    assert made["chance"] < 0.05
 
 
 def test_prices_below_zero_get_a_real_minus_sign():

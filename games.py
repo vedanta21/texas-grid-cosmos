@@ -1,6 +1,6 @@
 """Make the clues and questions for the two games, from hidden past days.
 
-Usage: .venv/bin/python games.py   (prints a few, and grades the bot's odds)
+Usage: .venv/bin/python games.py   (prints a few, and checks if the bot's odds hold)
 
 The hidden days come from the bot's 12-month test. Everything a player is told
 about a day was known before 10 AM the day before it, just like the bot's own
@@ -61,6 +61,12 @@ class Days:
         days = days[(days >= TEST_START) & (days <= TEST_END)]
         # The clues also look at the two days before and the same weekday last week.
         return [day for day in days if all(day - n * ONE_DAY in self.real[zone].index for n in (1, 2, 7))]
+
+
+def past_days(days, zone, day):
+    """The last 90 days before this one with both a forecast and real prices."""
+    both = days.forecast[zone].index.intersection(days.real[zone].index)
+    return both[(both >= day - PAST_DAYS * ONE_DAY) & (both < day)]
 
 
 def deadline_of(day):
@@ -159,7 +165,7 @@ def year_clue(days, zone, day):
 def trading_day(days, zone, day):
     """One hidden day to trade. Each contract pays the day's real average price."""
     real, forecast = days.real[zone], days.forecast[zone]
-    past = [d for d in forecast.index if day - PAST_DAYS * ONE_DAY <= d < day and d in real.index]
+    past = past_days(days, zone, day)
     misses = (forecast.loc[past].mean(axis=1) - real.loc[past].mean(axis=1)).abs()
     polaris = forecast.loc[day].mean()
     clues = [
@@ -192,15 +198,39 @@ def trading_day(days, zone, day):
 # The Prediction Market
 
 
-def possible_days(days, zone, day):
-    """What the day could look like, judging by the bot's own past misses.
+# What a question can be about: one number from each day's prices, or all 24 of them.
 
-    Take the bot's forecast, then add the misses it made on each of the last 90
-    days, one day at a time. Every past day gives one possible version of this day.
-    Misses are measured on squeezed prices, so an expensive day gets bigger ones.
+
+def highest(prices):
+    return prices.max(axis=1)
+
+
+def lowest(prices):
+    return prices.min(axis=1)
+
+
+def average(prices):
+    return prices.mean(axis=1)
+
+
+def every_hour(prices):
+    return prices
+
+
+def possibilities(days, zone, day, pick):
+    """What the day could turn out like, judging by the bot's own past misses.
+
+    pick says what the question is about, such as highest. See how far off the bot was
+    about that on each of the last 90 days, then add each of those misses to what it
+    forecasts for this day. Every past day gives one possible answer. Misses are measured
+    on squeezed prices, so an expensive day gets bigger ones.
+
+    Picking comes first for a reason. Adding a past day's 24 misses to this day, and then
+    taking the highest price, says yes too often. When the two days peak at different
+    hours, it adds a peak that wouldn't be there.
     """
-    real, forecast = days.real[zone], days.forecast[zone]
-    past = [d for d in forecast.index if day - PAST_DAYS * ONE_DAY <= d < day and d in real.index]
+    real, forecast = pick(days.real[zone]), pick(days.forecast[zone])
+    past = past_days(days, zone, day)
     misses = squeeze(real.loc[past]) - squeeze(forecast.loc[past])
     return unsqueeze(misses + squeeze(forecast.loc[day]))
 
@@ -221,7 +251,7 @@ def recent(days, zone, day, count=30):
 
 
 def ask(days, zone, day, kind, random):
-    """Return the question, a yes-or-no test for tables of prices, the clues and the result."""
+    """Return the question, what it's about, its yes-or-no test, the clues and the result."""
     name, real = f"the {ZONE_NAMES[zone]} zone", days.real[zone].loc[day]
     weather = temperature_clue(days, zone, day)
 
@@ -229,7 +259,8 @@ def ask(days, zone, day, kind, random):
         mark = friendly(recent(days, zone, day).max(axis=1).median())
         return (
             f"Will any hour in {name} cost more than {round_dollars(mark)}?",
-            lambda prices: prices.max(axis=1) > mark,
+            highest,
+            lambda price: price > mark,
             [highest_clue(days, zone, day), weather, wind_clue(days, zone, day)],
             f"The priciest hour was {clock(real.idxmax())}, at {dollars(real.max())}.",
         )
@@ -237,7 +268,8 @@ def ask(days, zone, day, kind, random):
         mark = friendly(recent(days, zone, day).min(axis=1).median())
         return (
             f"Will any hour in {name} cost less than {round_dollars(mark)}?",
-            lambda prices: prices.min(axis=1) < mark,
+            lowest,
+            lambda price: price < mark,
             [lowest_clue(days, zone, day), wind_clue(days, zone, day), weather],
             f"The cheapest hour was {clock(real.idxmin())}, at {dollars(real.min())}.",
         )
@@ -245,7 +277,8 @@ def ask(days, zone, day, kind, random):
         before = days.real[zone].loc[day - ONE_DAY].mean()
         return (
             f"Will the average price in {name} beat the day before's {dollars(before)}?",
-            lambda prices: prices.mean(axis=1) > before,
+            average,
+            lambda price: price > before,
             [change_clue(days, zone, day), wind_clue(days, zone, day), season_clue(day)],
             f"The average was {dollars(real.mean())}.",
         )
@@ -255,7 +288,8 @@ def ask(days, zone, day, kind, random):
         before = days.real[zone].loc[day - ONE_DAY, hour]
         return (
             f"Will power in {name} cost more than {round_dollars(mark)} at {clock(hour)}?",
-            lambda prices: prices[hour] > mark,
+            lambda prices: prices[hour],
+            lambda price: price > mark,
             [
                 Clue(f"The day before, it cost {dollars(before)} at {clock(hour)}.", prices_known(day - ONE_DAY)),
                 weather,
@@ -266,6 +300,7 @@ def ask(days, zone, day, kind, random):
     if kind == "evening":
         return (
             f"Will the priciest hour in {name} be {clock(17)} or later?",
+            every_hour,
             lambda prices: prices.idxmax(axis=1) >= 17,
             [highest_clue(days, zone, day), season_clue(day), weather],
             f"The priciest hour was {clock(real.idxmax())}, at {dollars(real.max())}.",
@@ -277,14 +312,14 @@ KINDS = ["high", "low", "average", "hour", "evening"]
 
 
 def question(days, zone, day, kind, random):
-    text, test, clues, result = ask(days, zone, day, kind, random)
+    text, pick, test, clues, result = ask(days, zone, day, kind, random)
     return {
         "day": f"{day:%Y-%m-%d}",
         "zone": zone,
         "question": text,
         "clues": [clue.text for clue in check_clues(day, clues)],
-        "chance": chance_of(test(possible_days(days, zone, day))),
-        "answer": bool(test(days.real[zone].loc[[day]]).iloc[0]),
+        "chance": chance_of(test(possibilities(days, zone, day, pick))),
+        "answer": bool(test(pick(days.real[zone].loc[[day]])).iloc[0]),
         "result": result,
     }
 
@@ -302,25 +337,41 @@ def make_games(inputs, known_at, forecasts, seed=2026):
     return trading, questions
 
 
+def show_odds(questions):
+    """Print how good the bot's odds were, and how often each size of chance came true."""
+    table = pd.DataFrame(questions)
+    chance, answer = table["chance"], table["answer"]
+    # The Brier score is the average of (chance - what happened) squared.
+    print(f"Brier score: {((chance - answer) ** 2).mean():.3f}. Always saying 50% scores 0.250, and lower is better.")
+    sure = chance.where(chance >= 0.5, 1 - chance).mean()
+    print(f"It was {sure:.1%} sure on average, and right {((chance >= 0.5) == answer).mean():.1%} of the time.")
+    print("When it says a chance is in this range, how often is the answer yes?")
+    group = pd.cut(chance, [0, 0.2, 0.4, 0.6, 0.8, 1])
+    print(answer.groupby(group, observed=True).agg(["size", "mean"]).round(2).to_string())
+
+
 def main():
     inputs, known_at = build_inputs(load_prices(), load_weather())
-    trading, questions = make_games(inputs, known_at, walk_forward(inputs, CHOOSING_START, TEST_END))
+    forecasts = walk_forward(inputs, CHOOSING_START, TEST_END)
+    trading, questions = make_games(inputs, known_at, forecasts)
 
     print(f"{len(trading)} trading days. For example:")
     for name, value in trading[20].items():
         print(f"  {name}: {value}")
 
-    table = pd.DataFrame(questions)
-    yes = table["answer"].astype(float)
-    print(f"\n{len(table)} questions, and {yes.mean():.0%} of the answers are yes. For example:")
+    print(f"\n{len(questions)} questions. For example:")
     for name, value in questions[20].items():
         print(f"  {name}: {value}")
-    # The Brier score is the average of (chance - what happened) squared.
-    print(f"\nBrier score of the bot's odds: {((table['chance'] - yes) ** 2).mean():.3f}")
-    print("Always saying 50% scores 0.250. Lower is better.")
-    print("\nWhen the bot says a chance is in this range, how often is the answer yes?")
-    group = pd.cut(table["chance"], [0, 0.2, 0.4, 0.6, 0.8, 1])
-    print(yes.groupby(group, observed=True).agg(["size", "mean"]).round(2).to_string())
+    print("\nThe bot's odds in the game")
+    show_odds(questions)
+
+    # One question a day leaves a lot to luck, so also ask every kind for every zone and day.
+    days, random = Days(inputs, known_at, forecasts), np.random.default_rng(2026)
+    everything = [
+        question(days, zone, day, kind, random) for zone in ZONE_NAMES for day in days.playable(zone) for kind in KINDS
+    ]
+    print(f"\nThe bot's odds on all {len(everything):,} questions it could have been asked")
+    show_odds(everything)
 
 
 if __name__ == "__main__":
