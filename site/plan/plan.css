@@ -1,0 +1,346 @@
+/* The Planner section */
+
+.plan h1,
+.plan .lede {
+  max-width: none;
+}
+
+/* The choices */
+
+.plan .choices {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.9fr 1.5fr auto;
+  align-items: end;
+  gap: 1rem 2.25rem;
+  margin-top: 1.75rem;
+}
+
+.plan .amount {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.125rem;
+}
+
+.plan .amount strong {
+  min-width: 1.3em;
+  font-weight: 400;
+}
+
+.plan [type="range"] {
+  margin: 0;
+  background: none;
+  appearance: none;
+}
+
+.plan .amount input {
+  height: 2.75rem;
+  border: 0;
+  cursor: ew-resize;
+}
+
+/* A fine line with a point of light on it */
+.plan .amount ::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--muted);
+}
+
+.plan .amount ::-webkit-slider-thumb {
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.47rem;
+  border-radius: 50%;
+  background: var(--starlight);
+  appearance: none;
+}
+
+.plan .amount ::-moz-range-track {
+  height: 1px;
+  background: var(--muted);
+}
+
+.plan .amount ::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  background: var(--starlight);
+}
+
+.plan .tick {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  color: var(--starlight);
+}
+
+.plan .tick input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--starlight);
+}
+
+/* The answer: words on the left, the day on the right */
+
+.plan .answer {
+  display: grid;
+  grid-template: "words day" auto "more day" 1fr / 19rem minmax(0, 1fr);
+  gap: 0 3.5rem;
+  margin-top: 2.25rem;
+  transition: opacity var(--quick);
+}
+
+.plan .answer.loading {
+  opacity: 0.4;
+}
+
+.plan .answer.no-day {
+  display: block;
+}
+
+.plan .no-day :is(figure, details),
+.plan [hidden] {
+  display: none;
+}
+
+.plan h2,
+.plan .saving {
+  overflow-wrap: anywhere;
+  font-size: clamp(2rem, 1rem + 5vw, 2.375rem);
+  font-weight: 600;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.plan .saving {
+  margin-top: 0.3rem;
+}
+
+.plan .saving:empty {
+  display: none;
+}
+
+.plan dl {
+  margin-top: 1.4rem;
+}
+
+.plan dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0 0.5rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.plan dd {
+  color: var(--starlight);
+  font-size: 1.125rem;
+}
+
+.plan .notes {
+  max-width: 40rem;
+  margin-top: 0.6rem;
+}
+
+/* The star chart. Its caption gives way to a reading while you point at an hour. */
+
+.plan figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-area: day;
+  align-content: start;
+  margin: 0;
+}
+
+.plan :is(figcaption, .reading) {
+  display: grid;
+  grid-area: 1 / 1;
+  font-size: var(--small-size);
+}
+
+.plan :is(figcaption, .reading) span {
+  color: var(--muted);
+}
+
+.plan .reading {
+  align-self: end;
+  justify-self: start;
+}
+
+.plan figure:not(.pointing) :is(.reading, .marker),
+.plan .pointing figcaption {
+  visibility: hidden;
+}
+
+.plan :is(.reading, tbody th)::first-letter {
+  text-transform: uppercase;
+}
+
+.plan .star-chart {
+  position: relative;
+  height: clamp(18rem, 42vh, 26rem);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plan svg {
+  position: absolute;
+  overflow: visible;
+}
+
+/* The keyboard moves an invisible slider that covers the chart. */
+.plan .explorer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.plan .explorer::-webkit-slider-thumb {
+  appearance: none;
+}
+
+.plan .explorer::-moz-range-thumb {
+  border: 0;
+  background: none;
+}
+
+.plan text {
+  fill: var(--muted);
+  font-size: var(--small-size);
+}
+
+.plan .rule {
+  stroke: var(--hairline);
+}
+
+.plan .zero {
+  stroke: var(--muted);
+  stroke-opacity: 0.55;
+}
+
+.plan .average {
+  stroke: var(--muted);
+  stroke-dasharray: 5 4;
+}
+
+.plan .ruler rect {
+  fill: none;
+  stroke: var(--muted);
+  stroke-opacity: 0.45;
+}
+
+.plan .ruler .run {
+  fill: var(--starlight);
+}
+
+.plan .links line {
+  stroke: var(--muted);
+  stroke-opacity: 0.35;
+}
+
+.plan .links .run + .run {
+  stroke: var(--starlight);
+  stroke-opacity: 0.9;
+}
+
+.plan .stars circle {
+  fill: var(--muted);
+}
+
+/* Lighting up: the star opens, and its rays reach out from the average line. */
+
+.plan .stars path,
+.plan .saved,
+.plan .lost {
+  transition: transform var(--quick) var(--settle);
+}
+
+.plan .stars path {
+  fill: var(--starlight);
+  transform: scale(0);
+}
+
+.plan .stars .run path {
+  transform: scale(1);
+}
+
+.plan :is(.saved, .lost) {
+  transform: scaleY(0);
+}
+
+.plan :is(.saved, .lost).run {
+  transform: scaleY(1);
+}
+
+.plan .saved {
+  fill: url("#plan-saved");
+}
+
+.plan .lost {
+  fill: url("#plan-lost");
+}
+
+#plan-saved {
+  color: var(--up);
+}
+
+#plan-lost {
+  color: var(--down);
+}
+
+.plan stop {
+  stop-color: currentcolor;
+}
+
+.plan .marker {
+  fill: none;
+  stroke: var(--starlight);
+  stroke-opacity: 0.6;
+}
+
+/* The numbers */
+
+.plan .more {
+  grid-area: more;
+  margin-top: 0.75rem;
+}
+
+.plan summary {
+  width: max-content;
+  min-height: 2.75rem;
+  line-height: 2.75rem;
+  cursor: pointer;
+}
+
+.plan .fine-print {
+  max-width: 44rem;
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 859px) {
+  .plan .choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.5rem;
+  }
+
+  .plan .choices > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .plan .answer {
+    display: block;
+  }
+
+  .plan figure {
+    margin-top: 1.25rem;
+  }
+
+  .plan .star-chart {
+    height: 16rem;
+  }
+}
