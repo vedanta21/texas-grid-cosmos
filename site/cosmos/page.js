@@ -1,8 +1,9 @@
 // The map section's HTML.
 
 export const PAGE = /* html */ `
-  <canvas class="sky" tabindex="0" role="application" aria-label="Map of Texas. Arrow keys move it, plus and minus zoom."></canvas>
+  <div class="surface" tabindex="0" role="application" aria-label="Map of Texas. Arrow keys move it, plus and minus zoom."></div>
   <div class="labels" role="group" aria-label="Load zones"></div>
+  <div class="chooser" role="group" aria-label="Which star?" hidden></div>
 
   <aside class="panel" aria-labelledby="zone" hidden>
     <button class="close" type="button" aria-label="Close">
@@ -11,15 +12,12 @@ export const PAGE = /* html */ `
     <h2 id="zone"></h2>
     <p class="stands-for"></p>
     <dl class="readings"></dl>
-    <p class="no-guess">There's no price at this hour one week earlier, so there's no simple guess.</p>
     <h3 class="chart-title"></h3>
     <div class="plot">
       <div class="chart"></div>
       <div class="chart-tip" hidden></div>
     </div>
-    <p class="note">
-      Prices are in $/MWh. The simple guess is the price at the same hour one week earlier.
-    </p>
+    <p class="note"></p>
     <details>
       <summary>Show the numbers</summary>
       <table class="numbers"></table>
@@ -39,11 +37,13 @@ export const PAGE = /* html */ `
       <span class="day">Loading prices</span> <strong class="clock"></strong>
       <input class="date" type="date" aria-label="Date" required>
     </label>
+    <p class="average"><span>Texas average</span> <strong></strong></p>
     <div class="month">
       <canvas class="skyline" aria-hidden="true"></canvas>
       <input class="slider" type="range" min="0" max="1" value="0" step="1" aria-label="Hour of the month">
     </div>
     <button class="open-spikes" type="button" popovertarget="spikes">Price spikes</button>
+    <button class="turn" type="button" aria-pressed="false">Turn slowly</button>
     <button class="reset" type="button">Reset view</button>
     <button class="help" type="button" popovertarget="legend" aria-label="How to read the map"><span>?</span></button>
   </div>
@@ -54,9 +54,14 @@ export const PAGE = /* html */ `
 
   <div id="legend" popover role="group" aria-label="How to read the map">
     <div class="magnitudes"></div>
-    <p>A higher price makes a star taller, brighter and warmer. Below $0, it sinks under the map.</p>
-    <div class="gap-key"><span>$10</span><i></i><span>$200 or more</span></div>
-    <p>A green line means two regions' prices have split apart by that much.</p>
+    <p>A higher price makes a star taller, brighter and warmer. Below $0, it sinks under the glass and glows blue.</p>
+
+    <div class="sky-key"><span>$26 or less</span><i><b></b></i><span>$500 or more</span></div>
+    <p>The sky follows the average price of the 8 zones. Emerald is an ordinary price or a cheap one. Crimson spreads from the north as power gets expensive.</p>
+
+    <div class="gap-key"><svg viewBox="0 0 64 26" aria-hidden="true"><path d="M2 24Q32-12 62 24"/></svg>
+      <p>An arc joins two zones whose prices are $100 or more apart, brighter at the expensive end. Point at a star to see every gap over $10. It's a price gap, not a power line.</p></div>
+
     <p class="for-mouse">Drag to move. Scroll to zoom. Right-drag to turn.</p>
     <p class="for-touch">Drag to move. Pinch to zoom. Slide two fingers to turn.</p>
     <p><a href="#/about">More about the map</a></p>

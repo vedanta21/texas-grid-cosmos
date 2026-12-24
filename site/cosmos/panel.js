@@ -1,27 +1,29 @@
 // The panel for the star you picked: its price, the simple guess, and a chart
 // of the whole day.
 
-import { clockHour, dayOf, formatClock, formatDay, formatHour } from '../js/data.js';
+import { clockHour, dayOf, formatClock, formatDay, formatHour, monthOf } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
+import { POLARIS } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { makeSvg as make } from '../js/svg.js';
 
-// Each line on the chart. The model's forecast has its place ready: once the
-// month files have a "model" part shaped like "real", it shows up by itself.
+// Each line on the chart. Polaris's part of a month file is added when it arrives.
 const SERIES = [
-  { key: 'real', name: 'Real price', missing: 'None' },
-  { key: 'guess', name: 'Simple guess', missing: 'None' },
-  { key: 'model', name: 'Model forecast', missing: 'Not ready yet' },
+  { key: 'real', name: 'Real price' },
+  { key: 'forecast', name: "Polaris's forecast", star: POLARIS },
+  { key: 'guess', name: 'Simple guess' },
 ];
+const GUESS_NOTE = 'The simple guess is the price at the same hour one week earlier.';
 
 const HEIGHT = 190;
-const EDGE = { top: 12, right: 10, bottom: 24, left: 56 };
+const EDGE = { top: 12, right: 10, bottom: 24, left: 62 };
 
-export function createPanel(panel, { onClose, onPickHour, signal }) {
+export function createPanel(panel, { onClose, onPickHour, loadForecasts, signal }) {
   const find = (selector) => panel.querySelector(selector);
   const chart = find('.chart');
   const tip = find('.chart-tip');
   let now = null; // what's on show: { zone, month, at }
+  let bot = null; // Polaris's file for this month, or null if it has none
   let day = null; // the day the chart was drawn for
   let drawing = null;
 
@@ -32,15 +34,25 @@ export function createPanel(panel, { onClose, onPickHour, signal }) {
     const row = document.createElement('div');
     row.className = series.key;
     const name = document.createElement('dt');
-    name.textContent = series.name;
+    name.innerHTML = `${series.star ?? ''}${series.name}`;
     const value = document.createElement('dd');
     row.append(name, value);
     find('.readings').append(row);
     return value;
   });
 
-  function show(zone, month, at) {
+  // The month's prices for one zone, with Polaris's forecast lined up hour by hour.
+  // Its file starts on the first day of its test, so match hours by their codes.
+  function pricesOf(series, { zone, month }) {
+    if (series.key !== 'forecast') return month[series.key][zone.id];
+    if (!bot) return null;
+    const places = new Map(bot.hours.map((code, i) => [code, i]));
+    return month.hours.map((code) => bot.zones[zone.id].forecast[places.get(code)] ?? null);
+  }
+
+  function show(zone, month, at, quick = false) {
     const code = month.hours[at];
+    const sameMonth = now?.month === month;
     const sameChart = now && now.zone === zone && day === dayOf(code);
     now = { zone, month, at };
     panel.hidden = false;
@@ -50,25 +62,47 @@ export function createPanel(panel, { onClose, onPickHour, signal }) {
       zone.name === zone.city
         ? `The star sits at the city, but its price is for the whole ${zone.name} zone.`
         : `The star sits at ${zone.city}, but its price is for the whole ${zone.name} zone.`;
-    SERIES.forEach((series, i) => {
-      const price = month[series.key]?.[zone.id][at] ?? null;
-      readings[i].textContent = price === null ? series.missing : formatPrice(price);
-    });
-    find('.no-guess').hidden = month.guess[zone.id][at] !== null;
 
     if (sameChart) markHour();
-    else draw();
+    else draw(!quick);
+    if (!sameMonth) addForecasts(month);
   }
 
-  function draw() {
+  async function addForecasts(month) {
+    bot = null;
+    const file = await loadForecasts(monthOf(month.hours[0])).catch(() => null); // the real prices still show
+    if (signal.aborted || now?.month !== month || !file) return;
+    bot = file;
+    draw();
+  }
+
+  // What this hour's numbers are, and where the forecast came from.
+  function describe() {
     const { zone, month, at } = now;
+    const code = month.hours[at];
+    SERIES.forEach((series, i) => {
+      const price = pricesOf(series, now)?.[at] ?? null;
+      readings[i].textContent = price === null ? 'None' : formatPrice(price);
+      readings[i].parentElement.hidden = series.key === 'forecast' && price === null;
+    });
+    const made = bot?.days[dayOf(code)];
+    const origin = !made
+      ? ''
+      : made.mode === 'live'
+        ? ' Polaris wrote this forecast down before the auction closed.'
+        : " Polaris's forecast is a replay: made later, using only what was known by 10 AM the day before.";
+    const guess = month.guess[zone.id][at] === null ? "There's no price one week earlier, so there's no simple guess." : GUESS_NOTE;
+    find('.note').textContent = `Prices are in $/MWh. ${guess}${origin}`;
+  }
+
+  // With fresh, the lines draw themselves from midnight onward.
+  function draw(fresh = false) {
+    const { month, at } = now;
     day = dayOf(month.hours[at]);
     const first = month.hours.findIndex((code) => dayOf(code) === day);
     const hours = month.hours.filter((code) => dayOf(code) === day);
-    const lines = SERIES.filter((series) => month[series.key]).map((series) => ({
-      ...series,
-      prices: month[series.key][zone.id].slice(first, first + hours.length),
-    }));
+    const lines = SERIES.map((series) => ({ ...series, prices: pricesOf(series, now)?.slice(first, first + hours.length) }))
+      .filter(({ prices }) => prices?.some((price) => price !== null));
 
     const width = chart.clientWidth || 300;
     const known = lines.flatMap((line) => line.prices).filter((price) => price !== null);
@@ -91,14 +125,16 @@ export function createPanel(panel, { onClose, onPickHour, signal }) {
 
     const marker = make('line', { y1: EDGE.top, y2: HEIGHT - EDGE.bottom, class: 'marker' });
     svg.append(marker);
+    const drawn = make('svg', { viewBox: `0 0 ${width} ${HEIGHT}`, height: HEIGHT, 'aria-hidden': 'true', class: fresh ? 'lines fresh' : 'lines' });
     // Draw the real price last so it's on top.
     const dots = [...lines].reverse().map((line) => {
-      svg.append(make('path', { d: path(line.prices, x, y), class: `line ${line.key}` }));
+      drawn.append(make('path', { d: path(line.prices, x, y), class: `line ${line.key}` }));
       const dot = make('circle', { r: 4.5, class: `dot ${line.key}` });
       return { line, dot };
     });
-    svg.append(...dots.map(({ dot }) => dot));
-    chart.replaceChildren(svg);
+    const top = make('svg', { viewBox: `0 0 ${width} ${HEIGHT}`, height: HEIGHT, 'aria-hidden': 'true', class: 'lines' });
+    top.append(...dots.map(({ dot }) => dot));
+    chart.replaceChildren(svg, drawn, top);
 
     drawing = { hours, first, lines, marker, dots, x, y, width };
     find('.chart-title').textContent = `${formatDay(day)}, hour by hour`;
@@ -107,6 +143,7 @@ export function createPanel(panel, { onClose, onPickHour, signal }) {
   }
 
   function markHour() {
+    describe();
     pointAt(now.at - drawing.first);
   }
 
@@ -144,8 +181,8 @@ export function createPanel(panel, { onClose, onPickHour, signal }) {
         const row = document.createElement('p');
         row.className = line.key;
         const price = document.createElement('strong');
-        price.textContent = line.prices[i] === null ? line.missing : formatPrice(line.prices[i]);
-        row.append(price, ` ${line.name.toLowerCase()}`);
+        price.textContent = line.prices[i] === null ? 'None' : formatPrice(line.prices[i]);
+        row.append(price, ` ${line.key === 'forecast' ? 'Polaris' : line.name.toLowerCase()}`);
         return row;
       }),
     );
@@ -169,7 +206,7 @@ export function createPanel(panel, { onClose, onPickHour, signal }) {
     const rows = hours.map((code, i) => {
       const row = document.createElement('tr');
       row.append(cell('td', formatHour(code)));
-      row.append(...lines.map((line) => cell('td', line.prices[i] === null ? line.missing : formatPrice(line.prices[i]))));
+      row.append(...lines.map((line) => cell('td', line.prices[i] === null ? 'None' : formatPrice(line.prices[i]))));
       return row;
     });
     find('.numbers').replaceChildren(head, ...rows);

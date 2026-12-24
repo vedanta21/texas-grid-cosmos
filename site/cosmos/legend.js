@@ -3,8 +3,8 @@
 import { brightnessAt, cssColor, formatPrice, heightAt, squeeze } from '../js/scale.js';
 import { makeSvg as make } from '../js/svg.js';
 
-const PRICES = [-20, 0, 25, 50, 100, 500, 2000, 9000];
-const STEP = 41; // space between stars
+const PRICES = [-20, 0, 25, 100, 500, 2000, 9000];
+const STEP = 52; // space between stars
 const GROUND = 86; // where $0 sits
 const TALL = 14; // pixels for each map unit of height
 

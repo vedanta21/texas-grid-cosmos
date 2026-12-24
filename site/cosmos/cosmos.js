@@ -1,15 +1,19 @@
 // The map section. It keeps every part showing the same hour.
 
-import { clockHour, dayOf, formatDay, formatHour, loadIndex, loadMonth, loadTexas, monthAfter, monthOf } from '../js/data.js';
+import {
+  clockHour, dayOf, formatDay, formatHour, loadForecasts, loadIndex, loadMonth, monthAfter, monthOf,
+} from '../js/data.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
-import { formatPrice } from '../js/scale.js';
+import { averageOf, formatPrice, moodAt } from '../js/scale.js';
+import { setMood, stage } from '../sky/sky.js';
+import { openTexas } from '../texas/texas.js';
+import { TAP_WOBBLE } from '../texas/view.js';
+import { couldMean, createChooser } from './chooser.js';
 import { createLabels } from './labels.js';
 import { drawLegend } from './legend.js';
 import { PAGE } from './page.js';
 import { createPanel } from './panel.js';
-import { createScene } from './scene.js';
 import { createTimeline } from './timeline.js';
-import { TAP_WOBBLE } from './view.js';
 
 const MENU_HEIGHT = 52; // pixels, the site's menu at the top
 const SHORT_DAY = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
@@ -33,12 +37,9 @@ export async function mount(root) {
   const find = (selector) => root.querySelector(selector);
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
   const say = (text) => (find('.message').textContent = text);
+  const { motion } = stage; // some people get dizzy from movement and ask their device to reduce it
 
-  // Some people get dizzy from movement and ask their device to reduce it.
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const motion = { reduced: reduceMotion.matches };
-
-  const [index, texas] = await Promise.all([loadIndex(), loadTexas()]);
+  const [index, texas] = await Promise.all([loadIndex(), openTexas()]);
   const { zones } = index;
 
   // Open where you left off, or on the newest day at its most expensive hour.
@@ -47,7 +48,11 @@ export async function mount(root) {
   let at = month.hours.indexOf(firstHour); // which hour of that month
   if (signal.aborted) return; // you left while the files were loading
 
-  const scene = createScene(find('.sky'), zones, texas, motion, signal);
+  texas.show('map', signal);
+  const { view } = texas;
+  const surface = find('.surface');
+  view.useMap(surface, signal);
+
   const labels = createLabels(find('.labels'), zones, {
     onChoose: (i) => choose(i === chosen ? null : i),
     onFocus: (i) => {
@@ -62,6 +67,7 @@ export async function mount(root) {
 
   const date = find('.date');
   let latestRequest = 0;
+  let prices = []; // the 8 zones' prices at this hour
 
   const timeline = createTimeline({ slider: find('.slider'), skyline: find('.skyline') }, moveTo, signal);
 
@@ -70,17 +76,21 @@ export async function mount(root) {
     at = i;
     const code = month.hours[at];
     const day = dayOf(code);
-    const prices = zones.map((zone) => month.real[zone.id][at]);
+    prices = zones.map((zone) => month.real[zone.id][at]);
     const guesses = zones.map((zone) => month.guess[zone.id][at]);
+    const average = averageOf(prices);
     lastHour = code;
 
     find('.day').textContent = formatDay(day, SHORT_DAY);
     find('.clock').textContent = formatHour(code);
+    find('.average strong').textContent = formatPrice(average, average >= 1000);
+    find('.sky-key b').style.left = `${moodAt(average) * 100}%`;
     if (document.activeElement !== date) date.value = day; // don't interrupt someone typing
-    scene.setPrices(prices, playing !== null);
+    texas.setPrices(prices, playing !== null);
+    setMood(moodAt(average));
     labels.setPrices(prices, guesses);
     timeline.show(month, at);
-    if (chosen !== null) panel.show(zones[chosen], month, at);
+    if (chosen !== null) panel.show(zones[chosen], month, at, playing !== null);
   }
 
   function moveTo(i) {
@@ -150,10 +160,7 @@ export async function mount(root) {
     find('.speed').value = '1×';
   }
   listSpeeds();
-  on(reduceMotion, 'change', () => {
-    motion.reduced = reduceMotion.matches;
-    listSpeeds();
-  });
+  on(window.matchMedia('(prefers-reduced-motion: reduce)'), 'change', listSpeeds);
   on(find('.play'), 'click', () => (playing === null ? play() : pause()));
   whenLeaving(signal, pause);
 
@@ -214,27 +221,32 @@ export async function mount(root) {
   let focused = null; // the keyboard is on it
 
   function lightStars() {
-    const lit = new Set([chosen, pointed, focused]);
-    labels.show(lit, chosen);
-    scene.light(lit);
+    labels.show(new Set([chosen, pointed, focused]), chosen);
+    texas.pointAt(pointed ?? focused ?? chosen);
   }
 
   const panel = createPanel(find('.panel'), {
     onClose: closePanel,
     onPickHour: moveTo,
+    loadForecasts,
     signal,
   });
 
   function choose(i) {
+    if (i !== null) {
+      panel.show(zones[i], month, at);
+      texas.goToStar(i);
+    } else if (chosen !== null) {
+      panel.hide();
+      view.leaveStar();
+    }
     chosen = i;
     lightStars();
-    if (i === null) panel.hide();
-    else panel.show(zones[i], month, at);
     measureEdges();
   }
 
   function closePanel() {
-    const label = find('.labels').children[chosen];
+    const label = labels.buttons[chosen];
     const wasInside = find('.panel').contains(document.activeElement);
     choose(null);
     if (wasInside) label.focus(); // so keyboard users keep their place
@@ -248,41 +260,50 @@ export async function mount(root) {
 
   // Point at a star to see its price. Fingers can't point without touching, so
   // on a touch screen a tap does this and opens the panel too.
-  const sky = find('.sky');
   let pointer = null; // where the mouse is, unless it's dragging or off the map
 
   function lookUnderPointer() {
-    const found = pointer && scene.starNear(pointer.clientX, pointer.clientY);
+    const found = (pointer && texas.starsNear(pointer.clientX, pointer.clientY)[0]?.i) ?? null;
     if (found === pointed) return;
     pointed = found;
-    sky.classList.toggle('over-star', found !== null);
+    surface.classList.toggle('over-star', found !== null);
     lightStars();
   }
 
-  on(sky, 'pointermove', (event) => {
-    pointer = event.buttons ? null : event;
+  on(surface, 'pointermove', (event) => {
+    pointer = event.buttons || event.pointerType !== 'mouse' ? null : event;
     lookUnderPointer();
   });
-  on(sky, 'pointerleave', () => {
+  on(surface, 'pointerleave', () => {
     pointer = null;
     lookUnderPointer();
   });
-  scene.onDraw((points) => {
+  texas.onDraw((points) => {
     lookUnderPointer(); // the stars move too
     labels.place(points);
+    root.classList.toggle('moved', !view.isHome());
+    find('.turn').setAttribute('aria-pressed', view.isTurning());
   });
 
   // A click or tap picks a star. A drag moves the camera, so ignore those.
+  const chooser = createChooser(find('.chooser'), zones, choose, signal);
   let pressed = null;
-  on(sky, 'pointerdown', (event) => (pressed = event.isPrimary && event.button === 0 ? event : null));
-  on(sky, 'pointerup', (event) => {
+  on(surface, 'pointerdown', (event) => (pressed = event.isPrimary && event.button === 0 ? event : null));
+  on(surface, 'pointerup', (event) => {
     if (!pressed || Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > TAP_WOBBLE) return;
-    choose(scene.starNear(event.clientX, event.clientY));
+    const near = texas.starsNear(event.clientX, event.clientY);
+    const meant = event.pointerType === 'mouse' ? near.slice(0, 1).map(({ i }) => i) : couldMean(near);
+    if (meant.length > 1) chooser.offer(meant, prices, event.clientX, event.clientY);
+    else choose(meant[0] ?? null);
   });
 
   // --- The view ---
 
-  on(find('.reset'), 'click', scene.goHome);
+  on(find('.reset'), 'click', view.goHome);
+  on(find('.turn'), 'click', () => {
+    if (chosen !== null) choose(null);
+    view.turnSlowly(!view.isTurning());
+  });
 
   // Tell the map which edges are covered, so Texas stays in the clear part. A
   // star's panel opens at the side, or along the bottom on a phone.
@@ -297,7 +318,7 @@ export async function mount(root) {
       right: beside ? offsetWidth : 0,
       bottom: beside ? bar : offsetHeight,
     };
-    scene.setInsets(covered);
+    view.setInsets(covered);
     labels.setSpace({
       left: 8,
       top: MENU_HEIGHT,
@@ -307,5 +328,6 @@ export async function mount(root) {
   }
   for (const part of [root, find('.bar'), find('.panel')]) watchSize(part, measureEdges, signal);
 
+  measureEdges();
   show(month, at);
 }

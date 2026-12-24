@@ -1,695 +1,835 @@
-/* The map section: the sky fills the window, and one line of controls sits at
-   the bottom. --bar is that line's height, measured in cosmos.js. */
+/* The map section. The sky draws the map, and everything here lies on top of it: one
+   line of controls, labels that come and go, and a panel for the star you pick.
+   --bar is the height of the line of controls, measured in cosmos.js. */
 
 .cosmos {
   position: fixed;
   inset: 0;
   overflow: hidden;
-}
 
-.sky {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  outline-offset: -3px;
-  touch-action: none;
-  cursor: grab;
-}
+  /* Nothing to see: it only catches drags, clicks and keys for the map. */
+  .surface {
+    position: absolute;
+    inset: 0;
+    outline-offset: -3px;
+    touch-action: none;
+    cursor: grab;
+  }
 
-.sky.over-star {
-  cursor: pointer;
-}
+  .surface.over-star {
+    cursor: pointer;
+  }
 
-.sky:active {
-  cursor: grabbing;
-}
+  .surface:active {
+    cursor: grabbing;
+  }
 
-/* A star's name and price. The map underneath still gets every click and drag. */
+  /* A star's name and price. The map underneath still gets every click and drag. */
 
-.labels {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
+  .labels {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
 
-.label {
-  position: absolute;
-  top: 0;
-  left: 0;
-  min-height: 0;
-  padding: 0.5rem 0.75rem 0.55rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: rgb(3 3 5 / 0.8);
-  color: var(--text);
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  text-align: left;
-  white-space: nowrap;
-  opacity: 0;
-}
+  .label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    min-height: 0;
+    padding: 0.1rem 0.25rem;
+    border: 0;
+    background: rgb(3 3 5 / 0.78);
+    box-shadow: 0 0 0.75rem 0.6rem rgb(3 3 5 / 0.78); /* darkness with no edge */
+    color: var(--text);
+    font-size: var(--small-size);
+    line-height: 1.35;
+    text-align: left;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity var(--quick);
+  }
 
-.label.shown {
-  opacity: 1;
-}
+  .label.on-left {
+    text-align: right;
+  }
 
-.label :is(.name, strong, .gap) {
-  display: block;
-}
+  .label.shown {
+    opacity: 1;
+  }
 
-.label .name {
-  font-size: 0.9375rem;
-}
+  .label :is(.name, strong, .gap) {
+    display: block;
+  }
 
-.label strong {
-  color: var(--starlight);
-  font-size: 1.125rem;
-  font-weight: 600;
-}
+  .label .name {
+    color: var(--starlight);
+    font-size: 1rem;
+  }
 
-/* The line of controls */
+  .label strong {
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
 
-.bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  gap: 0 1.25rem;
-  padding: 1rem var(--side) max(0.6rem, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--void) 45%);
-  color: var(--text);
-  font-size: 0.9375rem;
-}
+  /* The fine line from a star to its words. It draws itself outward. */
+  .labels i {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 1px;
+    transform-origin: 0 0;
+  }
 
-.bar button,
-.bar select {
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
+  .labels i::before {
+    position: absolute;
+    inset: 0;
+    background: var(--starlight);
+    opacity: 0.75;
+    transform: scaleX(0);
+    transform-origin: 0 0;
+    transition: transform var(--quick) var(--settle);
+    content: "";
+  }
 
-.bar button:hover,
-.bar select:hover,
-.when:hover .day {
-  color: var(--starlight);
-}
+  .labels i.shown::before {
+    transform: none;
+  }
 
-.bar .play,
-.bar .help {
-  display: grid;
-  width: 2.75rem;
-  place-items: center;
-}
+  /* When a tap could mean two stars */
+  .chooser {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: grid;
+    border: 1px solid var(--hairline);
+    border-radius: 2px;
+    background: var(--raised);
+  }
 
-.bar .play {
-  border: 1px solid rgb(244 239 230 / 0.45);
-  border-radius: 50%;
-}
-
-.play svg {
-  width: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.play .play-shape {
-  fill: currentColor;
-}
-
-.play .pause-shape {
-  stroke-width: 3;
-}
-
-.play.playing .play-shape,
-.play:not(.playing) .pause-shape {
-  display: none;
-}
-
-.bar .help {
-  margin: 0 -0.55rem 0 -0.35rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.help span {
-  display: grid;
-  width: 1.65rem;
-  height: 1.65rem;
-  place-items: center;
-  border: 1px solid rgb(244 239 230 / 0.45);
-  border-radius: 50%;
-}
-
-/* The date in words. Its real date field lies on top. */
-
-.when {
-  position: relative;
-  flex: none;
-  white-space: nowrap;
-}
-
-/* Fixed widths, so the slider doesn't jiggle as the words change. */
-.day {
-  display: inline-block;
-  min-width: 8.6rem;
-}
-
-.clock {
-  display: inline-block;
-  min-width: 5.2rem;
-  font-weight: 700;
-}
-
-.date {
-  position: absolute;
-  inset: 50% 0 auto -0.5rem;
-  padding: 0 0.5rem;
-  border: 0;
-  background: var(--void);
-  opacity: 0;
-  transform: translateY(-50%);
-  cursor: pointer;
-}
-
-.date:focus:not(.clicked) {
-  opacity: 1;
-}
-
-/* The slider, with the month's skyline behind it */
-
-.month {
-  position: relative;
-  flex: 1;
-  min-width: 6rem;
-  height: 2.75rem;
-}
-
-.skyline {
-  position: absolute;
-  bottom: 0.6rem;
-  left: 7px;
-  width: calc(100% - 14px);
-  height: 1.6rem;
-  border-bottom: 1px solid var(--starlight);
-  opacity: 0.32;
-}
-
-.slider {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  background: none;
-  cursor: ew-resize;
-  appearance: none;
-  touch-action: none;
-}
-
-/* The handle is a thin line with a dot on the ground. */
-.slider::-webkit-slider-runnable-track {
-  height: 100%;
-}
-
-.slider::-webkit-slider-thumb {
-  width: 14px;
-  height: 100%;
-  background:
-    radial-gradient(circle at 50% calc(100% - 0.6rem), var(--text) 4.5px, transparent 5px),
-    linear-gradient(var(--text), var(--text)) center 0.4rem / 1.5px calc(100% - 1rem) no-repeat;
-  appearance: none;
-}
-
-.slider::-moz-range-track {
-  height: 100%;
-}
-
-.slider::-moz-range-thumb {
-  width: 14px;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background:
-    radial-gradient(circle at 50% calc(100% - 0.6rem), var(--text) 4.5px, transparent 5px),
-    linear-gradient(var(--text), var(--text)) center 0.4rem / 1.5px calc(100% - 1rem) no-repeat;
-}
-
-.bar .speed {
-  width: 2.25rem;
-  margin: 0 -0.35rem 0 -0.75rem;
-  appearance: none;
-  text-align: center;
-  text-align-last: center;
-}
-
-.speed option {
-  background: var(--void);
-}
-
-.message:not(:empty) {
-  position: absolute;
-  bottom: calc(var(--bar) + 0.25rem);
-  left: var(--side);
-  max-width: min(36rem, 100% - 2 * var(--side));
-  padding: 0.6rem 0.9rem;
-  border-radius: 0.5rem;
-  background: var(--raised);
-  font-size: 0.9375rem;
-}
-
-/* The two boxes that open above the controls */
-
-.cosmos [popover] {
-  inset: auto var(--side) var(--bar) auto;
-  width: min(22rem, 100vw - 2 * var(--side));
-  max-height: calc(100vh - var(--bar) - 4rem);
-  margin: 0;
-  padding: 1rem 1.15rem;
-  overflow-y: auto;
-  border: 1px solid rgb(244 239 230 / 0.28);
-  border-radius: 0.75rem;
-  background: var(--raised);
-  color: var(--text);
-  font-size: 0.875rem;
-}
-
-#legend p {
-  margin-top: 0.4rem;
-}
-
-#legend svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-
-#legend .ground {
-  stroke: var(--muted);
-}
-
-#legend .stem {
-  stroke-width: 1.5;
-}
-
-#legend text {
-  fill: var(--text);
-  font-size: 11px;
-  text-anchor: middle;
-}
-
-.gap-key {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 1.1rem;
-}
-
-.gap-key i {
-  flex: 1;
-  height: 1.5px;
-  background: linear-gradient(90deg, rgb(95 232 184 / 0.12), #5fe8b8);
-}
-
-#legend :is(.for-mouse, .for-touch) {
-  margin-top: 1.1rem;
-}
-
-.for-touch {
-  display: none;
-}
-
-@media (hover: none) {
-  .for-mouse {
+  .chooser[hidden] {
     display: none;
   }
 
+  .chooser button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    min-height: 3rem;
+    padding: 0 1rem;
+    border: 0;
+    background: none;
+  }
+
+  .chooser button + button {
+    border-top: 1px solid var(--hairline);
+  }
+
+  /* The line of controls */
+
+  .bar {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 0 1.25rem;
+    padding: 1rem var(--side) max(0.6rem, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--void) 45%);
+    color: var(--text);
+    font-size: 0.9375rem;
+  }
+
+  .bar :is(button, select) {
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    transition: color var(--quick);
+  }
+
+  .bar :is(button, select):hover,
+  .when:hover .day {
+    color: var(--starlight);
+  }
+
+  .bar .play,
+  .bar .help {
+    display: grid;
+    width: 2.75rem;
+    place-items: center;
+  }
+
+  .bar .play {
+    border: 1px solid var(--muted);
+    border-radius: 50%;
+    color: var(--starlight);
+  }
+
+  .play svg {
+    width: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  .play .play-shape {
+    fill: currentColor;
+  }
+
+  .play .pause-shape {
+    stroke-width: 3;
+  }
+
+  .play.playing .play-shape,
+  .play:not(.playing) .pause-shape {
+    display: none;
+  }
+
+  .bar .help {
+    margin: 0 -0.55rem 0 -0.35rem;
+    font-size: var(--small-size);
+    font-weight: 600;
+  }
+
+  .help span {
+    display: grid;
+    width: 1.65rem;
+    height: 1.65rem;
+    padding-top: 0.1rem;
+    place-items: center;
+    border: 1px solid var(--muted);
+    border-radius: 50%;
+  }
+
+  .bar .turn[aria-pressed="true"] {
+    color: var(--starlight);
+    text-decoration: underline 1px;
+    text-underline-offset: 0.35em;
+  }
+
+  /* The date in words. Its real date field lies on top. */
+
+  .when {
+    position: relative;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* Fixed widths, so the slider doesn't jiggle as the words change. */
+  .day {
+    display: inline-block;
+    min-width: 8.6rem;
+  }
+
+  .clock {
+    display: inline-block;
+    min-width: 5.2rem;
+  }
+
+  .average {
+    min-width: 10.4rem;
+    white-space: nowrap;
+  }
+
+  .average span {
+    color: var(--muted);
+  }
+
+  .date {
+    position: absolute;
+    inset: 50% 0 auto -0.5rem;
+    padding: 0 0.5rem;
+    border: 0;
+    background: var(--void);
+    opacity: 0;
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+
+  .date:focus:not(.clicked) {
+    opacity: 1;
+  }
+
+  /* The slider, with the month's skyline behind it */
+
+  .month {
+    position: relative;
+    flex: 1;
+    min-width: 6rem;
+    height: 2.75rem;
+  }
+
+  .skyline {
+    position: absolute;
+    bottom: 0.6rem;
+    left: 7px;
+    width: calc(100% - 14px);
+    height: 1.6rem;
+    border-bottom: 1px solid var(--starlight);
+    opacity: 0.32;
+  }
+
+  .slider {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: none;
+    cursor: ew-resize;
+    appearance: none;
+    touch-action: none;
+  }
+
+  /* The handle is a thin line with a dot on the ground. */
+  .slider::-webkit-slider-runnable-track {
+    height: 100%;
+  }
+
+  .slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 100%;
+    background:
+      radial-gradient(circle at 50% calc(100% - 0.6rem), var(--text) 4.5px, transparent 5px),
+      linear-gradient(var(--text), var(--text)) center 0.4rem / 1px calc(100% - 1rem) no-repeat;
+    appearance: none;
+  }
+
+  .slider::-moz-range-track {
+    height: 100%;
+  }
+
+  .slider::-moz-range-thumb {
+    width: 14px;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background:
+      radial-gradient(circle at 50% calc(100% - 0.6rem), var(--text) 4.5px, transparent 5px),
+      linear-gradient(var(--text), var(--text)) center 0.4rem / 1px calc(100% - 1rem) no-repeat;
+  }
+
+  .bar .speed {
+    width: 2.25rem;
+    margin: 0 -0.35rem 0 -0.75rem;
+    appearance: none;
+    text-align: center;
+    text-align-last: center;
+  }
+
+  .speed option {
+    background: var(--void);
+  }
+
+  .message:not(:empty) {
+    position: absolute;
+    bottom: calc(var(--bar) + 0.25rem);
+    left: var(--side);
+    max-width: min(36rem, 100% - 2 * var(--side));
+    padding: 0.6rem 0.9rem;
+    border-radius: 2px;
+    background: var(--raised);
+    font-size: 0.9375rem;
+  }
+
+  /* The two boxes that open above the controls */
+
+  [popover] {
+    inset: auto var(--side) var(--bar) auto;
+    width: min(25.5rem, 100vw - 2 * var(--side));
+    max-height: calc(100dvh - var(--bar) - 4rem);
+    margin: 0;
+    padding: 1rem 1.15rem;
+    overflow-y: auto;
+    border: 1px solid var(--hairline);
+    border-radius: 2px;
+    background: var(--raised);
+    color: var(--text);
+    font-size: var(--small-size);
+    line-height: 1.45;
+  }
+
+  #legend > * + * {
+    margin-top: 0.4rem;
+  }
+
+  .magnitudes svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .magnitudes .ground {
+    stroke: var(--muted);
+  }
+
+  .magnitudes .stem {
+    stroke-width: 1.5;
+  }
+
+  .magnitudes text {
+    fill: var(--text);
+    font-size: 14px;
+    text-anchor: middle;
+  }
+
+  /* Emerald and crimson meet only in the dark. The mark is this hour's average. */
+  #legend .sky-key {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin-top: 1rem;
+  }
+
+  .sky-key i {
+    position: relative;
+    flex: 1;
+    height: 0.75rem;
+    background: linear-gradient(90deg, var(--emerald), var(--void) 48% 52%, var(--crimson));
+  }
+
+  .sky-key b {
+    position: absolute;
+    inset: -0.2rem auto -0.2rem 0;
+    width: 1px;
+    background: var(--starlight);
+  }
+
+  #legend .gap-key {
+    display: flex;
+    align-items: start;
+    gap: 0.9rem;
+    margin-top: 1rem;
+  }
+
+  .gap-key svg {
+    flex: none;
+    width: 4rem;
+    fill: none;
+    stroke: var(--emerald-light);
+    stroke-width: 1.5;
+  }
+
+  #legend :is(.for-mouse, .for-touch) {
+    margin-top: 1rem;
+  }
+
   .for-touch {
+    display: none;
+  }
+
+  #spikes {
+    padding: 0.9rem 0 0.4rem;
+  }
+
+  #spikes p {
+    padding: 0 1.15rem 0.4rem;
+    color: var(--muted);
+  }
+
+  #spikes button {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.6rem 1.15rem;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    background: none;
+    font-size: 0.9375rem;
+    text-align: left;
+  }
+
+  #spikes span {
+    color: var(--text);
+    transition: color var(--quick);
+  }
+
+  #spikes button:hover span {
+    color: var(--starlight);
+  }
+
+  #spikes button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* The panel for one star. It runs under the site's menu, behind the links. */
+
+  .panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: var(--bar);
+    width: min(28rem, 100%);
+    padding: 3.75rem var(--side) 1rem 3.5rem;
+    overflow-y: auto;
+    background: linear-gradient(90deg, transparent, rgb(3 3 5 / 0.92) 3.5rem);
+  }
+
+  .panel[hidden],
+  .panel [hidden] {
+    display: none;
+  }
+
+  .panel h2 {
+    padding-right: 3rem;
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+
+  .panel h3 {
+    margin: 1.2rem 0 0.4rem;
+    font-size: 0.9375rem;
+  }
+
+  .panel p {
+    font-size: var(--small-size);
+  }
+
+  .stands-for {
+    margin-top: 0.25rem;
+    color: var(--muted);
+  }
+
+  .close {
+    position: absolute;
+    top: 3.5rem;
+    right: calc(var(--side) - 0.6rem);
+    display: grid;
+    width: 2.75rem;
+    place-items: center;
+    border: 0;
+    background: none;
+  }
+
+  .close svg {
+    width: 1.4rem;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 1.5;
+  }
+
+  .readings {
+    margin: 0.8rem 0 0;
+  }
+
+  .readings div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.7rem;
+    padding: 0.4rem 0 0.3rem;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .readings dt {
+    color: var(--text);
+  }
+
+  /* A short sample of each chart line, so this list is also the chart's key. */
+  .readings dt::before {
+    display: inline-block;
+    width: 1.4rem;
+    margin-right: 0.6rem;
+    border-top: 2px solid;
+    vertical-align: 0.28em;
+    content: "";
+  }
+
+  .readings .real dt::before {
+    border-image: linear-gradient(90deg, #86b0ff, #fff0cf, #ffa640, #ff4433) 1;
+  }
+
+  .readings .forecast dt::before {
+    border-top: 1px solid var(--starlight);
+  }
+
+  .readings .guess dt::before {
+    border-top: 1px dashed var(--muted);
+  }
+
+  .readings dd {
+    margin-left: auto;
+    color: var(--starlight);
+    font-size: 1.125rem;
+    font-weight: 500;
+  }
+
+  .readings .real dd {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  .plot {
+    position: relative;
+  }
+
+  .chart {
+    position: relative;
+    height: 190px;
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  .chart svg {
+    display: block;
+    width: 100%;
+  }
+
+  .chart .lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* A new chart draws itself, from midnight onward. */
+  .chart .fresh {
+    animation: from-midnight 950ms var(--settle);
+  }
+
+  .chart text {
+    fill: var(--muted);
+    font-size: 14px;
+  }
+
+  .chart .grid {
+    stroke: var(--hairline);
+  }
+
+  .chart .zero {
+    stroke: var(--muted);
+    stroke-opacity: 0.6;
+  }
+
+  .chart .marker {
+    stroke: var(--starlight);
+    stroke-opacity: 0.4;
+  }
+
+  .chart .line {
+    fill: none;
+    stroke-linejoin: round;
+  }
+
+  .chart .line.real {
+    stroke: url("#price-colors");
+    stroke-width: 2.5;
+  }
+
+  .chart .line.forecast {
+    stroke: var(--starlight);
+    stroke-width: 1.25;
+  }
+
+  .chart .line.guess {
+    stroke: var(--muted);
+    stroke-dasharray: 4 4;
+    stroke-width: 1.25;
+  }
+
+  .chart .dot {
+    stroke: var(--void);
+    stroke-width: 2;
+  }
+
+  .chart .dot.forecast {
+    fill: var(--starlight);
+  }
+
+  .chart .dot.guess {
+    fill: var(--muted);
+  }
+
+  /* Above the chart, so it never covers the line you're reading. */
+  .chart-tip {
+    position: absolute;
+    bottom: calc(100% - 0.4rem);
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--hairline);
+    border-radius: 2px;
+    background: var(--raised);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .panel .note {
+    margin-top: 0.4rem;
+    color: var(--muted);
+  }
+
+  .panel summary {
+    width: max-content;
+    min-height: 2.75rem;
+    font-size: var(--small-size);
+    line-height: 2.75rem;
+    cursor: pointer;
+  }
+
+  .numbers {
+    font-size: var(--small-size);
+  }
+
+  .numbers :is(th, td) {
+    padding: 0.25rem 0 0.2rem;
+  }
+
+  .numbers th {
+    color: var(--muted);
+    font-weight: 400;
+  }
+}
+
+@keyframes from-midnight {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmos .turn,
+  .cosmos .bar .turn {
+    display: none;
+  }
+
+  .cosmos .chart .fresh {
+    animation: none;
+  }
+}
+
+@media (hover: none) {
+  .cosmos .for-mouse {
+    display: none;
+  }
+
+  .cosmos .for-touch {
     display: block;
   }
 }
 
-#spikes {
-  padding: 0.9rem 0 0.4rem;
-}
+/* Smaller laptops: the longest words go first. */
+@media (max-width: 1099px) {
+  .cosmos .average span {
+    display: none;
+  }
 
-#spikes p {
-  padding: 0 1.15rem 0.4rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
+  .cosmos .average::before {
+    color: var(--muted);
+    content: "Average ";
+  }
 
-#spikes button {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0.6rem 1.15rem;
-  border: 0;
-  background: none;
-  font-size: 0.9375rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-#spikes span {
-  color: var(--text);
-}
-
-#spikes button:hover {
-  background: var(--raised);
-}
-
-#spikes button:focus-visible {
-  outline-offset: -2px;
-}
-
-/* The panel for one star. It runs under the site's menu, behind the links. */
-
-.panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: var(--bar);
-  width: min(27rem, 100%);
-  padding: 3.75rem var(--side) 1rem 3.5rem;
-  overflow-y: auto;
-  background: linear-gradient(90deg, transparent, rgb(3 3 5 / 0.88) 3.5rem);
-}
-
-.panel[hidden] {
-  display: none;
-}
-
-.panel h2 {
-  padding-right: 3rem;
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.panel h3 {
-  margin: 1.4rem 0 0.4rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.panel p {
-  color: var(--text);
-  font-size: 0.875rem;
-}
-
-.stands-for {
-  margin-top: 0.25rem;
-}
-
-.close {
-  position: absolute;
-  top: 3.5rem;
-  right: calc(var(--side) - 0.6rem);
-  display: grid;
-  width: 2.75rem;
-  place-items: center;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.close svg {
-  width: 1.4rem;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-
-.readings {
-  margin: 1rem 0 0.4rem;
-}
-
-.readings div {
-  display: flex;
-  align-items: baseline;
-  gap: 0.7rem;
-  padding: 0.4rem 0;
-}
-
-.readings dt {
-  color: var(--text);
-}
-
-/* A short sample of each chart line, so this list is also the chart's key. */
-.readings dt::before,
-.chart-tip .real::before,
-.chart-tip .guess::before,
-.chart-tip .model::before {
-  display: inline-block;
-  width: 1.5rem;
-  margin-right: 0.6rem;
-  border-top: 3px solid;
-  vertical-align: 0.28em;
-  content: "";
-}
-
-.readings .real dt::before,
-.chart-tip .real::before {
-  border-image: linear-gradient(90deg, #86b0ff, #fff0cf, #ffa640, #ff4433) 1;
-}
-
-.readings .guess dt::before,
-.chart-tip .guess::before {
-  border-top-color: var(--muted);
-  border-top-style: dashed;
-}
-
-.readings .model dt::before,
-.chart-tip .model::before {
-  border-top-color: var(--muted);
-  border-top-style: dotted;
-}
-
-.readings dd {
-  margin: 0 0 0 auto;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.readings .real dd {
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.readings .model dd {
-  color: var(--muted);
-  font-size: 1rem;
-  font-weight: 400;
-}
-
-.plot {
-  position: relative;
-}
-
-.chart {
-  height: 190px;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-
-.chart svg {
-  display: block;
-  width: 100%;
-}
-
-.chart text {
-  fill: var(--muted);
-  font-size: 12px;
-}
-
-.chart .grid {
-  stroke: rgb(244 239 230 / 0.18);
-}
-
-.chart .zero {
-  stroke: rgb(244 239 230 / 0.55);
-}
-
-.chart .marker {
-  stroke: var(--starlight);
-  stroke-opacity: 0.55;
-}
-
-.chart .line {
-  fill: none;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.chart .line.real {
-  stroke: url("#price-colors");
-  stroke-width: 2.5;
-}
-
-.chart .line.guess {
-  stroke: var(--muted);
-  stroke-dasharray: 5 4;
-}
-
-.chart .line.model {
-  stroke: var(--text);
-  stroke-dasharray: 1.5 4;
-  stroke-linecap: round;
-}
-
-.chart .dot {
-  stroke: var(--void);
-  stroke-width: 2;
-}
-
-.chart .dot.guess {
-  fill: var(--muted);
-}
-
-.chart .dot.model {
-  fill: var(--text);
-}
-
-/* Above the chart, so it never covers the line you're reading. */
-.chart-tip {
-  position: absolute;
-  bottom: calc(100% - 0.4rem);
-  padding: 0.45rem 0.65rem;
-  border-radius: 0.4rem;
-  background: var(--raised);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.panel .chart-tip p {
-  font-size: 0.8125rem;
-}
-
-.chart-tip strong {
-  color: var(--starlight);
-}
-
-.panel .note {
-  margin-top: 0.6rem;
-}
-
-.panel details {
-  margin-top: 0.8rem;
-  font-size: 0.875rem;
-}
-
-.panel summary {
-  width: max-content;
-  cursor: pointer;
-}
-
-.numbers {
-  width: 100%;
-  margin-top: 0.5rem;
-  border-collapse: collapse;
-}
-
-.numbers th,
-.numbers td {
-  padding: 0.2rem 0;
-  font-weight: 400;
-  text-align: right;
-}
-
-.numbers th {
-  color: var(--text);
-}
-
-.numbers :is(th, td):first-child {
-  text-align: left;
+  .cosmos .average {
+    min-width: 8.4rem;
+  }
 }
 
 /* Phones and small windows: the slider gets its own row, and a star's panel
    slides up over the controls. */
-@media (max-width: 759px) {
-  .bar {
-    flex-wrap: wrap;
-    gap: 0 0.9rem;
-    padding-top: 1.5rem;
-    font-size: 0.875rem;
-  }
+@media (max-width: 859px) {
+  .cosmos {
+    .bar {
+      flex-wrap: wrap;
+      gap: 0 0.8rem;
+      padding-top: 1.5rem;
+      font-size: var(--small-size);
+    }
 
-  .month {
-    order: -2;
-    flex-basis: calc(100% - 3.5rem);
-  }
+    /* The slider's row also holds the speed and the key. */
+    .month {
+      order: -3;
+      flex-basis: calc(100% - 7.5rem);
+    }
 
-  .bar .speed {
-    order: -1;
-    margin: 0;
-  }
+    .bar .speed {
+      order: -2;
+      margin: 0;
+    }
 
-  .when {
-    margin-right: auto;
-    line-height: 1.25;
-  }
+    .bar .help {
+      order: -1;
+      margin: 0 -0.55rem 0 0;
+    }
 
-  .day,
-  .clock {
-    display: block;
-    min-width: 0;
-  }
+    .when,
+    .average {
+      min-width: 0;
+      line-height: 1.25;
+    }
 
-  .bar .open-spikes,
-  .bar .reset {
-    width: min-content;
-    font-size: 0.8125rem;
-    line-height: 1.2;
-    text-align: left;
-  }
+    .average {
+      margin-right: auto;
+    }
 
-  .panel {
-    top: auto;
-    bottom: 0;
-    z-index: 2;
-    width: 100%;
-    max-height: 60vh;
-    padding: 1rem var(--side) max(1rem, env(safe-area-inset-bottom));
-    border-top: 1px solid rgb(244 239 230 / 0.35);
-    background: var(--void);
-  }
+    .average::before,
+    .average strong {
+      display: block;
+    }
 
-  .panel h2 {
-    font-size: 1.4rem;
-  }
+    .day,
+    .clock {
+      display: block;
+      min-width: 0;
+    }
 
-  .panel h3 {
-    margin-top: 0.8rem;
-  }
+    .bar :is(.open-spikes, .reset, .turn) {
+      width: min-content;
+      line-height: 1.2;
+      text-align: left;
+    }
 
-  .close {
-    top: 0.5rem;
-  }
+    /* One or the other: turn the map, or put it back. */
+    &.moved .bar .turn,
+    &:not(.moved) .bar .reset {
+      display: none;
+    }
 
-  .readings {
-    margin-top: 0.4rem;
-  }
+    .panel {
+      top: auto;
+      bottom: 0;
+      z-index: 2;
+      width: 100%;
+      max-height: 60dvh;
+      padding: 0.9rem var(--side) max(1rem, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--hairline);
+      background: var(--void);
+    }
 
-  .readings div {
-    padding: 0.2rem 0;
+    .panel h2 {
+      font-size: 1.4rem;
+    }
+
+    .panel h3 {
+      margin-top: 0.8rem;
+    }
+
+    .close {
+      top: 0.4rem;
+    }
+
+    .readings {
+      margin-top: 0.4rem;
+    }
   }
 }
 
 @media (max-width: 359px) {
-  .bar {
-    gap: 0 0.4rem;
-    font-size: 0.8125rem;
+  .cosmos .bar {
+    gap: 0 0.45rem;
+  }
+
+  .cosmos .bar .turn {
+    display: none;
   }
 }
