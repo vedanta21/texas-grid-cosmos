@@ -12,7 +12,7 @@ import certifi
 import pandas as pd
 from gridstatus import Ercot, Markets, NoDataFoundException
 
-from prices import FIRST_YEAR, PRICES_FILE, TEXAS_TIME, load_prices, save_table
+from prices import FIRST_YEAR, PRICES_FILE, load_prices, save_table, texas_now
 
 REGION_TYPES = ["Load Zone", "Trading Hub"]
 
@@ -26,16 +26,32 @@ def connect():
     return Ercot()
 
 
+def download_day(ercot, day):
+    """One day's prices from the daily reports, or None if they aren't out.
+
+    The library finds a report by the date it came out, normally the day before. One that
+    came out after midnight is a date later, together with the next day's.
+    """
+    for listed in (day, day + pd.DateOffset(days=1)):
+        try:
+            daily = ercot.get_spp(date=listed, market=Markets.DAY_AHEAD_HOURLY)
+        except NoDataFoundException:
+            continue
+        daily = daily[daily["Interval Start"].dt.normalize() == day]
+        if len(daily):
+            return daily
+    return None
+
+
 def download_days(ercot, day):
     """Download the daily reports from one day through today, and tomorrow's if it's out."""
-    today = pd.Timestamp.now(tz=TEXAS_TIME).normalize()
+    today = texas_now().normalize()
     parts = []
     while day <= today + pd.DateOffset(days=1):
-        try:
-            daily = ercot.get_spp(date=day, market=Markets.DAY_AHEAD_HOURLY)
-        except NoDataFoundException:
+        daily = download_day(ercot, day)
+        if daily is None:
             if day <= today:
-                raise  # these were posted yesterday or earlier, so they must exist
+                raise NoDataFoundException(f"ERCOT has no day-ahead prices for {day:%Y-%m-%d}, and they should be out.")
             print(f"{day:%Y-%m-%d} isn't posted yet")
             break
         parts.append(daily[daily["Location Type"].isin(REGION_TYPES)])
@@ -54,7 +70,7 @@ def add_new_days():
     """Add only the days the saved file is missing. Much faster than starting over."""
     prices = load_prices()
     first_missing = prices["Interval End"].max()
-    if first_missing < pd.Timestamp.now(tz=TEXAS_TIME) - pd.Timedelta(days=7):
+    if first_missing < texas_now() - pd.Timedelta(days=7):
         main()  # daily reports don't stay up forever, so use the yearly files
         return
     new = download_days(connect(), first_missing)
@@ -64,18 +80,25 @@ def add_new_days():
 
 def main():
     ercot = connect()
-    today = pd.Timestamp.now(tz=TEXAS_TIME).normalize()
+    today = texas_now().normalize()
 
     # Any other error stops the script here, before anything is saved.
     parts = []
     for year in range(FIRST_YEAR, today.year + 1):
         try:
-            parts.append(ercot.get_dam_spp(year))
+            table = ercot.get_dam_spp(year)
         except NoDataFoundException:
             # Early in January the new year's file may not exist yet. The daily
             # reports below cover it. A finished year must have a file.
             if year < today.year:
                 raise
+            break
+        # Or it exists before last year's is finished. Then the daily reports have to fill
+        # the days in between, so they cover the new year too.
+        if parts and not table["Interval Start"].min() <= parts[-1]["Interval End"].max():
+            print(f"Left out the {year} file, because the one before it isn't finished")
+            break
+        parts.append(table)
 
     # This year's file runs a few days behind, so add the days it lacks.
     save_prices(parts + download_days(ercot, parts[-1]["Interval End"].max()))

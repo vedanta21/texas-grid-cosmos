@@ -19,6 +19,10 @@ FIRST_YEAR = 2024
 TEXAS_TIME = "US/Central"
 
 
+def texas_now():
+    return pd.Timestamp.now(tz=TEXAS_TIME)
+
+
 def load_prices():
     return read_with_times(PRICES_FILE, ["Time", "Interval Start", "Interval End"])
 

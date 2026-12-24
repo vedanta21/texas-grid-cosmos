@@ -36,12 +36,8 @@ from live_record import (
     next_open_day,
 )
 from places import CITIES, WIND_AREAS, ZONE_NAMES
-from prices import TEXAS_TIME, load_prices, load_weather
+from prices import load_prices, load_weather, texas_now
 from ranges import add_ranges
-
-
-def texas_now():
-    return pd.Timestamp.now(tz=TEXAS_TIME)
 
 
 def still_missing(prices, weather, day):
