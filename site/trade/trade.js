@@ -257,7 +257,9 @@ export async function mount(root) {
     if (GUIDE[tip]?.about === which && how !== 'key') moveGuide(tip + 1);
   }
 
-  on(find('.action'), 'click', () => {
+  on(find('.action'), 'keydown', (event) => event.repeat && event.preventDefault()); // a held key is one press
+  on(find('.action'), 'click', (event) => {
+    if (event.detail > 1) return; // the second half of a double-click
     if (!started) begin();
     else if (game.state === 'pricing') openFloor();
     else if (game.state === 'closed') revealDay();
