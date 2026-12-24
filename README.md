@@ -21,6 +21,7 @@ python3 -m venv .venv
 .venv/bin/python simple_guess.py
 .venv/bin/python score_report.py
 .venv/bin/python download_weather.py
+.venv/bin/python download_grid.py
 .venv/bin/python inputs.py
 .venv/bin/python choose_settings.py
 .venv/bin/python bot_report.py
@@ -41,6 +42,7 @@ It downloads what's new, forecasts the next day before its auction closes, and
 grades the days that are over. Forecasts go in `live_forecasts.csv` and their likely
 ranges in `live_ranges.csv`. Both files only ever grow: a late forecast, one with missing
 hours, or a second one for the same day is refused. Running it again changes nothing.
+It also saves ERCOT's own forecasts of demand, wind and solar power for the next day.
 
 ## Open the site
 
@@ -85,6 +87,12 @@ Winter Storm Uri, has its own file that only the map uses. The model never sees 
 Weather forecasts come from [Open-Meteo](https://open-meteo.com) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to Texas time.
 They are the values forecast 48 hours ahead, so they were known before the deadline.
+
+ERCOT's own forecasts of demand, wind power and solar power are saved once a day by
+`download_grid.py`, starting with December 18, 2026. It keeps the newest set published by
+6 AM the day before, and writes down when each one came out. The bot doesn't use them yet,
+because there isn't enough history to learn from. After a week, ERCOT only has them in an
+archive that needs an account, so don't delete `data/grid_forecasts.csv`.
 
 Map lines come from the US Census Bureau's 2025
 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html).

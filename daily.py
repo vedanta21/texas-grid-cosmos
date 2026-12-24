@@ -1,5 +1,6 @@
 """Forecast the next day before its auction closes, and grade the days that are over.
-Each forecast gets a likely range too (see ranges.py).
+Each forecast gets a likely range too (see ranges.py). It also saves ERCOT's own
+forecasts of demand, wind and solar power, before they're taken down.
 
 Usage: .venv/bin/python daily.py
 
@@ -11,6 +12,7 @@ its forecast is left alone.
 
 import pandas as pd
 
+import download_grid
 import download_prices
 import download_weather
 import export_site_data
@@ -109,6 +111,9 @@ def main():
     make_live_forecast(texas_now())
     show_record()
     export_site_data.main()
+    # The bot doesn't use these yet, so they come last. If ERCOT's site has a problem, it
+    # can't hold up the forecast, and the same day can still be saved for another week.
+    download_grid.main()
 
 
 if __name__ == "__main__":

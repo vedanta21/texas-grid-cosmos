@@ -116,5 +116,26 @@ def test_live_ranges_are_exactly_what_a_replay_says_later(history, at_7_am):
     assert (live["High"] - live["Low"]).min() > 1  # real ranges, not blanks or single prices
 
 
+def test_a_problem_with_ercots_own_forecasts_cannot_hold_up_ours(monkeypatch):
+    done = []
+
+    def fail():
+        raise ConnectionError("the real error")
+
+    for owner, name in [
+        (daily.download_prices, "add_new_days"),
+        (daily.download_weather, "main"),
+        (daily, "make_live_forecast"),
+        (daily, "show_record"),
+        (daily.export_site_data, "main"),
+    ]:
+        monkeypatch.setattr(owner, name, lambda *_, step=f"{owner.__name__}.{name}": done.append(step))
+    monkeypatch.setattr(daily.download_grid, "main", fail)
+    with pytest.raises(ConnectionError, match="the real error"):
+        daily.main()
+    assert "daily.make_live_forecast" in done and "export_site_data.main" in done
+    assert len(done) == 5
+
+
 def test_the_bot_uses_every_input_it_waits_for():
     assert {"city_temperature", "panhandle_wind", "price_1_days_ago"} <= set(BOT_INPUTS)

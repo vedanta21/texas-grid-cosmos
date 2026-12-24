@@ -5,6 +5,7 @@ Usage: .venv/bin/python download_prices.py
 Tomorrow's prices are added too, once ERCOT has posted them (about 1:30 PM).
 """
 
+import logging
 import os
 
 import certifi
@@ -20,6 +21,8 @@ def connect():
     # Python from python.org has no list of trusted websites' certificates, so
     # secure downloads can fail. Point it at the standard list from certifi.
     os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+    # The library notes down every page it visits. Keep only its warnings and errors.
+    logging.getLogger("gridstatus").setLevel(logging.WARNING)
     return Ercot()
 
 
