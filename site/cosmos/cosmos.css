@@ -735,9 +735,8 @@
   }
 }
 
-/* Phones and small windows: the slider gets its own row, and a star's panel
-   slides up over the controls. */
-@media (max-width: 859px) {
+/* Small windows, tablets and phones: the slider gets its own row. */
+@media (max-width: 999px) {
   .cosmos {
     .bar {
       flex-wrap: wrap;
@@ -794,7 +793,12 @@
     &:not(.moved) .bar .reset {
       display: none;
     }
+  }
+}
 
+/* Phones: a star's panel slides up over the controls. */
+@media (max-width: 859px) {
+  .cosmos {
     .panel {
       top: auto;
       bottom: 0;
