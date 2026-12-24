@@ -1,7 +1,7 @@
 // The key: a row of small stars, drawn with the same scale as the map.
 
-import { brightnessAt, cssColor, formatPrice, heightAt, squeeze } from './scale.js';
-import { makeSvg as make } from './svg.js';
+import { brightnessAt, cssColor, formatPrice, heightAt, squeeze } from '../js/scale.js';
+import { makeSvg as make } from '../js/svg.js';
 
 const PRICES = [-20, 0, 25, 50, 100, 500, 2000, 9000];
 const STEP = 41; // space between stars

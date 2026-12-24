@@ -1,14 +1,15 @@
 // The name and price beside each star. They're real buttons, so you can also
 // reach every star with the keyboard.
 
-import { formatPrice } from './scale.js';
+import { watchSize } from '../js/leaving.js';
+import { formatPrice } from '../js/scale.js';
 
 const GAP = 15; // pixels between a star and its label
 
-// On a small screen, use shorter names and whole dollars. The panel has the cents.
-const small = window.matchMedia('(max-width: 599px)');
+export function createLabels(holder, zones, onChoose, signal) {
+  // On a small screen, use shorter names and whole dollars. The panel has the cents.
+  const small = window.matchMedia('(max-width: 599px)');
 
-export function createLabels(holder, zones, onChoose) {
   const labels = zones.map((zone, i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -16,7 +17,7 @@ export function createLabels(holder, zones, onChoose) {
     const name = document.createElement('span');
     const price = document.createElement('strong');
     button.append(name, ' ', price);
-    button.addEventListener('click', () => onChoose(i));
+    button.addEventListener('click', () => onChoose(i), { signal });
     holder.append(button);
     return { button, name, price, width: 0, height: 0, spot: 0 };
   });
@@ -31,7 +32,7 @@ export function createLabels(holder, zones, onChoose) {
 
   let edges = { left: 0, top: 0, right: Infinity, bottom: Infinity };
   let blocked = [];
-  new ResizeObserver(measure).observe(holder);
+  watchSize(holder, measure, signal);
 
   let prices = zones.map(() => null);
   function write() {
@@ -41,7 +42,7 @@ export function createLabels(holder, zones, onChoose) {
     });
     measure();
   }
-  small.addEventListener('change', write);
+  small.addEventListener('change', write, { signal });
 
   return {
     setPrices(next) {

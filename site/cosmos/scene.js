@@ -5,7 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { brightnessAt, colorAt, gapGlow, heightAt, hexToRgb, squeeze } from './scale.js';
+import { watchSize, whenLeaving } from '../js/leaving.js';
+import { brightnessAt, colorAt, gapGlow, heightAt, hexToRgb, squeeze } from '../js/scale.js';
 import * as shaders from './shaders.js';
 
 const GROUND_SIZE = 16; // wide enough for Texas (11 by 11) and its glow
@@ -16,7 +17,7 @@ const START_DIRECTION = new THREE.Vector3(0.04, 0.74, 1).normalize();
 // Things that glow add their light to what's behind them, in any order.
 const GLOWING = { blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true };
 
-export function createScene(canvas, zones, texas, motion) {
+export function createScene(canvas, zones, texas, motion, signal) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(VIEW_ANGLE, 1, 0.1, 200);
@@ -38,8 +39,8 @@ export function createScene(canvas, zones, texas, motion) {
     starGlow: { value: zones.map(() => 0) },
   };
 
-  addSky(renderer, scene, time, pixelRatio);
-  addGround(renderer, scene, texas, light);
+  const skyPicture = addSky(renderer, scene, time, pixelRatio);
+  const landPicture = addGround(renderer, scene, texas, light);
   const outline = addOutline(scene, texas);
   const stars = zones.map((zone) => addStar(scene, zone));
   const gaps = addGapLines(scene, stars);
@@ -186,10 +187,24 @@ export function createScene(canvas, zones, texas, motion) {
     return best;
   }
 
-  new ResizeObserver(resize).observe(canvas);
+  watchSize(canvas, resize, signal);
   resize();
   resetView();
   renderer.setAnimationLoop(frame);
+
+  // The graphics card keeps everything we send it until we say to let go.
+  whenLeaving(signal, () => {
+    renderer.setAnimationLoop(null);
+    controls.dispose();
+    scene.traverse((item) => {
+      item.geometry?.dispose();
+      item.material?.dispose();
+    });
+    skyPicture.dispose();
+    landPicture.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss(); // browsers allow only a few 3D views at once
+  });
 
   return {
     canvas,
@@ -222,19 +237,14 @@ function addSky(renderer, scene, time, pixelRatio) {
   const ball = new THREE.SphereGeometry(10, 48, 32);
 
   const picture = new THREE.WebGLCubeRenderTarget(1024);
-  const painting = new THREE.Scene();
-  painting.add(
-    new THREE.Mesh(
-      ball,
-      new THREE.ShaderMaterial({
-        vertexShader: shaders.paintSky.vertex,
-        fragmentShader: shaders.paintSky.fragment,
-        uniforms: { band: { value: band } },
-        side: THREE.BackSide,
-      }),
-    ),
-  );
-  new THREE.CubeCamera(0.1, 100, picture).update(renderer, painting);
+  const paint = new THREE.ShaderMaterial({
+    vertexShader: shaders.paintSky.vertex,
+    fragmentShader: shaders.paintSky.fragment,
+    uniforms: { band: { value: band } },
+    side: THREE.BackSide,
+  });
+  new THREE.CubeCamera(0.1, 100, picture).update(renderer, new THREE.Scene().add(new THREE.Mesh(ball, paint)));
+  paint.dispose();
 
   const sky = new THREE.Mesh(
     ball,
@@ -288,6 +298,7 @@ function addSky(renderer, scene, time, pixelRatio) {
   points.frustumCulled = false;
   points.renderOrder = -9;
   scene.add(points);
+  return picture;
 }
 
 function addGround(renderer, scene, texas, light) {
@@ -330,6 +341,7 @@ function addGround(renderer, scene, texas, light) {
   );
   lines.renderOrder = 1;
   scene.add(lines);
+  return picture;
 }
 
 // Paint the land in red and the outline's glow in green. The graphics card

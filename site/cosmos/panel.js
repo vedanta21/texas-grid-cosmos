@@ -1,9 +1,10 @@
 // The panel for the star you picked: its price, the simple guess, and a chart
 // of the whole day.
 
-import { clockHour, dayOf, formatClock, formatDay, formatHour } from './data.js';
-import { cssColor, formatPrice } from './scale.js';
-import { makeSvg as make } from './svg.js';
+import { clockHour, dayOf, formatClock, formatDay, formatHour } from '../js/data.js';
+import { watchSize } from '../js/leaving.js';
+import { cssColor, formatPrice } from '../js/scale.js';
+import { makeSvg as make } from '../js/svg.js';
 
 // Each line on the chart. The model's forecast has its place ready: once the
 // month files have a "model" part shaped like "real", it shows up by itself.
@@ -16,7 +17,7 @@ const SERIES = [
 const HEIGHT = 190;
 const EDGE = { top: 12, right: 10, bottom: 24, left: 56 };
 
-export function createPanel(find, { onClose, onPickHour }) {
+export function createPanel(find, { onClose, onPickHour, signal }) {
   const panel = find('panel');
   const chart = find('chart');
   const tip = find('tip');
@@ -24,8 +25,8 @@ export function createPanel(find, { onClose, onPickHour }) {
   let day = null; // the day the chart was drawn for
   let drawing = null;
 
-  find('close').addEventListener('click', onClose);
-  new ResizeObserver(() => now && draw()).observe(chart);
+  find('close').addEventListener('click', onClose, { signal });
+  watchSize(chart, () => now && draw(), signal);
 
   const readings = SERIES.map((series) => {
     const row = document.createElement('div');
@@ -130,7 +131,8 @@ export function createPanel(find, { onClose, onPickHour }) {
     return Math.min(hours.length - 1, Math.max(0, i));
   }
 
-  chart.addEventListener('pointermove', (event) => {
+  chart.addEventListener('pointermove', showTip, { signal });
+  function showTip(event) {
     const { hours, lines, x, width } = drawing;
     const i = hourUnder(event);
     pointAt(i);
@@ -150,12 +152,15 @@ export function createPanel(find, { onClose, onPickHour }) {
     tip.hidden = false;
     const left = x(i) + 12;
     tip.style.left = `${left + tip.offsetWidth > width ? x(i) - 12 - tip.offsetWidth : left}px`;
-  });
-  chart.addEventListener('pointerleave', () => {
+  }
+
+  chart.addEventListener('pointerleave', hideTip, { signal });
+  function hideTip() {
     tip.hidden = true;
     if (now) markHour(); // closing the panel also counts as leaving the chart
-  });
-  chart.addEventListener('click', (event) => onPickHour(drawing.first + hourUnder(event)));
+  }
+
+  chart.addEventListener('click', (event) => onPickHour(drawing.first + hourUnder(event)), { signal });
 
   function fillTable() {
     const { hours, lines } = drawing;

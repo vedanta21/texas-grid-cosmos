@@ -1,15 +1,16 @@
 // The slider at the bottom. Behind it is the month's skyline: one bar for each
 // hour, as tall as the highest price among the 8 zones.
 
-import { dayOf, formatDay, formatHour } from './data.js';
-import { cssColor, squeeze } from './scale.js';
+import { dayOf, formatDay, formatHour } from '../js/data.js';
+import { watchSize } from '../js/leaving.js';
+import { cssColor, squeeze } from '../js/scale.js';
 
 const LOWEST_TOP = 300; // so a calm month looks calm
 
-export function createTimeline({ slider, skyline, days }, onMove) {
+export function createTimeline({ slider, skyline, days }, onMove, signal) {
   let month = null;
-  slider.addEventListener('input', () => onMove(Number(slider.value)));
-  new ResizeObserver(draw).observe(skyline);
+  slider.addEventListener('input', () => onMove(Number(slider.value)), { signal });
+  watchSize(skyline, draw, signal);
 
   function draw() {
     if (!month) return;
