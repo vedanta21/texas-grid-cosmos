@@ -337,13 +337,6 @@
   margin-top: 0.75rem;
 }
 
-.plan summary {
-  width: max-content;
-  min-height: 2.75rem;
-  line-height: 2.75rem;
-  cursor: pointer;
-}
-
 .plan .fine-print {
   max-width: 44rem;
   margin-top: 1.5rem;

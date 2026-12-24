@@ -429,10 +429,27 @@
   color: var(--starlight);
 }
 
+.trade details {
+  margin-top: 0.5rem;
+}
+
+.trade table {
+  max-width: 38rem;
+  font-size: var(--small-size);
+}
+
+.trade :is(th, td) {
+  padding: 0.3rem 0.5rem 0.25rem 0;
+}
+
+.trade tr :last-child {
+  padding-right: 0;
+}
+
 /* Nothing says how you did until the price has landed. Then it comes in order:
    the price, what each trade was worth, your score, and why. */
 
-.trade.hushed :is(.outcome, .key, .scores, .reasons, .strategy, .advice) {
+.trade.hushed :is(.outcome, .key, .scores, .reasons, .strategy, .advice, details) {
   opacity: 0;
 }
 
@@ -453,7 +470,7 @@
   animation: trade-appear 400ms 900ms both;
 }
 
-.trade.landing :is(.key, .scores, .reasons, .strategy, .advice) {
+.trade.landing :is(.key, .scores, .reasons, .strategy, .advice, details) {
   animation: trade-appear 500ms 1100ms both;
 }
 

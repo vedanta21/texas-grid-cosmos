@@ -281,6 +281,14 @@ button {
   background: var(--raised);
 }
 
+/* "Show the numbers" opens a table: as wide as its words, and tall enough for a finger */
+summary {
+  width: max-content;
+  min-height: 2.75rem;
+  line-height: 2.75rem;
+  cursor: pointer;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

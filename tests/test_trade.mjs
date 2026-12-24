@@ -27,7 +27,7 @@ import {
   VISITORS,
 } from '../site/trade/market.js';
 import {
-  describeAdvice, describePosition, describeRound, describeSettlement, describeWinner, nameClue, readPrice, signed,
+  describeAdvice, describePosition, describeRound, describeSettlement, describeTrades, describeWinner, nameClue, readPrice, signed,
 } from '../site/trade/words.js';
 
 const DAY = { real: 30, public: 28, forecast: 31, usual_miss: 5 };
@@ -122,6 +122,10 @@ test('after every trade, all the cash and contracts add up to exactly zero', () 
 
     // So are the gains split by trader, and by round.
     const { random: guessers, informed, rounds } = explainProfit(end);
+    for (const { bought, buy, sold, sell, trades, gain } of rounds) {
+      assert.equal(bought + sold, trades);
+      assert.equal(bought * (end.real - buy) + sold * (sell - end.real), gain); // so the table explains the chart
+    }
     assert.equal(guessers.gain + informed.gain, end.profit);
     assert.equal(sum(rounds.map(({ gain }) => gain)), end.profit);
   }
@@ -457,6 +461,11 @@ test('a round is told in one line', () => {
   assert.equal(describeRound([bought, left, left, left, left]), 'One trader bought from you at $35.00. Four walked away.');
   assert.equal(describeRound([left, left, left, left, left]), 'All five visitors walked away.');
   assert.equal(describeRound([sold, full, full, full, full]), "One trader sold to you at $27.00. Four had to leave, because you're at your limit of 10 contracts.");
+});
+
+test('the table at the end says how many you traded, and at what price', () => {
+  assert.equal(describeTrades(2, 2700), '2 at $27.00');
+  assert.equal(describeTrades(0, -350), '0 at \u2212$3.50');
 });
 
 test('a position says which way you want the price to go', () => {

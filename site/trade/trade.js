@@ -13,7 +13,8 @@ import {
 import { createMarks } from './marks.js';
 import { createRuler } from './ruler.js';
 import {
-  colorOf, describeAdvice, describePosition, describeRound, describeSettlement, describeWinner, money, nameClue, signed,
+  colorOf, describeAdvice, describePosition, describeRound, describeSettlement, describeTrades, describeWinner, money, nameClue,
+  signed,
 } from './words.js';
 
 // data-in says which parts of the game show each piece.
@@ -83,6 +84,15 @@ const PAGE = /* html */ `
   </div>
   <p class="strategy" data-in="end"></p>
   <p class="advice" data-in="end"></p>
+  <details data-in="end">
+    <summary>Show the numbers</summary>
+    <table>
+      <thead>
+        <tr><th scope="col">Round</th><th scope="col">You bought</th><th scope="col">You sold</th><th scope="col">Made</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </details>
 
   <p class="fine-print small" data-in="start">
     Prices are wholesale, in dollars per megawatt-hour (MWh). Most homes don't pay them.
@@ -92,8 +102,8 @@ const PAGE = /* html */ `
 // What the guide says in round 1, and what each step lights up.
 const GUIDE = [
   { about: 'clue', text: 'This is your first clue. You get a new one every round.' },
-  { about: 'buy', text: 'The green line is what you pay for a contract. Set it a bit below your best guess of the average.' },
-  { about: 'sell', text: 'The red line is what you charge for one. Set it a bit above your guess. The gap between them is how you earn.' },
+  { about: 'buy', text: 'The green line is what you pay for a contract. Drag it a bit below your best guess of the average, or type a price.' },
+  { about: 'sell', text: 'The red line is what you charge for one. Drag it a bit above your guess. The gap between them is how you earn.' },
   { about: 'open', text: 'Now open for trading. If most visitors sell to you, your prices may be too high. If most buy, too low.' },
 ];
 
@@ -327,7 +337,7 @@ export async function mount(root) {
     find('.verdict span').textContent = describeRecord();
     find('.action').textContent = 'Play another day';
 
-    const { random, informed, best, worst } = explainProfit(game);
+    const { rounds, random, informed, best, worst } = explainProfit(game);
     const count = ({ trades }) => `${trades} ${trades === 1 ? 'trade' : 'trades'}`;
     const figures = [
       [random.gain, `from random traders (${count(random)})`],
@@ -340,6 +350,12 @@ export async function mount(root) {
       `${POLARIS} priced around its own forecast of ${money(toCents(game.day.forecast))}, with a wider gap after ` +
       'bigger misses, and moved both prices down as it bought and up as it sold.';
     find('.advice').textContent = describeAdvice(lookBack(game, seed));
+    // The last chart, as numbers
+    find('tbody').innerHTML = rounds
+      .map(({ round, bought, buy, sold, sell, gain }) => `<tr><th scope="row">${round}</th>
+        <td>${describeTrades(bought, buy)}</td><td>${describeTrades(sold, sell)}</td>
+        <td class="${colorOf(gain)}">${signed(gain)}</td></tr>`)
+      .join('');
   }
 
   function showGain(element, gain) {

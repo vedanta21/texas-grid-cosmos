@@ -168,7 +168,17 @@ export function explainProfit(game) {
     const some = trades.filter(test);
     return { trades: some.length, gain: some.reduce((total, { gain }) => total + gain, 0) };
   };
-  const rounds = Array.from({ length: ROUNDS }, (_, i) => ({ round: i + 1, ...add(({ round }) => round === i + 1) }));
+  const rounds = game.prices.map(({ buy, sell }, i) => {
+    const inRound = (test) => add((trade) => trade.round === i + 1 && test(trade));
+    return {
+      round: i + 1,
+      buy,
+      bought: inRound(({ side }) => side === 1).trades,
+      sell,
+      sold: inRound(({ side }) => side === -1).trades,
+      ...inRound(() => true),
+    };
+  });
   const busy = rounds.filter((round) => round.trades > 0).sort((a, b) => b.gain - a.gain);
   return {
     trades,

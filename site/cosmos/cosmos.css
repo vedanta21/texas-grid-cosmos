@@ -689,11 +689,7 @@
   }
 
   .panel summary {
-    width: max-content;
-    min-height: 2.75rem;
     font-size: var(--small-size);
-    line-height: 2.75rem;
-    cursor: pointer;
   }
 
   .numbers {

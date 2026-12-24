@@ -32,6 +32,9 @@ export function describeRound(visits) {
   return sentences.join(' ');
 }
 
+// One side of a round, for the table at the end: "2 at $27.00".
+export const describeTrades = (count, price) => `${count} at ${money(price)}`;
+
 // Why your position matters, without saying whether it's going well.
 export function describePosition(contracts) {
   const number = Math.abs(contracts);
