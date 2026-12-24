@@ -50,7 +50,7 @@ export const loadMonth = (name) => loadJson(name); // real prices, like 2026-01
 
 // The bot's score and its forecasts. Python made these, and every file says which
 // version of its shape it has, so the page never misreads a file it doesn't know.
-const KNOWN_VERSION = 9;
+const KNOWN_VERSION = 10;
 
 async function loadChecked(name) {
   const contents = await loadJson(name);
@@ -66,6 +66,10 @@ async function loadChecked(name) {
 export const loadBot = () => loadChecked('bot');
 export const loadMatches = () => loadChecked('matches'); // the zones whose prices match most often
 export const loadGrid = () => loadChecked('grid'); // ERCOT's own forecast of demand, wind and sun
+// The hidden days to trade. The sealed year only loads when someone asks to be graded on it.
+export const loadPlayDays = async () => (await loadChecked('play')).days;
+export const loadSpreadDays = async () => (await loadChecked('spread')).days;
+export const loadSealedDays = async () => (await loadChecked('sealed')).days;
 export const loadTradingDays = async () => (await loadChecked('trading')).days;
 export const loadQuestions = async () => (await loadChecked('questions')).questions;
 

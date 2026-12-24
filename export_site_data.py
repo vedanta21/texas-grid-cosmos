@@ -10,7 +10,8 @@ This writes to site/data/:
   grid.json       ERCOT's own forecast of demand, wind and sun, for the newest day we have
   weather.json    the 11 places with weather forecasts, and which months have them
   weather-2026-01.json    one file per month: every hour's forecast at each place
-and, through export_bot_data.py, the bot's forecasts and the games.
+Two other files write the rest: play_days.py the hidden days to trade, and
+export_bot_data.py the bot's forecasts and the questions.
 """
 
 from math import cos, radians
@@ -28,6 +29,7 @@ from inputs import build_inputs, check_no_late_inputs
 from live_record import load_chances, load_live, load_ranges
 from matches import find_matches
 from places import CITIES, WIND_AREAS, ZONE_NAMES
+from play_days import export_play
 from prices import TEXAS_TIME, URI_FILE, load_prices, load_realtime, load_weather, read_with_times
 from ranges import add_ranges
 from simple_guess import add_simple_guess
@@ -58,10 +60,12 @@ def main():
     replays = walk_forward(inputs, CHOOSING_START, last_day)
     trading, questions = make_games(inputs, known_at, replays)
     live = load_live().merge(load_ranges(), on=["Interval Start", "Location"], how="left")
-    gaps = forecast_gaps(inputs, known_at)
+    gaps, real_time = forecast_gaps(inputs, known_at), load_realtime()
+    days = export_play(prices, real_time, replays, gaps, SITE_DATA)
     now = pd.Timestamp.now(tz=TEXAS_TIME)
-    export_bot(add_ranges(replays), live, load_chances(), gaps, load_realtime(), prices, trading, questions, SITE_DATA, now)
+    export_bot(add_ranges(replays), live, load_chances(), gaps, real_time, prices, trading, questions, SITE_DATA, now)
     print(f"Saved the bot's forecasts, {len(trading)} trading days and {len(questions)} questions")
+    print(f"Saved the hidden days: {days['play']} to play, {days['spread']} for the spread and {days['sealed']} sealed")
 
 
 def load_uri_prices():

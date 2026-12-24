@@ -32,7 +32,7 @@ from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 from spreadsheet import make_spreadsheet
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
