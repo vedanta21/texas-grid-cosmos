@@ -20,21 +20,19 @@
 // A move takes a game and returns the next one. It never changes the old one.
 
 import { seededRandom } from '../js/random.js';
+import * as engine from '../market/market.js';
+
+export { HIGHEST, LIMIT, LOWEST, toCents } from '../market/market.js';
+const { HIGHEST, LOWEST, toCents } = engine;
 
 export const ROUNDS = 10;
 export const VISITORS = 5; // in each round
-export const LIMIT = 10; // the most contracts you can own, or owe
 
 // These were chosen by playing every hidden day many times, never by looking at one.
 const INFORMED_SHARE = 0.4; // 2 in 5 visitors know more than you
 const RANDOM_MISS = 0.6; // the furthest off a random trader can be, as a share of the price
 const INFORMED_MISS = 0.1; // the same for a better-informed one
 const SMALLEST_PRICE = 1000; // cents. Near $0, or below it, misses are sized as if the price were $10.
-
-export const LOWEST = -25000; // cents, the lowest and highest prices you can set
-export const HIGHEST = 1000000;
-
-export const toCents = (dollars) => Math.round(dollars * 100);
 
 // --- Playing ---
 
@@ -73,67 +71,40 @@ function inviteVisitors(day, seed) {
     const furthest = (informed ? INFORMED_MISS : RANDOM_MISS) * Math.max(Math.abs(center), SMALLEST_PRICE);
     // Like rolling two dice: small misses are common and the furthest are rare.
     const miss = (random() + random() - 1) * furthest;
-    return { informed, value: Math.round(center + miss), cash: 0, contracts: 0 };
+    return { informed, value: Math.round(center + miss), pick: 0, cash: 0, contracts: 0 }; // one trader, so no ties to pick from
   });
 }
 
-export function openForTrading(game, { buy, sell }) {
-  allow(game, 'pricing', 'open for trading');
-  checkPrice(buy, 'buy');
-  checkPrice(sell, 'sell');
-  if (buy >= sell) throw new RangeError('Your buy price has to be below your sell price.');
-  return { ...game, state: 'trading', prices: [...game.prices, { buy, sell }] };
-}
+// The shared market in ../market/market.js makes every move. This game is one with a single
+// trader, you, so these turn a game into a market and back.
+const STATES = { revealed: 'settled' }; // this game's name for a state, where it has its own
+const asMarket = (game) => ({
+  state: STATES[game.state] ?? game.state,
+  round: game.round,
+  rounds: ROUNDS,
+  traders: [{ name: 'you', ...game.you }],
+  prices: game.prices.map((mine) => [mine]),
+  visitors: game.visitors,
+  visits: game.visits.map((visit) => ({ ...visit, trader: visit.side === 0 ? null : 0 })),
+  real: game.real,
+});
 
-function checkPrice(price, name) {
-  if (!Number.isFinite(price)) throw new RangeError(`Set a ${name} price in dollars, like 25.50.`);
-  if (!Number.isInteger(price)) throw new RangeError('Prices have to be in whole cents.');
-  if (price < LOWEST || price > HIGHEST) throw new RangeError(`Your ${name} price has to be between \u2212$250 and $10,000.`);
+export function openForTrading(game, prices) {
+  const after = engine.postPrices(asMarket(game), [prices]);
+  return { ...game, state: after.state, prices: after.prices.map(([mine]) => mine) };
 }
 
 // Let one visitor in. They compare your two prices with their own value.
 export function nextVisitor(game) {
-  allow(game, 'trading', 'let a visitor in');
-  const { you, round } = game;
+  const { state, round, traders, visits } = engine.nextVisitor(asMarket(game));
+  const { side, informed, full, closed } = visits.at(-1);
   const { buy, sell } = game.prices.at(-1);
   const at = game.visits.length;
-  const visitor = game.visitors[at];
-
-  // side is +1 when you gain a contract and -1 when you give one up.
-  let side = 0;
-  if (visitor.value < buy) side = 1; // they'd rather have your money
-  if (visitor.value > sell) side = -1; // they'd rather have a contract
-  const atLimit = side !== 0 && Math.abs(you.contracts + side) > LIMIT;
-  if (atLimit) side = 0; // you can't take the trade, so they leave
-
-  const visit = { round, side, price: side === 1 ? buy : sell, atLimit, informed: visitor.informed, closed: null };
-  if (side === 0) return endRoundIfDone({ ...game, visits: [...game.visits, visit] });
-
-  const after = trade(you, side, visit.price);
-  if (you.contracts * side < 0) visit.closed = after.closedGain - you.closedGain;
+  const visit = { round: game.round, side, price: side === 1 ? buy : sell, atLimit: full.length > 0, informed, closed };
+  const [{ cash, contracts, openCost, closedGain }] = traders;
   const visitors = [...game.visitors];
-  visitors[at] = { ...visitor, cash: side * visit.price, contracts: -side };
-  return endRoundIfDone({ ...game, visitors, visits: [...game.visits, visit], you: after });
-}
-
-// One contract goes one way and its price goes the other.
-//
-// openCost is what your open contracts cost you, or minus what you were paid for
-// the ones you owe. A trade that brings you back toward zero closes one contract
-// at the average cost of those open. Its gain is known at once, whatever the real
-// price turns out to be. So this is always true: cash = closedGain - openCost.
-function trade({ cash, contracts, openCost, closedGain }, side, price) {
-  const paid = side * price; // below 0 when you're the one being paid
-  const after = { cash: cash - paid, contracts: contracts + side };
-  if (contracts * side >= 0) return { ...after, openCost: openCost + paid, closedGain };
-  const averageCost = Math.round(openCost / Math.abs(contracts));
-  return { ...after, openCost: openCost - averageCost, closedGain: closedGain - paid - averageCost };
-}
-
-function endRoundIfDone(game) {
-  if (game.visits.length < game.round * VISITORS) return game;
-  if (game.round === ROUNDS) return { ...game, state: 'closed' };
-  return { ...game, state: 'pricing', round: game.round + 1 };
+  if (side !== 0) visitors[at] = { ...visitors[at], cash: side * visit.price, contracts: -side };
+  return { ...game, state, round, visitors, visits: [...game.visits, visit], you: { cash, contracts, openCost, closedGain } };
 }
 
 // Every contract still open now pays the real average price, and every one you
@@ -141,54 +112,18 @@ function endRoundIfDone(game) {
 export function reveal(game) {
   allow(game, 'closed', 'reveal the day');
   const real = toCents(game.day.real);
-  const { cash, contracts, openCost } = game.you;
-  return {
-    ...game,
-    state: 'revealed',
-    real,
-    settlement: contracts * real - openCost,
-    profit: cash + contracts * real, // the same as closedGain + settlement
-  };
+  const { settlement, profit } = engine.settle(asMarket(game), real).traders[0];
+  return { ...game, state: 'revealed', real, settlement, profit };
 }
 
 function allow(game, state, move) {
   if (game.state !== state) throw new Error(`You can't ${move} while the game is ${game.state}.`);
 }
 
-// --- After the reveal: where the money came from ---
+// --- After the reveal ---
 
-// Against the real price, a contract you bought gained (real - price) and one you
-// sold gained (price - real). Added up, these are exactly your profit.
-export function explainProfit(game) {
-  allow(game, 'revealed', 'explain the profit');
-  const trades = game.visits
-    .filter((visit) => visit.side !== 0)
-    .map((visit) => ({ ...visit, gain: visit.side * (game.real - visit.price) }));
-  const add = (test) => {
-    const some = trades.filter(test);
-    return { trades: some.length, gain: some.reduce((total, { gain }) => total + gain, 0) };
-  };
-  const rounds = game.prices.map(({ buy, sell }, i) => {
-    const inRound = (test) => add((trade) => trade.round === i + 1 && test(trade));
-    return {
-      round: i + 1,
-      buy,
-      bought: inRound(({ side }) => side === 1).trades,
-      sell,
-      sold: inRound(({ side }) => side === -1).trades,
-      ...inRound(() => true),
-    };
-  });
-  const busy = rounds.filter((round) => round.trades > 0).sort((a, b) => b.gain - a.gain);
-  return {
-    trades,
-    rounds,
-    random: add(({ informed }) => !informed),
-    informed: add(({ informed }) => informed),
-    best: busy[0] ?? null,
-    worst: busy.length > 1 ? busy.at(-1) : null,
-  };
-}
+// Where the money came from
+export const explainProfit = (game) => engine.explainProfit(asMarket(game));
 
 // --- After the reveal: what would have worked better ---
 
