@@ -346,9 +346,15 @@ function centerOnClues(share) {
   };
 }
 
+// Centers on last week's average, and moves both prices down as it buys and up as it sells.
+const leanAgainstContracts = ({ day, you }) => {
+  const half = 0.2 * Math.max(Math.abs(toCents(day.public)), 1000);
+  const center = toCents(day.public) - 0.2 * half * you.contracts;
+  return { buy: Math.round(center - half), sell: Math.round(center + half) };
+};
+
 test('good play pays: Polaris is beatable, and careless or timid play does worse', needsDays, () => {
-  const results = { polaris: [], sensible: [], careless: [], timid: [] };
-  let wins = 0;
+  const results = { polaris: [], sensible: [], careless: [], timid: [], untouched: [], leaning: [] };
   for (let seed = 0; seed < 5; seed++) {
     days.forEach((day, i) => {
       const start = startGame(day, seed * 1000 + i);
@@ -357,9 +363,10 @@ test('good play pays: Polaris is beatable, and careless or timid play does worse
         sensible: playOut(start, centerOnClues(0.2)).profit,
         careless: playOut(start, centerOnClues(0.01)).profit,
         timid: playOut(start, centerOnClues(0.5)).profit,
+        untouched: playOut(start, () => startingPrices(day)).profit,
+        leaning: playOut(start, leanAgainstContracts).profit,
       };
       for (const name of Object.keys(profit)) results[name].push(profit[name]);
-      if (profit.sensible > profit.polaris) wins++;
     });
   }
   const games = results.polaris.length;
@@ -367,7 +374,11 @@ test('good play pays: Polaris is beatable, and careless or timid play does worse
   const inProfit = (name) => results[name].filter((profit) => profit > 0).length / games;
   assert.ok(inProfit('polaris') > 0.8);
   assert.ok(inProfit('sensible') > 0.6);
-  assert.ok(wins / games > 0.3 && wins / games < 0.45, `the sensible player wins ${wins} of ${games}`);
+  const beats = (name) => results[name].filter((profit, i) => profit > results.polaris[i]).length / games;
+  assert.ok(beats('sensible') > 0.3 && beats('sensible') < 0.45, `the sensible player wins ${beats('sensible')} of games`);
+  // Pressing the button 10 times wins about 1 game in 3. Learning to lean wins about 2 in 3.
+  assert.ok(beats('untouched') > 0.25 && beats('untouched') < 0.4, `untouched prices win ${beats('untouched')} of games`);
+  assert.ok(beats('leaning') > 0.6, `leaning wins ${beats('leaning')} of games`);
   assert.ok(middle('careless') < 0);
   assert.ok(middle('timid') < middle('sensible') / 2);
 });
