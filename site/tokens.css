@@ -48,7 +48,7 @@
   --sky-dust-count: 34; /* motes close to you */
   --sky-parallax: 1; /* how far the layers slide with the pointer */
   --sky-seconds-to-change: 1.5; /* for the color to follow the price */
-  --sky-breath: 0.35; /* how strong the breath of color after a trade is */
+  --sky-breath: 0.28; /* how strong the breath of color after a trade is */
   --sky-shooting-star: 25 60; /* seconds between them, at least and at most */
 
   /* Where the nebula sits behind each tab, measured in screen heights from the
