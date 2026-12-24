@@ -1,7 +1,8 @@
 // The About section: what this is, who it helps, how the market works, and its limits.
 // It's words, plus a few numbers read from the data so they can't go out of date.
 
-import { dayOf, formatDay, loadBot, loadIndex } from '../js/data.js';
+import { dayOf, formatDay, loadBot, loadIndex, loadMatches } from '../js/data.js';
+import { describeMatches } from '../js/matches.js';
 import { loadNow } from '../js/now.js';
 import { STAR } from '../js/polaris.js';
 import { formatPrice, GAP_AT_REST, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
@@ -71,6 +72,7 @@ const PAGE = /* html */ `
         Each bright star stands at one city but speaks for a whole zone. The more power costs there, the
         higher and warmer the star. Below zero, it sinks under the glass.
       </p>
+      <p>On the home page, lines join the zones whose prices match most often. <span class="matches"></span></p>
       <p>
         A green arc marks a gap of ${formatPrice(GAP_AT_REST, true)} or more between two zones' prices. It
         isn't a power line. The small stars in the background are decoration.
@@ -153,6 +155,9 @@ export async function mount(root) {
         `Polaris misses most when it matters most: by ${formatPrice(expensive.bot)} on average in the most ` +
         `expensive 5% of hours, against ${formatPrice(normal.bot)} in the rest.`;
       line.hidden = false;
+    })),
+    attempt(Promise.all([loadIndex(), loadMatches()]).then(([{ zones }, matches]) => {
+      root.querySelector('.matches').textContent = describeMatches(zones, matches);
     })),
     attempt(loadIndex().then(({ lastHour }) => {
       root.querySelector('.newest').textContent =

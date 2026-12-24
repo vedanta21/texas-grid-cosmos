@@ -68,7 +68,7 @@ async function showNow(find) {
 // What the picture behind the words means, at this hour's prices.
 function describeSky(average) {
   const mood = moodAt(average);
-  const stars = 'The 8 stars are the zones of the Texas market.';
+  const stars = 'The 8 stars are the zones of the Texas market, and lines join the ones whose prices match most often.';
   if (mood < 0.2) return `${stars} The sky is emerald because power is cheap. It turns crimson as prices climb.`;
   if (mood < 0.8) return `${stars} Crimson is spreading through the sky because power is getting expensive.`;
   return `${stars} The sky burns crimson because power is very expensive. It\u2019s emerald when power is cheap.`;

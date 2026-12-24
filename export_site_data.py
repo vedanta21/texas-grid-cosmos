@@ -6,6 +6,7 @@ This writes to site/data/:
   index.json      the zones, the months we have, and the days to jump to
   texas.json      the outline of Texas and its county lines
   2026-01.json    one file per month: every hour's real price and simple guess
+  matches.json    the zones whose prices match most often, which Home joins with lines
   grid.json       ERCOT's own forecast of demand, wind and sun, for the newest day we have
   weather.json    the 11 places with weather forecasts, and which months have them
   weather-2026-01.json    one file per month: every hour's forecast at each place
@@ -25,6 +26,7 @@ from games import make_games
 from gap import forecast_gaps
 from inputs import build_inputs, check_no_late_inputs
 from live_record import load_chances, load_live, load_ranges
+from matches import find_matches
 from places import CITIES, WIND_AREAS, ZONE_NAMES
 from prices import URI_FILE, load_prices, load_weather, read_with_times
 from ranges import add_ranges
@@ -44,6 +46,7 @@ TEXAS_CODE = "48"  # the Census Bureau's number for Texas
 def main():
     prices = load_prices()
     export(add_simple_guess(prices), add_simple_guess(load_uri_prices()), SITE_DATA)
+    save({"schema_version": SCHEMA_VERSION, **find_matches(prices)}, SITE_DATA / "matches.json")
     save(newest_grid_day(load_grid()), SITE_DATA / "grid.json")
 
     # Uri's prices from 2021 stop here. The bot never sees them.

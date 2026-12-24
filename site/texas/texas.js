@@ -3,12 +3,13 @@
 // so the constellation turns into the map in a single shot.
 
 import * as THREE from 'three';
-import { loadIndex, loadTexas, loadWeatherPlaces } from '../js/data.js';
+import { loadIndex, loadMatches, loadTexas, loadWeatherPlaces } from '../js/data.js';
 import { whenLeaving } from '../js/leaving.js';
 import { brightnessAt, colorAt, GAP_AT_REST, gapGlow, heightAt, squeeze } from '../js/scale.js';
 import { addPart, redraw, stage } from '../sky/sky.js';
 import { addGapArcs } from './gaps.js';
 import { addBorder, addConstellation, addDust, addLand } from './land.js';
+import { addMatchLines } from './matches.js';
 import { addStar, RING } from './star.js';
 import { createView } from './view.js';
 import { createWeather } from './weather.js';
@@ -21,12 +22,13 @@ let texas = null; // built the first time a tab asks for it
 
 export async function openTexas() {
   if (!stage.scene) throw new Error("This part needs 3D graphics, and they're turned off in this browser.");
-  const [index, shapes, places] = await Promise.all([loadIndex(), loadTexas(), loadWeatherPlaces()]);
-  texas ??= build(index.zones, shapes, places);
+  const files = [loadIndex(), loadTexas(), loadWeatherPlaces(), loadMatches()];
+  const [index, shapes, places, matches] = await Promise.all(files);
+  texas ??= build(index.zones, shapes, places, matches.lines);
   return texas;
 }
 
-function build(zones, shapes, places) {
+function build(zones, shapes, places, matches) {
   const { time, pixelRatio, motion } = stage;
   const group = new THREE.Group();
   group.visible = false;
@@ -65,6 +67,7 @@ function build(zones, shapes, places) {
     rhythm: { seconds: 5 + (i * 3) / (zones.length - 1), start: i * 2.4 },
   }));
   const gaps = addGapArcs(group, stars, screen);
+  const matchLines = addMatchLines(group, stars, zones, matches, { screen, strength: strength.constellation, width: { value: 1 }, drawn });
 
   const now = { presence: 0, map: 0, faded: 1 };
   const goal = { presence: 0, map: 0, faded: 1 };
@@ -110,6 +113,7 @@ function build(zones, shapes, places) {
       light.starColor.value[i].fromArray(color);
       light.starGlow.value[i] = glow * star.lit;
     });
+    matchLines.follow();
     return gaps.follow(step(glide), shown * now.map) || moving;
   }
 

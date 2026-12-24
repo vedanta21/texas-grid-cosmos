@@ -53,6 +53,8 @@
   --sky-breath: 0.28; /* how strong the breath of color after a trade is */
   --sky-shooting-star: 25 60; /* seconds between them, at least and at most */
 
+  --home-lines: 0.62; /* light of the lines between the stars on Home */
+
   /* The weather on the map. 0 turns it off here too. */
   --map-sunlight: 1; /* how brightly forecast sunshine lights up the county lines */
   --map-wind: 0.32; /* light of the streaks that drift with the wind */

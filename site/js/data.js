@@ -46,6 +46,7 @@ async function loadChecked(name) {
 }
 
 export const loadBot = () => loadChecked('bot');
+export const loadMatches = () => loadChecked('matches'); // the zones whose prices match most often
 export const loadGrid = () => loadChecked('grid'); // ERCOT's own forecast of demand, wind and sun
 export const loadTradingDays = async () => (await loadChecked('trading')).days;
 export const loadQuestions = async () => (await loadChecked('questions')).questions;

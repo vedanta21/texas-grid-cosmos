@@ -53,7 +53,8 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
 
 ## Open the site
 
-- **Home** says what this is and how the bot is doing.
+- **Home** says what this is and how the bot is doing. The lines between its stars join the
+  zones whose prices match most often (`matches.py`).
 - **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
   and warmer as its power gets more expensive. Click one to see its whole day. The land
   shows the weather forecast Polaris was given: sunshine lights up the county lines, and

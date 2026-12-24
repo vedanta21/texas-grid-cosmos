@@ -138,6 +138,7 @@ const thinLine = {
     attribute vec3 from;
     attribute vec3 to;
     attribute vec2 along;
+    attribute float light;
     uniform vec2 screen;
     uniform float width;
     uniform float drawn;
@@ -154,7 +155,7 @@ const thinLine = {
       vec2 run = (b.xy / b.w - a.xy / a.w) * screen;
       vec2 side = normalize(vec2(-run.y, run.x) + 0.00001);
       across = position.y;
-      visible = step(0.00001, share);
+      visible = step(0.00001, share) * light;
       gl_Position = mix(a, b, position.x);
       gl_Position.xy += side * across * (width + 1.0) / screen * gl_Position.w;
     }`,
@@ -174,7 +175,7 @@ const thinLine = {
     }`,
 };
 
-function lineMesh(segments, { screen, drawn, strength, width, tint, broken = 0 }) {
+export function lineMesh(segments, { screen, drawn, strength, width, tint, broken = 0 }) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -182,6 +183,7 @@ function lineMesh(segments, { screen, drawn, strength, width, tint, broken = 0 }
   column('from', segments.flatMap((s) => s.from), 3);
   column('to', segments.flatMap((s) => s.to), 3);
   column('along', segments.flatMap((s) => s.along), 2);
+  column('light', segments.map((s) => s.light ?? 1), 1); // each piece can have its own brightness
   const mesh = new THREE.Mesh(
     geometry,
     new THREE.ShaderMaterial({
