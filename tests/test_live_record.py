@@ -1,5 +1,6 @@
 """Tests for the live record. It must never take a late forecast or change an old one."""
 
+import resource
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -92,6 +93,38 @@ def test_the_record_only_grows(tmp_path):
     add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:00"), record)
     assert record.read_bytes().startswith(first)
     assert len(load_live(record)) == 2 * 24 * len(CITIES)
+
+
+@pytest.mark.parametrize("already", [True, False])
+def test_a_day_that_does_not_fit_on_the_disk_leaves_nothing_behind(tmp_path, already):
+    record = tmp_path / "live.csv"
+    record.touch()
+    if already:
+        add_forecast(make_forecast("2026-12-25"), texas("2026-12-24 08:00"), record)
+    before = record.read_bytes()
+    usual = resource.getrlimit(resource.RLIMIT_FSIZE)
+    # As on a full disk, a write that goes past this size stops partway.
+    resource.setrlimit(resource.RLIMIT_FSIZE, (len(before) + 5_000, usual[1]))
+    try:
+        with pytest.raises(OSError):
+            add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:00"), record)
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, usual)
+    assert record.read_bytes() == before
+
+    # With room on the disk again, the day is still open.
+    add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:05"), record)
+    assert len(load_live(record)) == (1 + already) * 24 * len(CITIES)
+
+
+def test_a_lost_line_ending_does_not_join_two_days_into_one_line(tmp_path):
+    record = tmp_path / "live.csv"
+    add_forecast(make_forecast("2026-12-25"), texas("2026-12-24 08:00"), record)
+    record.write_bytes(record.read_bytes().rstrip(b"\n"))
+    add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:00"), record)
+    saved = load_live(record)
+    assert len(saved) == 2 * 24 * len(CITIES)
+    assert not saved.isna().any().any()
 
 
 def test_the_record_has_a_column_for_every_group_of_inputs():

@@ -7,6 +7,7 @@ can only grow. Once a line is written, nothing here changes or removes it.
 """
 
 import fcntl
+import os
 from pathlib import Path
 
 import numpy as np
@@ -150,8 +151,9 @@ def add_day(forecast, issued_at, path, columns, hourly=True):
     rows = forecast.assign(**{"Interval Start": hours, columns[0]: issued_at.floor("s")})[columns]
     check_complete(rows, day, columns[3:], hourly)
 
-    # "a" means append: it writes after what's already there.
-    with open(path, "a", newline="") as file:
+    # "a" means append: it writes after what's already there. "b" is for bytes, and without
+    # buffering every write goes straight to the file.
+    with open(path, "ab", buffering=0) as file:
         # If another run is writing right now, wait for it to finish. Otherwise both
         # could see an empty day and both write to it.
         fcntl.flock(file, fcntl.LOCK_EX)
@@ -160,4 +162,22 @@ def add_day(forecast, issued_at, path, columns, hourly=True):
         is_new = path.stat().st_size == 0
         if not is_new and list(pd.read_csv(path, nrows=0)) != columns:
             raise ValueError(f"{path.name} has other columns, so these lines wouldn't fit under them.")
-        rows.to_csv(file, header=is_new, index=False)
+        lines = rows.to_csv(header=is_new, index=False).encode()
+        if not is_new and not path.read_bytes().endswith(b"\n"):
+            lines = b"\n" + lines  # something took off the last line's ending
+        write_whole(file, lines)
+
+
+def write_whole(file, lines):
+    """Add lines to the end of a file: all of them, or none if the disk is full.
+
+    Half a day would be worse than none. The day would count as written, and never be finished.
+    """
+    size = os.fstat(file.fileno()).st_size
+    try:
+        if file.write(lines) != len(lines):
+            raise OSError("Only part of the day fit on the disk, so none of it was kept.")
+        os.fsync(file.fileno())  # wait until it's really on the disk
+    except BaseException:
+        os.ftruncate(file.fileno(), size)
+        raise
