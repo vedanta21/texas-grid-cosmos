@@ -16,14 +16,22 @@ async function fetchJson(name) {
 
 // Each file is fetched once and then shared by every tab.
 const files = new Map();
+const copies = new Map(); // what each file said the last time it loaded
 
 function loadJson(name) {
-  if (!files.has(name)) {
-    const loading = fetchJson(name);
-    loading.catch(() => files.delete(name)); // so a later try can work
-    files.set(name, loading);
-  }
+  if (!files.has(name)) files.set(name, loadNewest(name));
   return files.get(name);
+}
+
+async function loadNewest(name) {
+  try {
+    copies.set(name, await fetchJson(name));
+  } catch (error) {
+    files.delete(name); // so a later try can work
+    if (!copies.has(name)) throw error;
+    console.error(error); // the server may be gone, but the copy from before is still good
+  }
+  return copies.get(name);
 }
 
 // Load every file again the next time it's needed, in case there's a newer one.

@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { loadStory } from '../site/home/story.js';
-import { dayOf, forgetFiles, loadIndex, orElse } from '../site/js/data.js';
+import { dayOf, forgetFiles, loadIndex, loadTexas, orElse } from '../site/js/data.js';
 
 const DATA = new URL('../site/data/', import.meta.url);
 const needsData = { skip: !existsSync(new URL('bot-2026-03.json', DATA)) && 'the website files have not been made' };
@@ -70,17 +70,41 @@ test('a file is fetched once, until the page forgets it', needsData, async () =>
   assert.equal(asked.length, 2);
 });
 
-test('a file the page can do without never stops it, but the reason is written down', async () => {
+// Collect what the page writes in the browser's console, instead of showing it here.
+async function listen(action) {
   const [realError, said] = [console.error, []];
   console.error = (error) => said.push(error.message);
   try {
-    answer = () => new Error('offline');
-    assert.equal(await orElse(loadIndex(), 'nothing'), 'nothing');
-    assert.match(said[0], /Can't reach the site's server/);
-    answer = () => '{"zones": []}'; // it's back, so the next try works
-    assert.deepEqual(await orElse(loadIndex(), 'nothing'), { zones: [] });
-    assert.equal(said.length, 1);
+    await action(said);
   } finally {
     console.error = realError;
   }
-});
+}
+
+test('a file the page can do without never stops it, but the reason is written down', () =>
+  listen(async (said) => {
+    answer = () => new Error('offline');
+    assert.equal(await orElse(loadTexas(), 'nothing'), 'nothing');
+    assert.match(said[0], /Can't reach the site's server/);
+    answer = () => '{"border": []}'; // it's back, so the next try works
+    assert.deepEqual(await orElse(loadTexas(), 'nothing'), { border: [] });
+    assert.equal(said.length, 1);
+  }));
+
+test('if the server is gone when a new hour begins, the page goes on with the copy it has', () =>
+  listen(async (said) => {
+    const pricesThrough = async () => (await loadIndex()).lastHour;
+    answer = () => '{"lastHour": "2026-12-24T23-06"}';
+    assert.equal(await pricesThrough(), '2026-12-24T23-06');
+    for (const hour of [1, 2]) {
+      forgetFiles();
+      answer = () => new Error('offline');
+      assert.equal(await pricesThrough(), '2026-12-24T23-06');
+      assert.equal(said.length, hour);
+      assert.match(said.at(-1), /Can't reach the site's server/);
+    }
+    answer = () => '{"lastHour": "2026-12-25T23-06"}'; // it's back, with a newer file
+    assert.equal(await pricesThrough(), '2026-12-25T23-06');
+    assert.equal(await pricesThrough(), '2026-12-25T23-06');
+    assert.equal(asked.length, 4);
+  }));
