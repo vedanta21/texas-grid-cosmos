@@ -169,6 +169,19 @@ button {
   text-shadow: var(--halo), var(--halo), var(--halo), var(--halo), var(--halo), var(--halo);
 }
 
+/* Selected words sit on a highlight, where that darkness would only blur them. */
+::selection {
+  background: var(--starlight);
+  color: var(--void);
+  text-shadow: none;
+}
+
+/* The browser highlights the part of a date you're typing, so the same goes for that. */
+.page input[type='date']:focus {
+  background: var(--void);
+  text-shadow: none;
+}
+
 /* In a chart, words sit closer together, so theirs is a thin outline instead. */
 .page text {
   stroke: var(--void);

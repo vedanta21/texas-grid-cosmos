@@ -129,7 +129,7 @@ const PAGE = /* html */ `
         <div class="day-chart">
           <div class="drawing"></div>
           <span class="here">${STAR}</span>
-          <input class="explorer" type="range" min="0" aria-label="Hour of the day">
+          <input class="explorer" type="range" min="0" aria-label="Gap by hour of the day">
         </div>
         <p class="at-hour"></p>
         <p class="small">Each dot is the middle gap at that hour over the test year. The line is Polaris's middle forecast.</p>
