@@ -19,11 +19,12 @@ def make_history(last_day, days=230, seed=0):
     hours = pd.date_range(end - pd.DateOffset(days=days), end, freq="h", inclusive="left")
 
     weather = {}
-    for place in [*(CITIES[zone][0] for zone in ZONES), *(area for area, _, _ in WIND_AREAS)]:
+    for place in [*(city for city, _, _ in CITIES.values()), *(area for area, _, _ in WIND_AREAS)]:
         temperature = 60 + 25 * np.sin(np.arange(len(hours)) / 500) + random.normal(0, 6, len(hours))
         weather[place] = pd.DataFrame({
             "Interval Start": hours, "Place": place, "Temperature": temperature,
             "Wind Speed": random.uniform(0, 30, len(hours)),
+            "Sunshine": random.uniform(0, 900, len(hours)) * hours.hour.isin(range(8, 18)),
         })
     prices = []
     for zone in ZONES:
@@ -67,7 +68,7 @@ def test_changing_the_future_does_not_change_the_forecast(target):
 
     prices.loc[prices["Interval Start"] >= day, "SPP"] = 1e6
     later = weather["Interval Start"] >= day + pd.DateOffset(days=1)
-    weather.loc[later, ["Temperature", "Wind Speed"]] = -1e6
+    weather.loc[later, ["Temperature", "Wind Speed", "Sunshine"]] = -1e6
     peeking = walk_forward(build_inputs(prices, weather)[0], target, target)
 
     columns = ["Forecast", "Typical", *INPUT_GROUPS]
@@ -75,9 +76,9 @@ def test_changing_the_future_does_not_change_the_forecast(target):
     assert len(honest) == 2 * 24 - 2 * (target == "2025-03-10")  # 2 AM had no "yesterday"
 
 
-def test_each_week_learns_from_the_365_days_before_its_monday(monkeypatch):
+def test_each_memory_ends_right_before_its_monday(monkeypatch):
     # Use the day number as the price, so the lessons say which days they're from.
-    prices, weather = make_history("2025-08-24", days=420)
+    prices, weather = make_history("2025-08-24", days=780)
     clock = prices["Interval Start"].dt.tz_localize(None).dt.normalize()
     prices["SPP"] = (clock - pd.Timestamp("2025-01-01")).dt.days.astype(float)
     lessons = []
@@ -88,7 +89,17 @@ def test_each_week_learns_from_the_365_days_before_its_monday(monkeypatch):
 
     # Thursday, August 14 belongs to the week of Monday the 11th, which is day 222.
     # Tuesday the 19th belongs to the week of the 18th, which is day 229.
-    assert {(days.min(), days.max()) for days in lessons} == {(222 - 365, 221), (229 - 365, 228)}
+    assert {(days.min(), days.max()) for days in lessons} == {
+        (monday - memory, monday - 1) for monday in (222, 229) for memory in (182, 365, 730)
+    }
+
+
+def test_the_forecast_is_the_average_of_the_three_memories():
+    table, _ = build_inputs(*make_history("2025-08-24", days=780))
+    ask = lambda memories: walk_forward(table, "2025-08-20", "2025-08-20", memories=memories)["Forecast"]
+    # The average is taken in squeezed units, where the models work.
+    alone = np.mean([squeeze(ask([days])) for days in bot.MEMORIES], axis=0)
+    assert squeeze(ask(bot.MEMORIES)).to_numpy() == pytest.approx(alone)
 
 
 def test_typical_price_plus_every_effect_is_the_forecast():

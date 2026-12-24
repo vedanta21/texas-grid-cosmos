@@ -18,7 +18,12 @@ from places import CITIES
 from prices import TEXAS_TIME, read_with_times
 
 LIVE_FILE = Path(__file__).parent / "live_forecasts.csv"
-COLUMNS = ["Issued At", "Interval Start", "Location", "Forecast", "Typical", *INPUT_GROUPS]
+# After the typical price comes a number for each group of inputs. A new group goes at the
+# end, so the lines already written keep their place.
+COLUMNS = [
+    "Issued At", "Interval Start", "Location", "Forecast", "Typical",
+    "recent prices", "temperature", "wind", "day of the week", "time of year", "sunshine",
+]
 RANGES_FILE = Path(__file__).parent / "live_ranges.csv"
 RANGE_COLUMNS = ["Range Issued At", "Interval Start", "Location", "Low", "High"]
 
@@ -36,7 +41,10 @@ def next_open_day(now):
 
 # The file names are looked up when a function runs, so the tests can swap in others.
 def load_live(path=None):
-    return load_record(path or LIVE_FILE, COLUMNS)
+    live = load_record(path or LIVE_FILE, COLUMNS)
+    # The first day was written before the bot looked at sunshine, so its lines end one
+    # number sooner. An input the bot didn't have moved its forecast by exactly $0.
+    return live.fillna({group: 0.0 for group in INPUT_GROUPS})
 
 
 def load_ranges(path=None):
@@ -126,4 +134,7 @@ def add_day(forecast, issued_at, path, columns):
         fcntl.flock(file, fcntl.LOCK_EX)
         if has_forecast(load_record(path, columns), day):
             raise ValueError(f"{day:%Y-%m-%d} already has a live forecast, and those never change.")
-        rows.to_csv(file, header=path.stat().st_size == 0, index=False)
+        is_new = path.stat().st_size == 0
+        if not is_new and list(pd.read_csv(path, nrows=0)) != columns:
+            raise ValueError(f"{path.name} has other columns, so these lines wouldn't fit under them.")
+        rows.to_csv(file, header=is_new, index=False)

@@ -2,10 +2,12 @@
 
 Usage: .venv/bin/python bot.py
 
-There is one small model for each zone and hour of the day, 192 in all. Every
-Monday each one is trained again on the 365 days before it, then used for that
-week. Stepping through time like this, and only ever learning from the past, is
-called walk-forward testing. It shows how the bot would really have done.
+There is one small model for each zone and hour of the day, 192 in all. Each comes
+in three versions, which remember half a year, one year and two years, and the
+forecast is the average of the three. Every Monday they are all trained again on
+the days before it, then used for that week. Stepping through time like this, and
+only ever learning from the past, is called walk-forward testing. It shows how the
+bot would really have done.
 """
 
 import numpy as np
@@ -23,9 +25,11 @@ CHOOSING_START = "2024-12-24"
 TEST_START = "2025-12-24"
 TEST_END = "2026-12-23"
 
-TRAINING_DAYS = 365
-FEWEST_DAYS = 180  # don't trust a model that learned from less than this
-PENALTY = 1
+# How many days each version of a model learns from. A short memory follows changes
+# sooner, and a long one has seen more kinds of weather. Their average beats all three.
+MEMORIES = [182, 365, 730]
+FEWEST_DAYS = 150  # don't trust a model that learned from less than this
+PENALTY = 3
 
 # Every input the bot uses, in groups that are easy to explain.
 INPUT_GROUPS = {
@@ -39,10 +43,22 @@ INPUT_GROUPS = {
     "temperature": [
         "city_temperature",
         "day_before_city_temperature",
-        "cold_below_50",
-        "cold_below_32",
-        "heat_above_75",
-        "heat_above_95",
+        "city_cold_below_50",
+        "city_cold_below_32",
+        "city_heat_above_75",
+        "city_heat_above_95",
+        "texas_temperature",
+        "day_before_texas_temperature",
+        "texas_cold_below_50",
+        "texas_cold_below_32",
+        "texas_heat_above_75",
+        "texas_heat_above_95",
+    ],
+    "sunshine": [
+        "west_sunshine",
+        "east_sunshine",
+        "day_before_west_sunshine",
+        "day_before_east_sunshine",
     ],
     "wind": [
         "city_wind",
@@ -89,10 +105,10 @@ def train(inputs, prices, names, penalty):
     # Degrees of extreme cold and heat are 0 nearly all year, so their own spread
     # is tiny, and dividing by it would turn one freezing day into a huge number.
     # They are measured in degrees, so scale them like the temperature.
-    if "city_temperature" in names:
-        for i, name in enumerate(names):
-            if name.startswith(("cold_below", "heat_above")):
-                spread[i] = spread[names.index("city_temperature")]
+    for i, name in enumerate(names):
+        if "_cold_below_" in name or "_heat_above_" in name:
+            place = name.split("_")[0]
+            spread[i] = spread[names.index(f"{place}_temperature")]
     spread[spread == 0] = 1  # an input that never changed
 
     intercept, weights = fit((inputs - middle) / spread, prices, penalty)
@@ -108,7 +124,7 @@ def forecast(model, inputs):
 
 def walk_forward(
     table, first_day, last_day, names=BOT_INPUTS, squeezed=True,
-    penalty=PENALTY, training_days=TRAINING_DAYS,
+    penalty=PENALTY, memories=MEMORIES,
 ):
     """Forecast every hour from first_day to last_day, learning only from before.
 
@@ -136,17 +152,22 @@ def walk_forward(
     parts = []
     for rows in table.groupby(["Location", "hour"]).indices.values():
         for week in np.unique(monday[rows[wanted[rows]]]):
-            # Sunday's prices are posted on Saturday afternoon, so they're out
-            # well before Monday's deadline, which is 10 AM on Sunday.
-            is_past = (day[rows] < week) & (day[rows] >= week - np.timedelta64(training_days, "D"))
-            past = rows[is_past & can_teach[rows]]
             now = rows[wanted[rows] & (monday[rows] == week)]
-            if len(past) < FEWEST_DAYS:
-                raise ValueError(f"Only {len(past)} past hours to learn from before {week}")
+            answers = []
+            for days in memories:
+                # Sunday's prices are posted on Saturday afternoon, so they're out
+                # well before Monday's deadline, which is 10 AM on Sunday.
+                is_past = (day[rows] < week) & (day[rows] >= week - np.timedelta64(days, "D"))
+                past = rows[is_past & can_teach[rows]]
+                if len(past) < FEWEST_DAYS:
+                    raise ValueError(f"Only {len(past)} past hours to learn from before {week}")
+                model = train(inputs[past], prices[past], names, penalty)
+                answers.append((model[2], *forecast(model, inputs[now])))
 
-            model = train(inputs[past], prices[past], names, penalty)
-            predicted, pushes = forecast(model, inputs[now])
-            parts.append(explain(now, model[2], predicted, pushes, names, to_dollars))
+            # Average the starting points, the forecasts and every push the same way, so
+            # the start plus the pushes is still exactly the forecast.
+            start, predicted, pushes = (np.mean(part, axis=0) for part in zip(*answers))
+            parts.append(explain(now, start, predicted, pushes, names, to_dollars))
 
     forecasts = pd.concat(parts).sort_index()
     return table[["Interval Start", "Location", "SPP"]].join(forecasts, how="right")

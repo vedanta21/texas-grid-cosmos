@@ -12,9 +12,8 @@ import {
   describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
 
-// Effects in the order the files use: recent prices, temperature, wind, day of the
-// week, time of year.
-const GROUPS = ['recent prices', 'temperature', 'wind', 'day of the week', 'time of year'];
+// In the order the files use.
+const GROUPS = ['recent prices', 'temperature', 'sunshine', 'wind', 'day of the week', 'time of year'];
 
 function explain(typical, dollars, code = '2026-01-26T07-06') {
   const effects = Object.fromEntries(GROUPS.map((group, i) => [group, dollars[i]]));
@@ -26,58 +25,65 @@ function explain(typical, dollars, code = '2026-01-26T07-06') {
 
 test('it names the biggest reasons, biggest first', () => {
   assert.equal(
-    explain(32, [6, 4, -0.5, 0, -0.5]),
+    explain(32, [6, 4, 0, -0.5, 0, -0.5]),
     'At 7 AM Polaris said $41, $9 above a typical 7 AM, mostly because of recent prices (+$6) and the temperature forecast (+$4).',
   );
   assert.equal(
-    explain(32, [-2, 0, -5, 0, 0]),
+    explain(32, [-2, 0, 0, -5, 0, 0]),
     'At 7 AM Polaris said $25, $7 below a typical 7 AM, mostly because of the wind forecast (−$5) and recent prices (−$2).',
   );
 });
 
 test('a small reason is left out when one reason explains nearly everything', () => {
   assert.equal(
-    explain(30, [0.4, 20, 1, 0, 0.6]),
+    explain(30, [0.4, 20, 0, 1, 0, 0.6]),
     'At 7 AM Polaris said $52, $22 above a typical 7 AM, mostly because of the temperature forecast (+$20).',
   );
 });
 
 test('a reason that pulled the other way is mentioned, with the right direction', () => {
   assert.equal(
-    explain(30, [12, 0, -5, 0, 0]),
+    explain(30, [12, 0, 0, -5, 0, 0]),
     'At 7 AM Polaris said $37, $7 above a typical 7 AM, mostly because of recent prices (+$12), while the wind forecast pulled it down (−$5).',
   );
   assert.equal(
-    explain(50, [-11, 0, 0, 0, 5]),
+    explain(50, [-11, 0, 0, 0, 0, 5]),
     'At 7 AM Polaris said $44, $6 below a typical 7 AM, mostly because of recent prices (−$11), while the time of year pushed it up (+$5).',
+  );
+});
+
+test('sunshine is a reason like any other', () => {
+  assert.equal(
+    explain(30, [1, 0, -8, 0, 0, 0]),
+    'At 7 AM Polaris said $23, $7 below a typical 7 AM, mostly because of the sunshine forecast (−$8).',
   );
 });
 
 test('when nothing matters much, it says so', () => {
   assert.equal(
-    explain(25, [0.3, -0.2, 0.4, 0, 0.1]),
+    explain(25, [0.3, -0.2, 0, 0.4, 0, 0.1]),
     'At 7 AM Polaris said $26, close to a typical 7 AM, because nothing pushed it far either way.',
   );
 });
 
 test('when big reasons cancel out, it says that instead', () => {
   assert.equal(
-    explain(24, [0, 0, 3.4, -3.7, 0]),
+    explain(24, [0, 0, 0, 3.4, -3.7, 0]),
     'At 7 AM Polaris said $24, close to a typical 7 AM, because its reasons nearly canceled out: the wind forecast (+$3) pushed up the most, and the day of the week (−$4) pulled down the most.',
   );
 });
 
 test('"mostly" stays true when five reasons are equally big', () => {
-  const sentence = explain(20, [2, 2, 2, 2, 2]);
+  const sentence = explain(20, [2, 2, 0, 2, 2, 2]);
   assert.equal(sentence.match(/\(\+\$2\)/g).length, 3); // two would be only 40% of the push
 });
 
 test('small and negative prices keep their cents and their sign', () => {
   assert.equal(
-    explain(5, [-3, 0, -2.6, 0, 0]),
+    explain(5, [-3, 0, 0, -2.6, 0, 0]),
     'At 7 AM Polaris said −$0.60, $6 below a typical 7 AM, mostly because of recent prices (−$3) and the wind forecast (−$3).',
   );
-  assert.match(explain(4, [-9, 0, -3, 0, 0]), /said −\$8, \$12 below/);
+  assert.match(explain(4, [-9, 0, 0, -3, 0, 0]), /said −\$8, \$12 below/);
 });
 
 test('an hour with no forecast has nothing to explain', () => {
@@ -265,6 +271,7 @@ const missingData = files.length === 0 && 'site/data is empty. Run export_site_d
 const NAMES = {
   'recent prices': 'recent prices',
   'the temperature forecast': 'temperature',
+  'the sunshine forecast': 'sunshine',
   'the wind forecast': 'wind',
   'the day of the week': 'day of the week',
   'the time of year': 'time of year',
@@ -289,7 +296,6 @@ function findLie(sentence, { forecast, typical, effects }) {
   const named = [...because.matchAll(/(recent prices|the [a-z ]+?) (?:(pulled|pushed) it (?:down|up) )?\(([+−]\$[\d,.]+)\)/g)].map(
     ([, name, verb, amount]) => ({ dollars: effects[NAMES[name]], amount, verb }),
   );
-  if (named.length > 3) return 'it names more than three reasons';
   for (const { dollars, amount } of named) {
     if (dollars === undefined) return 'it names an unknown reason';
     if (!isClose(amount, dollars) || amount.startsWith('+') !== dollars > 0) return `${amount} should be ${dollars}`;
@@ -311,6 +317,7 @@ function findLie(sentence, { forecast, typical, effects }) {
   if (!because.startsWith('mostly because of ')) return 'it gives no reason';
   const agreeing = named.filter((reason) => !reason.verb);
   const opposing = named.filter((reason) => reason.verb);
+  if (agreeing.length > 3 || opposing.length > 1) return 'it names too many reasons to read';
   if (agreeing.length === 0 || agreeing.some(({ dollars }) => dollars > 0 !== gap > 0)) return 'a reason points the wrong way';
   const sizes = agreeing.map(({ dollars }) => Math.abs(dollars));
   const sameWay = all.filter((dollars) => dollars * gap > 0).map(Math.abs).sort((a, b) => b - a);
@@ -325,7 +332,7 @@ function findLie(sentence, { forecast, typical, effects }) {
 }
 
 test('the checker itself notices lies', () => {
-  const row = { forecast: 41, typical: 32, effects: { 'recent prices': 6, temperature: 4, wind: -1, 'day of the week': 0, 'time of year': 0 } };
+  const row = { forecast: 41, typical: 32, effects: { 'recent prices': 6, temperature: 4, sunshine: 0, wind: -1, 'day of the week': 0, 'time of year': 0 } };
   const truth = 'At 7 AM Polaris said $41, $9 above a typical 7 AM, mostly because of recent prices (+$6) and the temperature forecast (+$4).';
   assert.equal(Boolean(findLie(truth, row)), false);
   for (const [from, to] of [

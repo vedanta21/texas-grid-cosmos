@@ -54,6 +54,7 @@ export function describeRange({ low, high }) {
 const CAUSES = {
   'recent prices': 'recent prices',
   temperature: 'the temperature forecast',
+  sunshine: 'the sunshine forecast',
   wind: 'the wind forecast',
   'day of the week': 'the day of the week',
   'time of year': 'the time of year',

@@ -24,6 +24,12 @@ CITIES = {
     "LZ_WEST": ("Midland", 31.997, -102.078),
 }
 
+# Where to look for sunshine. There are solar farms in both halves of the state.
+SUN_PLACES = {
+    "west": ["Midland", "McCamey", "Sweetwater"],
+    "east": ["Dallas", "Greenville", "Austin", "San Marcos", "San Antonio", "Houston", "Corpus Christi"],
+}
+
 # Areas in and around West Texas with many wind farms.
 WIND_AREAS = [
     ("Sweetwater", 32.471, -100.406),

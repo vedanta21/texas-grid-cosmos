@@ -72,8 +72,12 @@ def add_ranges(table, guess="Forecast"):
 
 
 def held(table):
-    """True for each real price that landed in its likely range."""
-    return table["SPP"].between(table["Low"], table["High"])
+    """True for each real price that landed in its likely range.
+
+    Prices come in whole cents, and so do the ranges people see. So $22.90 is inside
+    a range that starts at $22.901, because the site shows that as $22.90.
+    """
+    return table["SPP"].between(table["Low"].round(2), table["High"].round(2))
 
 
 def load_both_years():
@@ -84,7 +88,7 @@ def load_both_years():
 def describe(table, rival):
     """Print how often the ranges held, and how wide they had to be."""
     inside = held(table)
-    below = (table["SPP"] < table["Low"]).mean()
+    below = (table["SPP"] < table["Low"].round(2)).mean()
     print(f"  Held {inside.mean():.1%} of {len(table):,} prices. {below:.1%} were below it and {1 - below - inside.mean():.1%} above.")
     expensive = mark_expensive(table)
     print(f"  Normal hours: {inside[~expensive].mean():.1%}. Expensive hours, the top 5%: {inside[expensive].mean():.1%}.")

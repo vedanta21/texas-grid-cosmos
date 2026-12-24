@@ -8,7 +8,9 @@ bids for the day-ahead auction close. It is scored against a simple guess: the
 price at the same hour one week earlier.
 
 The bot is called Polaris. It's ridge regression, a weighted sum of recent prices,
-weather forecasts and the calendar, with one small model for each zone and hour.
+weather forecasts and the calendar, with one small model for each zone and hour. Each
+model comes in three versions, which remember half a year, one year and two years, and the
+forecast is their average.
 
 ## Run it
 
@@ -42,6 +44,8 @@ It downloads what's new, forecasts the next day before its auction closes, and
 grades the days that are over. Forecasts go in `live_forecasts.csv` and their likely
 ranges in `live_ranges.csv`. Both files only ever grow: a late forecast, one with missing
 hours, or a second one for the same day is refused. Running it again changes nothing.
+The first day, December 25, 2026, was written before Polaris looked at sunshine, so its
+lines end one number sooner than the rest.
 It also saves ERCOT's own forecasts of demand, wind and solar power for the next day.
 
 ## Open the site
@@ -85,7 +89,7 @@ Prices from 2024 through today come from ERCOT through [gridstatus](https://gith
 and are saved in `data/`, which isn't committed. February 2021, the month of
 Winter Storm Uri, has its own file that only the map uses. The model never sees it.
 
-Weather forecasts come from [Open-Meteo](https://open-meteo.com) under
+Forecasts of temperature, wind and sunshine for 11 places come from [Open-Meteo](https://open-meteo.com) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to Texas time.
 They are the values forecast 48 hours ahead, so they were known before the deadline.
 
@@ -110,31 +114,34 @@ hours for all three. Expensive hours are the top 5% in each zone.
 
 |                 | Polaris | Yesterday's price | Last week's price |
 | --------------- | ------: | ----------------: | ----------------: |
-| All hours       |   11.86 |             15.42 |             22.02 |
-| Normal hours    |    5.91 |              8.81 |             15.93 |
-| Expensive hours |  125.02 |            140.90 |            137.67 |
+| All hours       |   10.62 |             15.42 |             22.02 |
+| Normal hours    |    5.55 |              8.81 |             15.93 |
+| Expensive hours |  107.05 |            140.90 |            137.67 |
 
 - This is a replay: Polaris forecast these days later, retrained every Monday, using
   only what was known by 10 AM the day before.
 - A year has 8,760 hours, and 8 zones make that 70,080. The other 24 have no forecast: on
   March 8 the clocks skipped 2 AM, so there was no 2 AM price to look back at 1, 2 and 7
   days later. Nothing was filled in.
-- Its settings were chosen on the year before (`choose_settings.py`), and nothing was
-  changed after seeing these results.
+- Its settings were chosen on the year before (`choose_settings.py`), never on this one.
+- This is the second Polaris graded on this year. The first missed by 11.86. Sunshine, the
+  temperature across all of Texas and the three memories came later, and each is here because
+  it helped on the year before, where the miss went from 8.30 to 7.94.
+- Most of what they gained on this year is one winter storm. Without January 23 to 31, the
+  miss went from 6.90 to 6.54, or 5%.
 - Each forecast has a likely range that should hold the real price 80% of the time. It held
   79% of them: 80% in normal hours, 54% in expensive ones, and 70% in January, its worst
-  month. A typical range is $17 wide. Built the same way around yesterday's price, it would
+  month. A typical range is $16 wide. Built the same way around yesterday's price, it would
   have to be $28 wide to do as well (`ranges.py`).
 - The Prediction Market's odds hold up too. Asked every kind of question about every zone and
-  day, 14,280 in all, Polaris was 79% sure on average and right 78% of the time (`games.py`).
-- In dollars, a simulated 1 MW battery that goes by Polaris would have made $30,643 in the
-  year in the average zone, or 82% of what a perfect forecast could make. The best simple
-  guess, the typical price at each hour, would have made $25,616. West Texas paid the most
-  (`battery.py`).
-- Trained on shuffled prices, it misses by 17.49, and guessing their average misses by
-  16.94. With nothing to learn it's no better than the average, as it should be.
-- Expensive hours are still hard. Its worst was 7 AM on January 26, 2026, in a winter
-  storm: it said $6,860 in the LCRA zone, and the price was $2,002.
+  day, 14,280 in all, Polaris was 80% sure on average and right 80% of the time (`games.py`).
+- In dollars, a simulated 1 MW battery that goes by Polaris would have made $31,163 in the
+  year in the average zone, or 84% of what a perfect forecast could make. The best simple
+  guess, last week's price, would have made $25,459. West Texas paid the most (`battery.py`).
+- Trained on shuffled prices, it misses by 17.57, and guessing their average misses by
+  16.97. With nothing to learn it's no better than the average, as it should be.
+- Expensive hours are still hard. Its worst was 8 PM on January 26, 2026, in a winter
+  storm: it said $2,488 in the Rayburn zone, and the price was $407.
 
 ## Not a safety tool
 

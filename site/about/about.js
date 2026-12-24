@@ -54,7 +54,7 @@ const PAGE = /* html */ `
     <div>
       <p>
         It adds up recent prices, weather forecasts and the calendar, each with a weight it learned from
-        the year before. It only ever uses what was known by 10&nbsp;AM the day before.
+        the past two years. It only ever uses what was known by 10&nbsp;AM the day before.
       </p>
       <p>
         A replay is made later, under that same rule. A live forecast is written down before 10&nbsp;AM and
@@ -83,7 +83,7 @@ const PAGE = /* html */ `
     <ul>
       <li class="misses" hidden></li>
       <li>These are day-ahead prices. The real-time market, which settles what's really used, isn't here.</li>
-      <li>Each zone's temperature is forecast at just one city, a rough stand-in for a wide area.</li>
+      <li>Polaris's weather forecasts cover just 11 places, a rough stand-in for a state this big.</li>
       <li>The games use play money and days that are over. Nothing here is advice about real money.</li>
       <li>
         This isn't a safety tool. For real grid alerts, follow <a href="https://www.ercot.com">ERCOT</a>.

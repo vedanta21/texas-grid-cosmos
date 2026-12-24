@@ -17,7 +17,7 @@ from inputs import (
     hours_to_spare,
     input_names,
 )
-from places import CITIES, WIND_AREAS
+from places import CITIES, SUN_PLACES, WIND_AREAS
 
 
 def make_tables(first_day, last_day):
@@ -45,6 +45,7 @@ def make_tables(first_day, last_day):
                 "Place": place,
                 "Temperature": [1000.0 * number + i for i in range(len(hours))],
                 "Wind Speed": [1000.0 * number + i + 0.5 for i in range(len(hours))],
+                "Sunshine": [100.0 * number + i for i in range(len(hours))],
             }
         )
         for number, place in enumerate(places)
@@ -201,14 +202,59 @@ def test_cold_and_heat_count_degrees_past_each_mark(temperature, expected):
     prices, weather = make_tables(*PERIODS[0])
     inputs, _ = build_inputs(prices, weather.assign(Temperature=float(temperature)))
     names = ["cold_below_50", "cold_below_32", "heat_above_75", "heat_above_95"]
-    assert [value_at(inputs, "2025-08-13 17:00-05:00", name) for name in names] == expected
+    for place in ("city", "texas"):
+        assert [value_at(inputs, "2025-08-13 17:00-05:00", f"{place}_{name}") for name in names] == expected
 
 
 def test_a_blank_forecast_leaves_cold_and_heat_blank():
     # Not 0, which would claim the weather was mild.
     prices, weather = make_tables(*PERIODS[0])
     inputs, _ = build_inputs(prices, weather.assign(Temperature=float("nan")))
-    assert pd.isna(value_at(inputs, "2025-08-13 17:00-05:00", "cold_below_32"))
+    assert pd.isna(value_at(inputs, "2025-08-13 17:00-05:00", "city_cold_below_32"))
+    assert pd.isna(value_at(inputs, "2025-08-13 17:00-05:00", "texas_cold_below_32"))
+
+
+def test_texas_temperature_is_the_average_of_the_8_cities():
+    prices, weather = make_tables(*PERIODS[0])
+    weather["Temperature"] = weather["Place"].map({"Dallas": 20.0, "Houston": 60.0}).fillna(50.0)
+    inputs, _ = build_inputs(prices, weather)
+    for zone in CITIES:  # (20 + 60 + 6 x 50) / 8. The three wind areas don't count.
+        assert value_at(inputs, "2025-08-13 17:00-05:00", "texas_temperature", zone) == 47.5
+
+
+def sunny_from_10_to_3(weather, side):
+    """500 watts per square meter for 5 hours a day on one side of Texas, and none on the other."""
+    sunny = weather["Interval Start"].dt.hour.isin(range(11, 16)) & weather["Place"].isin(SUN_PLACES[side])
+    return weather.assign(Sunshine=500.0 * sunny)
+
+
+# A normal day, and both clock changes. Every hour of a day gets the same number.
+@pytest.mark.parametrize("day, period", [("2025-08-13", 0), ("2025-03-09", 1), ("2025-11-02", 2)])
+def test_a_days_sunshine_adds_up_its_hours(day, period):
+    prices, weather = make_tables(*PERIODS[period])
+    inputs, known_at = build_inputs(prices, sunny_from_10_to_3(weather, "west"))
+    rows = inputs["Interval Start"].dt.strftime("%Y-%m-%d") == day
+    assert (inputs.loc[rows, "west_sunshine"] == 2.5).all()  # 500 watts x 5 hours
+    assert (inputs.loc[rows, "east_sunshine"] == 0).all()
+    # It takes the whole day's forecast, so it's known when the last hour's is.
+    last_hour = known_at.loc[rows, "city_temperature"].max()
+    assert (known_at.loc[rows, "west_sunshine"] == last_hour).all()
+
+
+@pytest.mark.parametrize("how", ["blank", "not there"])
+def test_one_missing_hour_leaves_the_whole_days_sunshine_blank(how):
+    # Adding up the other 23 would make a sunny day look cloudy.
+    prices, weather = make_tables(*PERIODS[0])
+    gone = (weather["Interval Start"] == pd.Timestamp("2025-08-13 12:00-05:00")) & (weather["Place"] == "Midland")
+    if how == "blank":
+        weather.loc[gone, "Sunshine"] = float("nan")
+    else:
+        weather = weather[~gone]
+    inputs, known_at = build_inputs(prices, weather)
+    assert pd.isna(value_at(inputs, "2025-08-13 17:00-05:00", "west_sunshine"))
+    assert pd.isna(value_at(known_at, "2025-08-13 17:00-05:00", "west_sunshine"))
+    assert value_at(inputs, "2025-08-13 17:00-05:00", "east_sunshine") > 0
+    assert value_at(inputs, "2025-08-12 17:00-05:00", "west_sunshine") > 0
 
 
 @pytest.mark.parametrize("day, hours", [("2025-08-21", 24), ("2025-03-09", 23), ("2025-11-02", 25)])

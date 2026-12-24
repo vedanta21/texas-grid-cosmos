@@ -17,8 +17,10 @@ def texas(time):
 def make_forecasts(first, last, forecast=40.0):
     hours = pd.date_range(texas(first), texas(last) + pd.DateOffset(days=1), freq="h", inclusive="left")
     table = pd.DataFrame([(hour, zone) for hour in hours for zone in CITIES], columns=["Interval Start", "Location"])
-    table = table.assign(Forecast=forecast, Low=forecast - 9, High=forecast + 12, Typical=forecast - 5)
-    return table.assign(SPP=35.0, **{group: 1.0 for group in INPUT_GROUPS})
+    table = table.assign(Forecast=forecast, Low=forecast - 9, High=forecast + 12)
+    # Every group of inputs adds $1 to the typical price.
+    table = table.assign(Typical=forecast - len(INPUT_GROUPS), **{group: 1.0 for group in INPUT_GROUPS})
+    return table.assign(SPP=35.0)
 
 
 def make_live(issued_at, range_issued_at):

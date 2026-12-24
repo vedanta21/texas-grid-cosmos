@@ -325,10 +325,10 @@ test('the storm of January 26, 2026 plays and balances', needsDays, () => {
   for (let seed = 0; seed < 50; seed++) {
     const polaris = playPolaris(storm, seed);
     assert.equal(polaris.profit, polaris.you.closedGain + polaris.settlement);
-    // Its forecast was $2,303 and the real average was $755, so it bought all it
+    // Its forecast was $1,690 and the real average was $755, so it bought all it
     // could from people who knew better.
     assert.equal(polaris.you.contracts, LIMIT);
-    assert.ok(polaris.profit < -1000000);
+    assert.ok(polaris.profit < -900000); // $9,000
     const wide = playOut(startGame(storm, seed), () => ({ buy: 40000, sell: 90000 }));
     assert.ok(wide.profit > 0);
   }

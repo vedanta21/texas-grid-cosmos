@@ -7,7 +7,9 @@ import pandas as pd
 import pytest
 
 from bot import INPUT_GROUPS
-from live_record import add_forecast, add_ranges_to_record, hours_to_forecast, load_live, load_ranges, next_open_day
+from live_record import (
+    COLUMNS, add_forecast, add_ranges_to_record, hours_to_forecast, load_live, load_ranges, next_open_day,
+)
 from places import CITIES
 
 
@@ -70,6 +72,47 @@ def test_the_record_only_grows(tmp_path):
     add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:00"), record)
     assert record.read_bytes().startswith(first)
     assert len(load_live(record)) == 2 * 24 * len(CITIES)
+
+
+def test_the_record_has_a_column_for_every_group_of_inputs():
+    assert sorted(COLUMNS[5:]) == sorted(INPUT_GROUPS)
+
+
+def test_lines_from_before_a_new_group_stay_as_they_were(tmp_path):
+    # The first live forecast was written before the bot looked at sunshine, so its
+    # lines are one number shorter than the ones that come after it.
+    record = tmp_path / "live.csv"
+    add_forecast(make_forecast("2026-12-25"), texas("2026-12-24 08:00"), record)
+    header, *lines = record.read_text().splitlines()
+    shorter = "\n".join([header, *(line.rpartition(",")[0] for line in lines)]) + "\n"
+    record.write_text(shorter)
+
+    add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:00"), record)
+    assert record.read_text().startswith(shorter)
+    saved = load_live(record)
+    first, second = (saved[saved["Interval Start"].dt.day == day] for day in (25, 26))
+    assert (first["sunshine"] == 0).all() and (second["sunshine"] == 1).all()
+    others = [name for name in COLUMNS if name not in ("Issued At", "Interval Start", "sunshine")]
+    assert first[others].to_numpy().tolist() == second[others].to_numpy().tolist()
+
+
+def test_a_record_with_other_columns_is_refused_and_left_alone(tmp_path):
+    record = tmp_path / "live.csv"
+    add_forecast(make_forecast("2026-12-25"), texas("2026-12-24 08:00"), record)
+    record.write_text(record.read_text().replace(",sunshine\n", ",moonlight\n"))
+    before = record.read_bytes()
+    with pytest.raises(ValueError, match="other columns"):
+        add_forecast(make_forecast("2026-12-26"), texas("2026-12-25 08:00"), record)
+    assert record.read_bytes() == before
+
+
+def test_the_real_record_adds_up():
+    import live_record
+
+    live = load_live(live_record.Path(live_record.__file__).parent / "live_forecasts.csv")
+    assert len(live) >= 24 * len(CITIES)
+    total = live["Typical"] + live[list(INPUT_GROUPS)].sum(axis=1)
+    assert total.to_numpy() == pytest.approx(live["Forecast"].to_numpy())
 
 
 @pytest.mark.parametrize("day, before, hours", [("2026-11-01", "2026-10-31", 25), ("2026-03-08", "2026-03-07", 23)])

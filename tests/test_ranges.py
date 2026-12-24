@@ -110,6 +110,13 @@ def test_a_range_always_includes_its_forecast():
     np.testing.assert_allclose(ranged[["Low", "High"]], [[30, 80]] * 240)
 
 
+def test_ranges_are_judged_in_whole_cents_like_the_site_shows_them():
+    # The site shows this range as $22.90 to $31.90, so $22.90 has to count as inside.
+    table = pd.DataFrame({"SPP": [22.90, 22.89, 31.90, 31.91, 25.0], "Low": 22.901238, "High": 31.8951})
+    assert held(table).tolist() == [True, False, True, False, True]
+    assert not held(table.assign(Low=np.nan)).any()  # a blank range holds nothing
+
+
 def test_it_keeps_its_promise_when_misses_are_random():
     ranged = add_ranges(make_table("2025-01-01", 400, zones=("LZ_WEST", "LZ_HOUSTON"))).dropna()
     assert len(ranged) > 18_000

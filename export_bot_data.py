@@ -25,7 +25,7 @@ from ranges import PROMISE, add_ranges, held
 from score_report import mark_expensive
 from site_files import hour_codes, numbers, save
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -133,7 +133,7 @@ def check_month(contents):
             if forecast is None:
                 continue
             total = lists["typical"][i] + sum(lists["effects"][group][i] for group in GROUPS)
-            if abs(total - forecast) > 0.05:  # each of the 7 numbers is rounded to a cent
+            if abs(total - forecast) > 0.05:  # each of the 8 numbers is rounded to a cent
                 problem(f"{zone} {hours[i]}: the effects don't add up to the forecast")
 
 

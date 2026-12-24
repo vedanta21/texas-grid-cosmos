@@ -57,7 +57,7 @@ const PAGE = /* html */ `
       <div>
         <h2>Why it said that</h2>
         <p class="reason"></p>
-        <p class="small">Typical means the usual price at that hour, over the 365 days it learned from.</p>
+        <p class="small">Typical means the usual price at that hour over the past two years, with recent months counting more.</p>
         <details>
           <summary>Show the day's numbers</summary>
           <div class="numbers">
@@ -119,11 +119,16 @@ const PAGE = /* html */ `
 
     <section class="how split">
       <h2>How it works</h2>
-      <p>
-        Polaris is really 192 small models, one for each zone and hour of the day. Each one learns from the past 365
-        days, and starts over every Monday. It adds up weighted inputs (recent prices, temperature, wind, day of the week
-        and time of year), which is called ridge regression. It may only use what was known by 10 AM the day before.
-      </p>
+      <div>
+        <p>
+          Polaris is really 192 small models, one for each zone and hour of the day. Each adds up weighted inputs (recent
+          prices, temperature, sunshine, wind, day of the week and time of year), which is called ridge regression.
+        </p>
+        <p>
+          Each model comes in three versions, which remember the past half year, year and two years. The forecast is their
+          average. They all learn again every Monday, and may only use what was known by 10 AM the day before.
+        </p>
+      </div>
     </section>
 
     <p class="fine-print small">
@@ -139,6 +144,7 @@ const DATE = { month: 'long', day: 'numeric', year: 'numeric' };
 const STEP_NAMES = {
   'recent prices': 'Recent prices',
   temperature: 'Temperature',
+  sunshine: 'Sunshine',
   wind: 'Wind',
   'day of the week': 'Day of the week',
   'time of year': 'Time of year',

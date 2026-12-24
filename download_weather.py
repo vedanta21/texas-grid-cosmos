@@ -24,6 +24,7 @@ MODEL = "gfs_seamless"  # the US weather service's forecast
 VARIABLES = {
     "temperature_2m_previous_day2": "Temperature",  # °F, 2 meters up
     "wind_speed_80m_previous_day2": "Wind Speed",  # mph, 80 meters up
+    "shortwave_radiation_previous_day2": "Sunshine",  # watts per square meter, over the hour before
 }
 
 PARTS_DIR = DATA_DIR / "weather_parts"
@@ -95,9 +96,9 @@ def main():
         for first in quarters:
             last = min(first + pd.DateOffset(months=3, days=-1), last_day)
             path = PARTS_DIR / f"{MODEL}_{place}_{first:%Y-%m-%d}.csv"
-            if path.exists():
-                part = pd.read_csv(path, parse_dates=["Interval Start"])
-            else:
+            part = pd.read_csv(path, parse_dates=["Interval Start"]) if path.exists() else None
+            # Files saved before we asked for a new column don't have it.
+            if part is None or not set(VARIABLES.values()) <= set(part):
                 part = download_part(latitude, longitude, first, last)
                 time.sleep(PAUSE_SECONDS)
                 # The current quarter is still growing, so don't keep it.

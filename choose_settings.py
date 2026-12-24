@@ -12,23 +12,29 @@ from functools import cache
 
 import pandas as pd
 
-from bot import BOT_INPUTS, CHOOSING_START, TEST_START, walk_forward
+from bot import BOT_INPUTS, CHOOSING_START, INPUT_GROUPS, MEMORIES, TEST_START, walk_forward
 from inputs import build_inputs, check_no_late_inputs
 from prices import TEXAS_TIME, load_prices, load_weather
 from score import mean_absolute_error
 from score_report import mark_expensive
 
-NO_EXTREMES = [name for name in BOT_INPUTS if not name.startswith(("cold_below", "heat_above"))]
+# The bot grew one idea at a time, so take them away again, the newest first.
+NO_SUNSHINE = [name for name in BOT_INPUTS if name not in INPUT_GROUPS["sunshine"]]
+ONE_CITY = [name for name in NO_SUNSHINE if "texas_" not in name]
+NO_EXTREMES = [name for name in ONE_CITY if "_below_" not in name and "_above_" not in name]
 
-# Name, inputs, whether prices are squeezed, and how many days to learn from.
+# Name, inputs, whether prices are squeezed, and how many days each version remembers.
 CHOICES = [
-    ("raw prices", NO_EXTREMES, False, 365),
-    ("raw prices + extreme cold and heat", BOT_INPUTS, False, 365),
-    ("squeezed prices", NO_EXTREMES, True, 365),
-    ("squeezed prices + extreme cold and heat", BOT_INPUTS, True, 365),
-    ("the same, but learning from two years", BOT_INPUTS, True, 730),
+    ("raw prices", NO_EXTREMES, False, [365]),
+    ("squeezed prices", NO_EXTREMES, True, [365]),
+    ("+ extreme cold and heat", ONE_CITY, True, [365]),
+    ("+ all of Texas's temperature", NO_SUNSHINE, True, [365]),
+    ("+ sunshine", BOT_INPUTS, True, [365]),
+    ("the same, but remembering half a year", BOT_INPUTS, True, [182]),
+    ("the same, but remembering two years", BOT_INPUTS, True, [730]),
+    ("all three memories, averaged", BOT_INPUTS, True, MEMORIES),
 ]
-PENALTIES = [0.1, 0.3, 1, 3, 10, 30, 100]
+PENALTIES = [0.3, 1, 3, 10, 30]
 
 
 @cache
@@ -41,10 +47,10 @@ def inputs_before_the_test():
 
 def try_settings(settings):
     """Forecast the whole year with one choice and penalty, then grade it."""
-    (name, inputs_used, squeezed, days), penalty = settings
+    (name, inputs_used, squeezed, memories), penalty = settings
     inputs = inputs_before_the_test()
     last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
-    table = walk_forward(inputs, CHOOSING_START, last_day, inputs_used, squeezed, penalty, days)
+    table = walk_forward(inputs, CHOOSING_START, last_day, inputs_used, squeezed, penalty, memories)
 
     real, forecast, expensive = table["SPP"], table["Forecast"], mark_expensive(table)
     result = {

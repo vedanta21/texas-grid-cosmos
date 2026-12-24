@@ -30,6 +30,7 @@ def make_history(seed=0):
         pd.DataFrame({
             "Interval Start": hours, "Place": place,
             "Temperature": random.normal(50, 10, len(hours)), "Wind Speed": random.uniform(0, 30, len(hours)),
+            "Sunshine": random.uniform(0, 900, len(hours)),
         })
         for place in places
     )
