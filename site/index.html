@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Texas Grid Cosmos</title>
+    <meta name="description" content="An interactive 3D map of hourly Texas electricity prices.">
+    <meta name="theme-color" content="#060a1c">
+    <link rel="icon" href="data:,">
+    <link rel="preload" href="fonts/overpass-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.js",
+          "three/addons/": "./vendor/three/"
+        }
+      }
+    </script>
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <canvas id="sky" aria-label="A 3D map of Texas at night with a star for each of the 8 load zones"></canvas>
+    <div id="labels" role="group" aria-label="Load zones"></div>
+
+    <header id="top">
+      <h1>Texas Grid Cosmos</h1>
+      <p id="day">Loading prices</p>
+      <p id="hour"><span id="clock"></span> <span class="unit">Day-ahead power prices in $/MWh</span></p>
+    </header>
+
+    <details id="key" open>
+      <summary>How to read the stars</summary>
+      <div id="magnitudes"></div>
+      <p>
+        A higher price makes a star taller, brighter and warmer. Below zero, it sinks under the map.
+        Heights are squeezed so normal days still show: each step up is a bigger jump in price.
+      </p>
+      <p>
+        Each star stands in for a wide region. It sits at one city, but its price is for a whole load
+        zone, one of the areas the power market is split into.
+      </p>
+    </details>
+
+    <footer id="controls">
+      <p id="message" role="status"></p>
+      <div class="row">
+        <div class="buttons">
+          <button id="back" type="button" aria-label="Back one hour">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <button id="play" type="button" aria-label="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="play-shape" d="M8 5l11 7-11 7z"/><path class="pause-shape" d="M8 5v14M16 5v14"/>
+            </svg>
+          </button>
+          <button id="forward" type="button" aria-label="Forward one hour">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <label>Speed <select id="speed"></select></label>
+        <label>Date <input id="date" type="date" required></label>
+        <button id="reset" type="button">Reset view</button>
+      </div>
+
+      <div id="horizon">
+        <canvas id="skyline" aria-hidden="true"></canvas>
+        <input id="slider" type="range" min="0" max="1" value="0" step="1" aria-label="Hour of the month">
+        <div id="days" aria-hidden="true"></div>
+      </div>
+
+      <p id="credits">
+        This is not a safety tool. For real grid alerts, follow
+        <a href="https://www.ercot.com">ERCOT</a>.
+        Prices are from ERCOT, through <a href="https://github.com/gridstatus/gridstatus">gridstatus</a>.
+        Map lines are from the <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">US Census Bureau</a>.
+        The small background stars are decoration.
+      </p>
+    </footer>
+
+    <noscript>This map needs JavaScript. Please turn it on and reload.</noscript>
+  </body>
+</html>

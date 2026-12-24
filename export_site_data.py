@@ -56,13 +56,14 @@ def export(prices, uri, folder):
     folder.mkdir(parents=True, exist_ok=True)
     months = export_months(uri, folder) + export_months(prices, folder)
 
-    days = [prices[prices["Interval Start"].dt.strftime("%Y-%m-%d") == day] for day in JUMP_DAYS]
+    price_days = prices["Interval Start"].dt.strftime("%Y-%m-%d")
     index = {
         "zones": [zone_place(zone) for zone in CITIES],
         "months": months,
         "lastHour": hour_codes(prices["Interval Start"]).iloc[-1],
+        "newest": priciest_hour(prices[price_days == price_days.iloc[-1]]),
         "uri": priciest_hour(uri),
-        "jumps": [priciest_hour(day) for day in days],
+        "jumps": [priciest_hour(prices[price_days == day]) for day in JUMP_DAYS],
     }
     save(index, folder / "index.json")
     save(texas_lines(), folder / "texas.json")

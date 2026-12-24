@@ -1,0 +1,59 @@
+// How a price becomes a height, a color and a brightness.
+//
+// Prices run from about -$20 to $9,000, but half of all hours are between $18
+// and $38. An ordinary scale would flatten those normal hours into nothing. So
+// we squeeze prices with asinh, a function that acts like an ordinary scale
+// near $0 and like a logarithm (each step multiplies the price) far above it.
+// Unlike a logarithm, it also works for zero and for negative prices.
+
+const NEAR_ZERO = 25; // dollars; below this the scale is close to ordinary
+const HEIGHT_PER_STEP = 0.72;
+const TOP_PRICE = 9000;
+
+export const squeeze = (price) => Math.asinh(price / NEAR_ZERO);
+
+// These take a squeezed price, so stars can glide between two prices evenly.
+export const heightAt = (level) => level * HEIGHT_PER_STEP;
+export const brightnessAt = (level) =>
+  Math.min(1, 0.34 + 0.66 * (Math.max(level, 0) / squeeze(TOP_PRICE)));
+
+// Cool below a typical price, white near it (the middle price is $26), then warmer.
+const COLORS = [
+  [-20, '#2f4dff'],
+  [0, '#4c78ff'],
+  [15, '#86b0ff'],
+  [26, '#dbe7ff'],
+  [40, '#fff0cf'],
+  [75, '#ffd176'],
+  [150, '#ffa640'],
+  [500, '#ff7430'],
+  [2000, '#ff4433'],
+  [9000, '#ff2448'],
+].map(([price, hex]) => [squeeze(price), hexToRgb(hex)]);
+
+export function hexToRgb(hex) {
+  return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255);
+}
+
+export function colorAt(level) {
+  let above = COLORS.findIndex(([stop]) => stop >= level);
+  if (above === -1) above = COLORS.length - 1;
+  if (above === 0) above = 1;
+  const [low, lowColor] = COLORS[above - 1];
+  const [high, highColor] = COLORS[above];
+  const share = Math.min(1, Math.max(0, (level - low) / (high - low)));
+  return lowColor.map((value, i) => value + (highColor[i] - value) * share);
+}
+
+export function cssColor(price) {
+  return `rgb(${colorAt(squeeze(price)).map((value) => Math.round(value * 255)).join(' ')})`;
+}
+
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+
+export function formatPrice(price) {
+  return price === null ? 'No price' : dollars.format(price).replace('-', '\u2212');
+}

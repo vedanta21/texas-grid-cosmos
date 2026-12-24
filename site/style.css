@@ -1,0 +1,389 @@
+/* Overpass is based on US highway sign lettering, made to be read at night. */
+@font-face {
+  font-family: Overpass;
+  src: url("fonts/overpass-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --night: #060a1c;
+  --dusk: #14204a;
+  --outline: #b9d3ff;
+  --ink: #edf2ff;
+  --ink-soft: #b3bfdf;
+  --ink-faint: #8f9dc4;
+  --side: clamp(1rem, 2.6vw, 2.25rem);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--ink);
+  font: 400 1rem/1.45 Overpass, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: none;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+  text-decoration-color: var(--ink-faint);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+#sky {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#sky:active {
+  cursor: grabbing;
+}
+
+/* Words over the sky. They let clicks through to the map. */
+
+#top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: max(1.4rem, env(safe-area-inset-top)) var(--side) 0;
+  pointer-events: none;
+  text-shadow: 0 0 1.2rem var(--night);
+}
+
+#top h1 {
+  color: var(--ink-soft);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+#day {
+  margin-top: 0.35rem;
+  font-size: clamp(1.45rem, 3vw, 2.5rem);
+  font-weight: 250;
+  line-height: 1.1;
+  letter-spacing: -0.012em;
+}
+
+#hour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.9rem;
+  margin-top: 0.2rem;
+}
+
+#clock {
+  min-width: 6.6ch;
+  font-size: clamp(1.45rem, 3vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.unit {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+/* Star labels */
+
+#labels {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 0 0.3rem var(--night), 0 0 0.7rem var(--night), 0 0 1rem var(--night);
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+.label strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.label:hover,
+.label[aria-pressed="true"] {
+  background: rgb(20 32 74 / 0.85);
+  color: var(--ink);
+}
+
+/* The key */
+
+#key {
+  position: fixed;
+  bottom: calc(var(--controls, 14rem) + 0.5rem);
+  left: var(--side);
+  width: 20.5rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  text-shadow: 0 0 0.6rem var(--night), 0 0 1rem var(--night);
+}
+
+#key summary {
+  width: max-content;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#key p {
+  margin-top: 0.5rem;
+}
+
+#key svg {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  overflow: visible;
+}
+
+#key .ground {
+  stroke: var(--ink-faint);
+  stroke-width: 1;
+}
+
+#key .stem {
+  stroke-width: 1.5;
+}
+
+#key text {
+  fill: var(--ink-soft);
+  font-size: 11px;
+  text-anchor: middle;
+}
+
+/* The controls and the month's skyline */
+
+#controls {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding-top: 0.5rem;
+  background: linear-gradient(transparent, rgb(6 10 28 / 0.82) 30%);
+  pointer-events: none;
+}
+
+#controls > * {
+  pointer-events: auto;
+}
+
+#message {
+  padding: 0 var(--side);
+  color: #ffd9a0;
+}
+
+#message:not(:empty) {
+  padding-bottom: 0.6rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.4rem;
+  padding: 0 var(--side);
+}
+
+.row label {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+button,
+select,
+input[type="date"] {
+  min-height: 2.75rem;
+  color: var(--ink);
+  font: inherit;
+}
+
+.row button,
+select,
+input[type="date"] {
+  border: 1px solid rgb(143 157 196 / 0.4);
+  border-radius: 0.5rem;
+  background: rgb(6 10 28 / 0.6);
+  cursor: pointer;
+}
+
+select,
+input[type="date"] {
+  margin-left: 0.35rem;
+  padding: 0 0.6rem;
+}
+
+.row > button {
+  padding: 0 0.9rem;
+}
+
+.row button:hover,
+select:hover,
+input[type="date"]:hover {
+  border-color: var(--outline);
+}
+
+.buttons button {
+  display: grid;
+  width: 2.75rem;
+  place-items: center;
+  border-color: transparent;
+  background: none;
+}
+
+.buttons #play {
+  width: 3.25rem;
+  min-height: 3.25rem;
+  border-color: var(--outline);
+  border-radius: 50%;
+}
+
+.buttons svg {
+  width: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+#play .play-shape {
+  fill: currentColor;
+}
+
+#play .pause-shape {
+  stroke-width: 3;
+}
+
+#play.playing .play-shape,
+#play:not(.playing) .pause-shape {
+  display: none;
+}
+
+#horizon {
+  position: relative;
+  height: 5.5rem;
+  margin-top: 0.35rem;
+}
+
+#skyline,
+#slider {
+  position: absolute;
+  inset: 0 0 1.4rem;
+  width: 100%;
+  height: calc(100% - 1.4rem);
+}
+
+#slider {
+  margin: 0;
+  background: none;
+  cursor: ew-resize;
+  appearance: none;
+  touch-action: none;
+}
+
+#slider:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The slider's handle is a line across the skyline that marks the hour. */
+#slider::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+#slider::-webkit-slider-thumb {
+  width: 2px;
+  height: 100%;
+  background: var(--ink);
+  box-shadow: 0 0 10px 2px rgb(185 211 255 / 0.75);
+  appearance: none;
+}
+
+#slider::-moz-range-track {
+  height: 100%;
+}
+
+#slider::-moz-range-thumb {
+  width: 2px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+  box-shadow: 0 0 10px 2px rgb(185 211 255 / 0.75);
+}
+
+#days {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1.3rem;
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+
+#days span {
+  position: absolute;
+  padding-left: 0.25rem;
+  border-left: 1px solid rgb(143 157 196 / 0.5);
+}
+
+#credits {
+  padding: 0.35rem var(--side) max(0.7rem, env(safe-area-inset-bottom));
+  background: var(--night);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+noscript {
+  position: fixed;
+  inset: 40% 0 auto;
+  text-align: center;
+}
