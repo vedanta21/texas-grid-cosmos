@@ -1,7 +1,8 @@
 // The frame around every section. The address picks which one is on screen:
-// #/about opens about/about.js.
+// #/about opens about/about.js. An address can also name one of a section's own
+// pages, like the Lab in #/play/lab.
 //
-// Each section is a file with two functions. mount(root) fills an empty box on
+// Each section is a file with two functions. mount(root, page) fills an empty box on
 // the page and starts the section. unmount() stops everything mount started.
 // Only one section runs at a time, and its files load when you first open it.
 
@@ -35,13 +36,17 @@ const main = document.querySelector('main');
 const tabs = document.querySelector('nav');
 const links = [...tabs.querySelectorAll('a')];
 
+// Both games used to be tabs of their own, and people may have kept those links.
+const MOVED = { trade: '#/play/trade', predict: '#/play/predict' };
+
 let running = null; // the section on screen
 let first = true; // until a section has opened
 
 async function openSection() {
-  const link = links.find((other) => other.hash === window.location.hash);
+  const [, name, page] = window.location.hash.split('/');
+  const link = links.find((other) => other.hash === `#/${name}`);
   if (!link) {
-    window.location.replace(links[0].hash); // the address changes, so this runs again
+    window.location.replace(MOVED[name] ?? links[0].hash); // the address changes, so this runs again
     return;
   }
 
@@ -54,7 +59,6 @@ async function openSection() {
   document.title = `${link.textContent} | Texas Grid Cosmos`;
   for (const other of links) other.setAttribute('aria-current', other === link ? 'page' : 'false');
 
-  const name = link.hash.slice(2);
   setSky(name);
   const arriving = !first;
   const focused = document.activeElement; // the link you used, or the page itself if the link is gone
@@ -63,7 +67,7 @@ async function openSection() {
     const section = await import(`../${name}/${name}.js`);
     if (!root.isConnected) return; // you left while it was loading
     running = section;
-    await section.mount(root);
+    await section.mount(root, page);
     if (arriving && document.activeElement === focused) goToTitle(root);
   } catch (error) {
     if (!root.isConnected) return;

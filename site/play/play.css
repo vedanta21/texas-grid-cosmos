@@ -1,0 +1,29 @@
+/* The Play tab's own small menu */
+
+.choices {
+  display: flex;
+  gap: 1.75rem;
+  max-width: calc(76rem + 2 * var(--side));
+  margin: 0 auto;
+  padding: 0 var(--side);
+}
+
+.choices a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  text-decoration: none;
+  text-shadow: var(--halo), var(--halo), var(--halo), var(--halo);
+  transition: color var(--quick);
+}
+
+.choices a:hover {
+  color: var(--starlight);
+}
+
+.choices a[aria-current="page"] {
+  color: var(--starlight);
+  font-weight: 600;
+}
