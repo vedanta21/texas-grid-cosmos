@@ -2,7 +2,8 @@
 
 export_site_data.py runs this. It writes to site/data/:
   bot.json           how the bot scored, and which months have forecasts
-  bot-2026-01.json   one file per month: every forecast, its likely range, and what pushed it
+  bot-2026-01.json   one file per month: every forecast, its likely range, what pushed it,
+                     and each day's chance of a price spike
   trading.json       the hidden days for the Trading Floor
   questions.json     the questions for the Prediction Market
 
@@ -24,8 +25,9 @@ from prices import TEXAS_TIME
 from ranges import PROMISE, add_ranges, held
 from score_report import mark_expensive
 from site_files import hour_codes, numbers, save
+from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -44,8 +46,22 @@ def choose_shown(replays, live):
     return pd.concat([replays[~is_live], live.assign(Mode="live")], ignore_index=True)
 
 
-def month_files(shown, prices):
+def choose_chances(replays, live, written):
+    """Pick each day's chance of a price spike: the one written down live, or a replay's.
+
+    A live day whose chance wasn't written down in time doesn't get one later.
+    """
+    chances = add_chances(dearest_hours(replays)).assign(**{"Chance Issued At": pd.NaT})
+    if len(live) == 0:
+        return chances
+    chances = chances[~chances["Interval Start"].isin(live["Interval Start"].dt.normalize())]
+    return pd.concat([chances, written], ignore_index=True) if len(written) else chances
+
+
+def month_files(shown, chances, prices):
     """Return {month: contents}, with every list lined up with "hours"."""
+    chances = chances.dropna(subset="Chance")
+    chances_of = dict(iter(chances.groupby(chances["Interval Start"].dt.strftime("%Y-%m-%d"))))
     shown = add_simple_guesses(shown.drop(columns=["SPP"], errors="ignore"), prices)
     shown = shown.sort_values(["Interval Start", "Location"], ignore_index=True)
     months = {}
@@ -60,6 +76,7 @@ def month_files(shown, prices):
                 "mode": made["Mode"],
                 "issued_at": None if pd.isna(made["Issued At"]) else made["Issued At"].isoformat(),
                 "range_issued_at": None if pd.isna(made["Range Issued At"]) else made["Range Issued At"].isoformat(),
+                **spike_chances(chances_of.get(day)),
             }
         zones = {}
         for zone in CITIES:
@@ -83,6 +100,20 @@ def month_files(shown, prices):
     return months
 
 
+def spike_chances(today):
+    """One day's chance of a price spike in each zone, and when it was written down if it's live."""
+    if today is None:
+        return {"chances": None, "chances_issued_at": None}
+    issued = today["Chance Issued At"].iloc[0]
+    return {
+        "chances": {zone: round(chance, 3) for zone, chance in zip(today["Location"], today["Chance"])},
+        "chances_issued_at": None if pd.isna(issued) else issued.isoformat(),
+    }
+
+
+ISSUE_TIMES = ("issued_at", "range_issued_at", "chances_issued_at")
+
+
 def check_month(contents):
     """Stop with an error if a month's file breaks any rule the site relies on."""
     month, hours = contents["month"], contents["hours"]
@@ -103,16 +134,23 @@ def check_month(contents):
 
     for day, about in contents["days"].items():
         if about["mode"] == "replay":
-            if about["issued_at"] is not None or about["range_issued_at"] is not None:
+            if any(about[name] is not None for name in ISSUE_TIMES):
                 problem(f"{day} is a replay, so it can't have an issue time")
         elif about["mode"] == "live":
             if about["issued_at"] is None:
                 problem(f"{day} is live, so it needs an issue time")
-            issued = [pd.Timestamp(about[name]) for name in ("issued_at", "range_issued_at") if about[name] is not None]
+            issued = [pd.Timestamp(about[name]) for name in ISSUE_TIMES if about[name] is not None]
             if max(issued) >= deadline_for(pd.Timestamp(day, tz=TEXAS_TIME)):
                 problem(f"the live forecast for {day} was made after its deadline")
+            if (about["chances"] is None) != (about["chances_issued_at"] is None):
+                problem(f"{day} is live, so its chances need an issue time")
         else:
             problem(f"{day} has an unknown mode, {about['mode']}")
+        if about["chances"] is not None:
+            if set(about["chances"]) != set(CITIES):
+                problem(f"{day} needs a chance for every zone")
+            if not all(0 < chance < 1 for chance in about["chances"].values()):
+                problem(f"{day} has a chance that isn't between 0 and 1")
 
     if set(contents["zones"]) != set(CITIES):
         problem("a zone is missing")
@@ -196,6 +234,24 @@ def range_record(test, around_yesterday):
     }
 
 
+def spike_record(replays, prices):
+    """How often the chances of a price spike came true in the test, next to two simple guesses."""
+    days = in_the_test(add_simple_chances(add_chances(dearest_hours(replays)), prices)).reset_index(drop=True)
+    if days.isna().any(axis=None):
+        raise ValueError("Every day of the test needs a chance, a real price and both simple guesses.")
+    names = {"bot": "Chance", "yesterday": "Like Yesterday", "how_often": "How Often"}
+    return {
+        "mark": MARK,
+        "days": len(days),
+        "happened": round(float((days["Real"] > MARK).mean()), 3),
+        "brier": {name: round(judge(days, column), 3) for name, column in names.items()},
+        "groups": [
+            {"days": int(group["Days"]), "said": round(group["Said"], 3), "happened": round(group["Happened"], 3)}
+            for _, group in how_they_came_true(days).iterrows()
+        ],
+    }
+
+
 def summary(replays, live, prices, months):
     """What the site says about the bot's record. Replays and live never mix."""
     graded = keep_shared_hours(add_simple_guesses(replays, prices))
@@ -228,6 +284,7 @@ def summary(replays, live, prices, months):
             "last": TEST_END,
             "scores": scores(test),
             "range": range_record(test, around_yesterday),
+            "spike": spike_record(replays, prices),
             "battery": battery_money(test),
             "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
             "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
@@ -265,8 +322,8 @@ def check_games(trading, questions):
             raise ValueError("An answer must be true or false.")
 
 
-def export_bot(replays, live, prices, trading, questions, folder):
-    months = month_files(choose_shown(replays, live), prices)
+def export_bot(replays, live, live_chances, prices, trading, questions, folder):
+    months = month_files(choose_shown(replays, live), choose_chances(replays, live, live_chances), prices)
     check_games(trading, questions)
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")

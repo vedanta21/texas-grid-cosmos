@@ -12,8 +12,8 @@ import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
   describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeInside, describeLive,
-  describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeTest,
-  describeWait, describeWorst, explainHour, nameHour, signed,
+  describeBrier, describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeSpike,
+  describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour, signed,
 } from './words.js';
 
 const PAGE = /* html */ `
@@ -50,6 +50,7 @@ const PAGE = /* html */ `
         <input class="explorer" type="range" min="0" aria-label="Hour of the day">
       </div>
       <p class="result" role="status"></p>
+      <p class="spike"></p>
       <p class="gaps small"></p>
     </section>
 
@@ -90,6 +91,14 @@ const PAGE = /* html */ `
           Polaris shades a likely range around each forecast. It goes by how far off it was over the last two weeks, at
           that hour and the hours on either side. The real price should land inside it 8 times out of 10.
         </p>
+      </div>
+      <div class="scores"></div>
+    </section>
+
+    <section class="spikes split">
+      <div>
+        <h2>Chance of a spike</h2>
+        <p></p>
       </div>
       <div class="scores"></div>
     </section>
@@ -254,6 +263,8 @@ export async function mount(root) {
     const posted = rows.some((row) => row.real !== null);
     noPrice = posted ? 'No price' : 'Not out yet';
     result = misses ? describeDay(misses) : { words: posted ? '' : describeWait(day) };
+    const chance = { chance: about?.chances?.[place.zone], issuedAt: about?.chances_issued_at, forecastIssuedAt: about?.issued_at };
+    find('.spike').textContent = keepTogether(describeSpike(rows, chance, bot.test.spike.mark));
     const notes = [describeInside(rows, bot.test.range.promised, about), describeGaps(rows, (code) => dayThatSkipped(code, priceHours))];
     find('.gaps').textContent = keepTogether(notes.filter(Boolean).join(' '));
 
@@ -342,6 +353,7 @@ export async function mount(root) {
 
   showRecord(find('.record'), bot);
   showRanges(find('.sure'), bot.test.range);
+  showSpikes(find('.spikes'), bot.test.spike);
   showWorth(find('.worth'), bot.test.battery, index.zones);
 
   const farthest = Math.max(...bot.test.worst.flatMap(({ forecast, real }) => [forecast, real]));
@@ -459,6 +471,25 @@ function showRanges(section, range) {
   const names = { aim: 'Its aim', bot: 'All hours', normal: 'Normal hours', expensive: 'Expensive hours' };
   const lines = drawLines(shares, 1, (share) => `${Math.round(share * 100)}%`, names);
   section.querySelector('.scores').append(paragraph(describeRanges(range)), lines, paragraph(describeRangeMonths(range)));
+}
+
+// For each group of days, the chance Polaris gave and how often it came true. The closer
+// the dot is to the star, the better.
+function showSpikes(section, spike) {
+  section.querySelector('p').textContent =
+    `Polaris also gives each day a chance that some hour tops ${formatPrice(spike.mark, true)}, nearly three times the average price. ` +
+    "It finds the 100 past forecasts most like that day's, in any zone, and counts how many of those days did.";
+  const list = document.createElement('ul');
+  const share = (part) => `${Math.round(part * 100)}%`;
+  for (const { said, happened } of spike.groups) {
+    const line = document.createElement('li');
+    line.innerHTML = `
+      <span>Said ${share(said)}</span>
+      <span class="apart" style="--said: ${said * 100}%; --real-at: ${happened * 100}%"><i></i>${STAR}<b></b></span>
+      <strong>Happened ${share(happened)}</strong>`;
+    list.append(line);
+  }
+  section.querySelector('.scores').append(paragraph(describeSpikes(spike)), list, paragraph(describeBrier(spike)));
 }
 
 // The dollars a battery makes with each forecast. Unlike the misses above, longer is better.

@@ -9,3 +9,4 @@ import live_record
 def temporary_record(monkeypatch, tmp_path):
     monkeypatch.setattr(live_record, "LIVE_FILE", tmp_path / "live_forecasts.csv")
     monkeypatch.setattr(live_record, "RANGES_FILE", tmp_path / "live_ranges.csv")
+    monkeypatch.setattr(live_record, "CHANCES_FILE", tmp_path / "live_chances.csv")

@@ -29,6 +29,7 @@ python3 -m venv .venv
 .venv/bin/python bot_report.py
 .venv/bin/python battery.py
 .venv/bin/python ranges.py
+.venv/bin/python spikes.py
 .venv/bin/python -m pytest
 ```
 
@@ -41,9 +42,10 @@ Run this once a day, between 6 and 10 AM Texas time:
 ```
 
 It downloads what's new, forecasts the next day before its auction closes, and
-grades the days that are over. Forecasts go in `live_forecasts.csv` and their likely
-ranges in `live_ranges.csv`. Both files only ever grow: a late forecast, one with missing
-hours, or a second one for the same day is refused. Running it again changes nothing.
+grades the days that are over. Forecasts go in `live_forecasts.csv`, their likely ranges in
+`live_ranges.csv`, and each day's chance of a price spike in `live_chances.csv`. The files
+only ever grow: a late forecast, one with missing hours, or a second one for the same day is
+refused. Running it again changes nothing.
 The first day, December 25, 2026, was written before Polaris looked at sunshine, so its
 lines end one number sooner than the rest.
 It also saves ERCOT's own forecasts of demand, wind and solar power for the next day.
@@ -54,8 +56,8 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
 - **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
   and warmer as its power gets more expensive. Click one to see its whole day.
 - **Bot** puts Polaris's forecast and its likely range next to the real price for any day,
-  says why it predicted that, lists its worst misses and shows what its forecasts are worth
-  to a battery.
+  gives the chance of a price spike, says why it predicted that, lists its worst misses and
+  shows what its forecasts are worth to a battery.
 - **Trading Floor** is a market-making game on a hidden past day, against Polaris.
 - **Prediction Market** is play-money betting on hidden past days, against Polaris.
 - **Planner** finds the cheapest hours of a day to run something, and the hours when wind and
@@ -133,6 +135,11 @@ hours for all three. Expensive hours are the top 5% in each zone.
   79% of them: 80% in normal hours, 54% in expensive ones, and 70% in January, its worst
   month. A typical range is $16 wide. Built the same way around yesterday's price, it would
   have to be $28 wide to do as well (`ranges.py`).
+- Each day also gets a chance that some hour tops $100, from the 100 past forecasts most like
+  it. Over the test year those chances came true about as often as they said: 2% happened 1%
+  of the time, 10% happened 8%, 26% happened 25%, 49% happened 50%, 66% happened 69% and 91%
+  happened 93%. Their Brier score, the average squared gap between the chance and what
+  happened, is 0.062. Going by the day before scores 0.087, and lower is better (`spikes.py`).
 - The Prediction Market's odds hold up too. Asked every kind of question about every zone and
   day, 14,280 in all, Polaris was 80% sure on average and right 80% of the time (`games.py`).
 - In dollars, a simulated 1 MW battery that goes by Polaris would have made $31,163 in the

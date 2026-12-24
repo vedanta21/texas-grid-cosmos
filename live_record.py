@@ -1,9 +1,9 @@
 """The bot's live record: forecasts written down before the auction closed.
 
 A replay can always be run again, but a live forecast can't, so this record is
-kept next to the code: the forecasts in live_forecasts.csv, and their likely ranges in
-live_ranges.csv. Both files can only grow. Once a line is written, nothing here changes
-or removes it.
+kept next to the code: the forecasts in live_forecasts.csv, their likely ranges in
+live_ranges.csv, and each day's chance of a price spike in live_chances.csv. The files
+can only grow. Once a line is written, nothing here changes or removes it.
 """
 
 import fcntl
@@ -26,6 +26,8 @@ COLUMNS = [
 ]
 RANGES_FILE = Path(__file__).parent / "live_ranges.csv"
 RANGE_COLUMNS = ["Range Issued At", "Interval Start", "Location", "Low", "High"]
+CHANCES_FILE = Path(__file__).parent / "live_chances.csv"
+CHANCE_COLUMNS = ["Chance Issued At", "Interval Start", "Location", "Chance"]  # a line per zone and day, not per hour
 
 
 def deadline_for(day):
@@ -51,10 +53,14 @@ def load_ranges(path=None):
     return load_record(path or RANGES_FILE, RANGE_COLUMNS)
 
 
+def load_chances(path=None):
+    return load_record(path or CHANCES_FILE, CHANCE_COLUMNS)
+
+
 def load_record(path, columns):
     if not path.exists() or path.stat().st_size == 0:
         return pd.DataFrame(columns=columns)
-    return read_with_times(path, columns[:2])  # both files start with two times
+    return read_with_times(path, columns[:2])  # every file starts with two times
 
 
 def has_forecast(record, day):
@@ -82,13 +88,14 @@ def hours_to_forecast(day):
     return hours
 
 
-def check_complete(forecast, day, numbers=("Forecast", "Typical", *INPUT_GROUPS)):
+def check_complete(forecast, day, numbers=("Forecast", "Typical", *INPUT_GROUPS), hourly=True):
     """Stop with an error unless every zone and hour has exactly one real number.
 
-    A day is locked once it's written, so a forecast with holes must not get in.
+    A day is locked once it's written, so a forecast with holes must not get in. Without
+    hourly, there's one line for the whole day, at its first hour.
     """
-    needed = pd.MultiIndex.from_product([hours_to_forecast(day), CITIES])
-    allowed = pd.MultiIndex.from_product([hours_in(day), CITIES])
+    needed = pd.MultiIndex.from_product([hours_to_forecast(day) if hourly else [day], CITIES])
+    allowed = pd.MultiIndex.from_product([hours_in(day) if hourly else [day], CITIES])
     found = pd.MultiIndex.from_frame(forecast[["Interval Start", "Location"]])
     if found.has_duplicates:
         raise ValueError(f"{day:%Y-%m-%d} has two forecasts for the same zone and hour.")
@@ -114,7 +121,14 @@ def add_ranges_to_record(ranges, issued_at, path=None):
     add_day(ranges, issued_at, path or RANGES_FILE, RANGE_COLUMNS)
 
 
-def add_day(forecast, issued_at, path, columns):
+def add_chances_to_record(chances, issued_at, path=None):
+    """Add one day's chance of a price spike in each zone, under the same rules as its forecast."""
+    if not chances["Chance"].between(0, 1, inclusive="neither").all():
+        raise ValueError("A chance has to be between 0 and 1.")
+    add_day(chances, issued_at, path or CHANCES_FILE, CHANCE_COLUMNS, hourly=False)
+
+
+def add_day(forecast, issued_at, path, columns, hourly=True):
     """Add one day's lines to the end of a file, once, before the day's deadline."""
     # Days begin at midnight in Texas, whatever time zone the table came in.
     hours = forecast["Interval Start"].dt.tz_convert(TEXAS_TIME)
@@ -125,7 +139,7 @@ def add_day(forecast, issued_at, path, columns):
     if issued_at >= deadline_for(day):
         raise ValueError(f"Too late: the auction for {day:%Y-%m-%d} closed at {deadline_for(day)}.")
     rows = forecast.assign(**{"Interval Start": hours, columns[0]: issued_at.floor("s")})[columns]
-    check_complete(rows, day, columns[3:])
+    check_complete(rows, day, columns[3:], hourly)
 
     # "a" means append: it writes after what's already there.
     with open(path, "a", newline="") as file:

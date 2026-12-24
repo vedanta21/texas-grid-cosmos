@@ -1,6 +1,7 @@
 """Forecast the next day before its auction closes, and grade the days that are over.
-Each forecast gets a likely range too (see ranges.py). It also saves ERCOT's own
-forecasts of demand, wind and solar power, before they're taken down.
+Each forecast gets a likely range (see ranges.py), and each day the chance of a price
+spike (see spikes.py). It also saves ERCOT's own forecasts of demand, wind and solar
+power, before they're taken down.
 
 Usage: .venv/bin/python daily.py
 
@@ -18,21 +19,24 @@ import download_grid
 import download_prices
 import download_weather
 import export_site_data
+import spikes
 from bot import walk_forward
 from bot_report import add_simple_guesses, grade, keep_shared_hours
 from inputs import add_blank_day, build_inputs, check_no_late_inputs
 from live_record import (
+    add_chances_to_record,
     add_forecast,
     add_ranges_to_record,
     deadline_for,
     has_forecast,
+    load_chances,
     load_live,
     load_ranges,
     next_open_day,
 )
-from places import CITIES, WIND_AREAS
+from places import CITIES, WIND_AREAS, ZONE_NAMES
 from prices import TEXAS_TIME, load_prices, load_weather
-from ranges import DAYS_BACK, add_ranges
+from ranges import add_ranges
 
 
 def texas_now():
@@ -59,21 +63,30 @@ def forecast_day(prices, weather, day):
     return walk_forward(inputs, day.tz_localize(None), day.tz_localize(None))
 
 
-def ranges_for(prices, weather, forecast):
-    """The likely ranges around a day's forecast, from the bot's misses on the two weeks before it."""
-    day = forecast["Interval Start"].min().normalize()
+def replay_year_before(prices, weather, day):
+    """What the bot would have said on each day of the year before this one."""
     inputs, known_at = build_inputs(prices[prices["Interval Start"] < day], weather)
     check_no_late_inputs(inputs, known_at)
-    first, last = (day - pd.DateOffset(days=days) for days in (DAYS_BACK, 1))
-    past = walk_forward(inputs, first.tz_localize(None), last.tz_localize(None))
+    first, last = (day - pd.DateOffset(days=days) for days in (spikes.DAYS_BACK, 1))
+    return walk_forward(inputs, first.tz_localize(None), last.tz_localize(None))
+
+
+def ranges_for(past, forecast):
+    """The likely ranges around a day's forecast, from the bot's newest misses."""
     return add_ranges(pd.concat([past, forecast], ignore_index=True)).tail(len(forecast))
+
+
+def chances_for(past, forecast):
+    """Each zone's chance of a price spike, from the past forecasts most like this one."""
+    days = spikes.dearest_hours(pd.concat([past, forecast], ignore_index=True))
+    return spikes.add_chances(days).tail(forecast["Location"].nunique())
 
 
 def make_live_forecast(now):
     day = next_open_day(now)
     name = f"{day:%A, %B} {day.day}"
-    has_ranges = has_forecast(load_ranges(), day)
-    if has_forecast(load_live(), day) and has_ranges:
+    has_ranges, has_chances = (has_forecast(record, day) for record in (load_ranges(), load_chances()))
+    if has_forecast(load_live(), day) and has_ranges and has_chances:
         print(f"{name} already has its forecast, so there's nothing to add.")
         return
     prices, weather = load_prices(), load_weather()
@@ -87,11 +100,18 @@ def make_live_forecast(now):
         forecast = forecast_day(prices, weather, day)
         add_forecast(forecast, texas_now())
         print(f"Wrote down {len(forecast)} forecasts for {name}. The average is ${forecast['Forecast'].mean():.2f}.")
+    live = load_live()
+    forecast = live[live["Interval Start"].dt.normalize() == day]
+    past = replay_year_before(prices, weather, day)
     if not has_ranges:
-        live = load_live()
-        ranges = ranges_for(prices, weather, live[live["Interval Start"].dt.normalize() == day])
+        ranges = ranges_for(past, forecast)
         add_ranges_to_record(ranges, texas_now())
         print(f"Wrote down their likely ranges. Half are narrower than ${(ranges['High'] - ranges['Low']).median():.2f}.")
+    if not has_chances:
+        chances = chances_for(past, forecast)
+        add_chances_to_record(chances, texas_now())
+        top = chances.loc[chances["Chance"].idxmax()]
+        print(f"Wrote down each zone's chance of a price above ${spikes.MARK}. The highest is {top['Chance']:.0%}, in {ZONE_NAMES[top['Location']]}.")
 
 
 def show_record():

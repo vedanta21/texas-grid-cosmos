@@ -5,6 +5,7 @@ import pytest
 
 import daily
 import live_record
+import spikes
 from bot import BOT_INPUTS, walk_forward
 from inputs import build_inputs, forecast_known_at
 from places import CITIES
@@ -16,6 +17,9 @@ from tests import test_bot
 def history(monkeypatch):
     """Data for all 8 zones, running a few days past the day we'll forecast."""
     monkeypatch.setattr(test_bot, "ZONES", list(CITIES))
+    # The chance of a spike looks back a year. A shorter one is enough here, and much faster.
+    monkeypatch.setattr(spikes, "DAYS_BACK", 20)
+    monkeypatch.setattr(spikes, "FEWEST_PAST", 100)
     return test_bot.make_history("2025-08-24")
 
 
@@ -76,13 +80,15 @@ def at_7_am(history, monkeypatch):
 
 
 def saved():
-    return live_record.LIVE_FILE.read_bytes(), live_record.RANGES_FILE.read_bytes()
+    files = (live_record.LIVE_FILE, live_record.RANGES_FILE, live_record.CHANCES_FILE)
+    return [file.read_bytes() for file in files]
 
 
 def test_running_it_twice_changes_nothing_the_second_time(at_7_am, capsys):
     daily.make_live_forecast(NOW)
     said = capsys.readouterr().out
     assert "Wrote down 192 forecasts for Wednesday, August 20" in said and "likely ranges" in said
+    assert "chance of a price above $100" in said
     first = saved()
     daily.make_live_forecast(NOW)
     assert "already has its forecast" in capsys.readouterr().out
@@ -105,7 +111,7 @@ def test_a_forecast_without_ranges_gets_them_and_stays_the_same(at_7_am, capsys)
 
 def test_live_ranges_are_exactly_what_a_replay_says_later(history, at_7_am):
     day = pd.Timestamp("2025-08-20", tz="US/Central")
-    live = daily.ranges_for(*at_7_am, daily.forecast_day(*at_7_am, day).drop(columns="SPP"))
+    live = daily.ranges_for(daily.replay_year_before(*at_7_am, day), daily.forecast_day(*at_7_am, day).drop(columns="SPP"))
     replay = add_ranges(walk_forward(build_inputs(*history)[0], "2025-08-01", "2025-08-23"))
     replay = replay[replay["Interval Start"].dt.normalize() == day]
     columns = ["Interval Start", "Location", "Low", "High"]
@@ -114,6 +120,34 @@ def test_live_ranges_are_exactly_what_a_replay_says_later(history, at_7_am):
         live[columns].sort_values(order, ignore_index=True), replay[columns].sort_values(order, ignore_index=True)
     )
     assert (live["High"] - live["Low"]).min() > 1  # real ranges, not blanks or single prices
+
+
+def test_live_chances_are_exactly_what_a_replay_says_later(history, at_7_am, monkeypatch):
+    # Made-up prices never reach $100, so call it a spike when they top their usual high.
+    prices, day = history[0], pd.Timestamp("2025-08-20", tz="US/Central")
+    past = prices[prices["Interval Start"].between(day - pd.DateOffset(days=20), day)]
+    highs = past.groupby([past["Interval Start"].dt.normalize(), "Location"])["SPP"].max()
+    monkeypatch.setattr(spikes, "MARK", highs.median())
+    live = daily.chances_for(daily.replay_year_before(*at_7_am, day), daily.forecast_day(*at_7_am, day).drop(columns="SPP"))
+    replay = walk_forward(build_inputs(*history)[0], "2025-07-31", "2025-08-23")
+    replay = spikes.add_chances(spikes.dearest_hours(replay))
+    replay = replay[replay["Interval Start"] == day]
+    columns = ["Interval Start", "Location", "Chance"]
+    pd.testing.assert_frame_equal(live[columns].reset_index(drop=True), replay[columns].reset_index(drop=True))
+    assert live["Location"].tolist() == list(CITIES) and live["Real"].isna().all()
+    assert live["Chance"].between(0.02, 0.98).all()  # some days had one and some didn't
+
+
+def test_a_day_with_only_its_chances_missing_gets_them(at_7_am, capsys):
+    # As on Dec 24, 2026, when the first live forecast was made before there were chances.
+    daily.make_live_forecast(NOW)
+    first = saved()
+    live_record.CHANCES_FILE.unlink()
+    capsys.readouterr()
+    daily.make_live_forecast(NOW + pd.Timedelta(hours=1))
+    assert saved() == first
+    said = capsys.readouterr().out
+    assert "chance of a price above" in said and "forecasts for" not in said and "ranges" not in said
 
 
 def test_a_problem_with_ercots_own_forecasts_is_shown_but_stops_nothing(monkeypatch, capsys):

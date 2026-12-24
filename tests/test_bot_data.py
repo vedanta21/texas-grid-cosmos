@@ -5,8 +5,9 @@ import copy
 import pandas as pd
 import pytest
 
+import spikes
 from bot import INPUT_GROUPS
-from export_bot_data import check_games, check_month, choose_shown, month_files, range_record
+from export_bot_data import check_games, check_month, choose_chances, choose_shown, month_files, range_record
 from places import CITIES
 
 
@@ -30,7 +31,15 @@ def make_live(issued_at, range_issued_at):
     return live.assign(**times) if range_issued_at else live.assign(**times, Low=float("nan"), High=float("nan"))
 
 
-REPLAY = {"mode": "replay", "issued_at": None, "range_issued_at": None}
+CHANCES = {zone: 0.25 for zone in CITIES}
+REPLAY = {"mode": "replay", "issued_at": None, "range_issued_at": None, "chances": CHANCES, "chances_issued_at": None}
+
+
+def make_chances(first, last, chance=0.25, issued_at=None):
+    """The same chance of a spike for every zone and day."""
+    days = pd.date_range(texas(first), texas(last), freq="D")
+    table = pd.DataFrame([(day, zone) for day in days for zone in CITIES], columns=["Interval Start", "Location"])
+    return table.assign(Chance=chance, **{"Chance Issued At": pd.NaT if issued_at is None else texas(issued_at)})
 
 
 def make_prices(first, last):
@@ -41,7 +50,7 @@ def make_prices(first, last):
 @pytest.fixture
 def month():
     shown = choose_shown(make_forecasts("2025-12-20", "2025-12-26"), pd.DataFrame())
-    return month_files(shown, make_prices("2025-12-01", "2025-12-26"))["2025-12"]
+    return month_files(shown, make_chances("2025-12-24", "2025-12-26"), make_prices("2025-12-01", "2025-12-26"))["2025-12"]
 
 
 def test_days_from_before_the_test_are_left_out(month):
@@ -62,11 +71,15 @@ def test_numbers_line_up_with_their_hours(month):
 def test_a_live_forecast_replaces_the_replay_of_that_day():
     live = make_live("2025-12-24 08:15", "2025-12-24 08:16")
     shown = choose_shown(make_forecasts("2025-12-24", "2025-12-26"), live)
-    month = month_files(shown, make_prices("2025-12-01", "2025-12-26"))["2025-12"]
+    written = make_chances("2025-12-25", "2025-12-25", 0.75, "2025-12-24 08:17")
+    chances = pd.concat([make_chances("2025-12-24", "2025-12-24"), written, make_chances("2025-12-26", "2025-12-26")])
+    month = month_files(shown, chances, make_prices("2025-12-01", "2025-12-26"))["2025-12"]
     assert month["days"]["2025-12-25"] == {
         "mode": "live",
         "issued_at": "2025-12-24T08:15:00-06:00",
         "range_issued_at": "2025-12-24T08:16:00-06:00",
+        "chances": {zone: 0.75 for zone in CITIES},
+        "chances_issued_at": "2025-12-24T08:17:00-06:00",
     }
     assert month["zones"]["LZ_WEST"]["low"][24:48] == [90.0] * 24
     assert month["days"]["2025-12-24"]["mode"] == "replay"
@@ -76,8 +89,9 @@ def test_a_live_forecast_replaces_the_replay_of_that_day():
 
 def test_a_live_day_without_ranges_never_borrows_them_from_the_replay():
     shown = choose_shown(make_forecasts("2025-12-24", "2025-12-26"), make_live("2025-12-24 08:15", None))
-    month = month_files(shown, make_prices("2025-12-01", "2025-12-26"))["2025-12"]
+    month = month_files(shown, make_chances("2025-12-24", "2025-12-24"), make_prices("2025-12-01", "2025-12-26"))["2025-12"]
     assert month["days"]["2025-12-25"]["range_issued_at"] is None
+    assert month["days"]["2025-12-25"]["chances"] is None
     west = month["zones"]["LZ_WEST"]
     assert west["low"][24:48] == west["high"][24:48] == [None] * 24
     assert west["low"][23] == 31 and west["forecast"][24] == 99
@@ -89,7 +103,21 @@ def test_a_day_cannot_mix_forecasts_made_at_different_times(late):
     live.loc[live.index[-1], late] = texas("2025-12-24 13:00")  # one line, after the deadline
     shown = choose_shown(make_forecasts("2025-12-24", "2025-12-26"), live)
     with pytest.raises(ValueError, match="2025-12-25 mixes"):
-        month_files(shown, make_prices("2025-12-01", "2025-12-26"))
+        month_files(shown, make_chances("2025-12-24", "2025-12-24"), make_prices("2025-12-01", "2025-12-26"))
+
+
+def test_a_live_day_only_shows_a_chance_that_was_written_down(monkeypatch):
+    monkeypatch.setattr(spikes, "FEWEST_PAST", 8)
+    replays, live = make_forecasts("2025-12-20", "2025-12-26"), make_live("2025-12-24 08:15", None)
+    chances_on = lambda table, day: table.loc[table["Interval Start"] == texas(day), "Chance"].tolist()
+    replayed = choose_chances(replays, pd.DataFrame(), pd.DataFrame())
+    assert len(chances_on(replayed, "2025-12-25")) == len(CITIES)
+    # Nothing was written down for Christmas in time, so it gets nothing, not the replay's.
+    without = choose_chances(replays, live, pd.DataFrame())
+    assert chances_on(without, "2025-12-25") == []
+    assert chances_on(without, "2025-12-26") == chances_on(replayed, "2025-12-26")
+    written = make_chances("2025-12-25", "2025-12-25", 0.75, "2025-12-24 08:17")
+    assert chances_on(choose_chances(replays, live, written), "2025-12-25") == [0.75] * len(CITIES)
 
 
 def test_a_blank_forecast_stays_blank():
@@ -98,7 +126,7 @@ def test_a_blank_forecast_stays_blank():
     late = make_forecasts("2025-12-24", "2025-12-24")
     keep_hour = late[(late["Interval Start"] == texas("2025-12-24 02:00")) & (late["Location"] == "LZ_WEST")]
     shown = choose_shown(pd.concat([forecasts, keep_hour]), pd.DataFrame())
-    month = month_files(shown, make_prices("2025-12-01", "2025-12-24"))["2025-12"]
+    month = month_files(shown, make_chances("2025-12-24", "2025-12-24"), make_prices("2025-12-01", "2025-12-24"))["2025-12"]
     assert month["zones"]["LZ_WEST"]["forecast"][2] == 40
     assert month["zones"]["LZ_HOUSTON"]["forecast"][2] is None
 
@@ -125,7 +153,20 @@ def break_it(month, change):
             ),
             "after its deadline",
         ),
-        (lambda m: m["days"]["2025-12-25"].update(mode="live", issued_at="2025-12-24T08:00:00-06:00"), "range needs an issue time"),
+        (
+            lambda m: m["days"]["2025-12-25"].update(mode="live", issued_at="2025-12-24T08:00:00-06:00", chances=None),
+            "range needs an issue time",
+        ),
+        (lambda m: m["days"]["2025-12-25"].update(mode="live", issued_at="2025-12-24T08:00:00-06:00"), "chances need an issue time"),
+        (
+            lambda m: m["days"]["2025-12-25"].update(
+                mode="live", issued_at="2025-12-24T08:00:00-06:00", chances_issued_at="2025-12-24T10:00:00-06:00"
+            ),
+            "after its deadline",
+        ),
+        (lambda m: m["days"]["2025-12-25"].update(chances_issued_at="2025-12-24T08:00:00-06:00"), "can't have an issue time"),
+        (lambda m: m["days"]["2025-12-25"]["chances"].pop("LZ_WEST"), "a chance for every zone"),
+        (lambda m: m["days"]["2025-12-25"]["chances"].update(LZ_WEST=1), "isn't between 0 and 1"),
         (lambda m: m["zones"]["LZ_WEST"]["low"].__setitem__(0, 40.01), "doesn't fit its range"),
         (lambda m: m["zones"]["LZ_WEST"]["high"].__setitem__(0, 39.99), "doesn't fit its range"),
         (lambda m: m["zones"]["LZ_WEST"]["high"].__setitem__(0, None), "doesn't fit its range"),

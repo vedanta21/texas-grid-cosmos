@@ -8,7 +8,8 @@ import pytest
 
 from bot import INPUT_GROUPS
 from live_record import (
-    COLUMNS, add_forecast, add_ranges_to_record, hours_to_forecast, load_live, load_ranges, next_open_day,
+    COLUMNS, add_chances_to_record, add_forecast, add_ranges_to_record, hours_to_forecast, load_chances, load_live,
+    load_ranges, next_open_day,
 )
 from places import CITIES
 
@@ -246,8 +247,47 @@ def test_broken_ranges_are_refused(damage, complaint):
     assert len(load_ranges()) == 0
 
 
+def make_chances(day):
+    return pd.DataFrame({"Interval Start": texas(day), "Location": list(CITIES), "Chance": 0.25, "Said": 80.0})
+
+
+# A normal day, and both clock changes. A chance covers a whole day, so it's one line per zone.
+@pytest.mark.parametrize("day, before", [("2026-12-25", "2026-12-24"), ("2026-03-08", "2026-03-07"), ("2026-11-01", "2026-10-31")])
+def test_chances_follow_the_same_rules_as_forecasts(day, before):
+    with pytest.raises(ValueError, match="Too late"):
+        add_chances_to_record(make_chances(day), texas(f"{before} 10:00:00"))
+    assert len(load_chances()) == 0
+    add_chances_to_record(make_chances(day), texas(f"{before} 09:59:59"))
+    record = load_chances()
+    assert list(record) == ["Chance Issued At", "Interval Start", "Location", "Chance"]
+    assert record["Interval Start"].unique().tolist() == [texas(day)]
+    assert record["Location"].tolist() == list(CITIES)
+    with pytest.raises(ValueError, match="never change"):
+        add_chances_to_record(make_chances(day), texas(f"{before} 09:59:59"))
+    assert len(load_chances()) == len(CITIES)
+    assert len(load_live()) == len(load_ranges()) == 0  # the files are separate
+
+
+@pytest.mark.parametrize(
+    "damage, complaint",
+    [
+        (lambda c: c.iloc[:-1], "1 are missing"),
+        (lambda c: pd.concat([c, c.iloc[:1]]), "two forecasts"),
+        (lambda c: c.assign(**{"Interval Start": texas("2026-12-25 01:00")}), "8 are missing and 8 don't belong"),
+        (lambda c: c.assign(Chance=c["Chance"].where(c.index != 5)), "between 0 and 1"),
+        (lambda c: c.assign(Chance=1.0), "between 0 and 1"),
+        (lambda c: c.assign(Chance=0.0), "between 0 and 1"),
+    ],
+)
+def test_broken_chances_are_refused(damage, complaint):
+    with pytest.raises(ValueError, match=complaint):
+        add_chances_to_record(damage(make_chances("2026-12-25")), texas("2026-12-24 08:00"))
+    assert len(load_chances()) == 0
+
+
 def test_the_tests_never_touch_the_real_record():
     import live_record
 
     project = live_record.Path(live_record.__file__).parent
-    assert project not in live_record.LIVE_FILE.parents and project not in live_record.RANGES_FILE.parents
+    for file in (live_record.LIVE_FILE, live_record.RANGES_FILE, live_record.CHANCES_FILE):
+        assert project not in file.parents

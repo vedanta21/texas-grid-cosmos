@@ -167,6 +167,20 @@ export function describeInside(rows, promised, about) {
   return notes.join(' ');
 }
 
+// The chance that some hour of the day tops the mark ($100), and whether one did.
+export function describeSpike(rows, { chance, issuedAt, forecastIssuedAt }, mark) {
+  if (chance === undefined) return '';
+  const added = issuedAt && readTime(issuedAt).join() !== readTime(forecastIssuedAt).join();
+  const [day, time] = added ? readTime(issuedAt) : [];
+  const who = added ? `At ${time} on ${formatDay(day, WEEKDAY)}, Polaris` : 'Polaris';
+  const prices = rows.map(({ real }) => real).filter((real) => real !== null);
+  const start = `${who} put the chance of a price above ${formatPrice(mark, true)} at ${percent(chance)}`;
+  if (prices.length < rows.length) return `${start}.`;
+  const above = prices.filter((price) => price > mark).length;
+  if (above === 0) return `${start}, and there was none.`;
+  return `${start}, and ${above === 1 ? '1 hour' : `${above} hours`} went above it.`;
+}
+
 export function describeWait(day) {
   return (
     "The real prices aren't in yet. ERCOT, the Texas grid operator, posts them by about 1:30 PM on " +
@@ -242,6 +256,24 @@ export function describeRangeMonths({ months }) {
   const name = ([month]) => formatDay(`${month}-01`, { month: 'long', year: 'numeric' });
   const [worst, best] = [ranked[0], ranked.at(-1)];
   return `Its worst month was ${name(worst)}, at ${percent(worst[1].held)}, and its best was ${name(best)}, at ${percent(best[1].held)}.`;
+}
+
+// How well the chances of a price spike came true. The Brier score gets explained,
+// because hardly anyone has met it.
+export function describeSpikes({ groups }) {
+  const farthest = Math.max(...groups.map(({ said, happened }) => Math.abs(said - happened)));
+  return (
+    'Each row is a group of days that got about the same chance. The star is what Polaris said, and the dot is how often it ' +
+    `happened. They're never more than ${Math.ceil(farthest * 100)} points apart.`
+  );
+}
+
+export function describeBrier({ brier: { bot, yesterday, how_often: howOften } }) {
+  const [rival, name] = yesterday <= howOften ? [yesterday, 'going by the day before'] : [howOften, 'going by how often it happens'];
+  return (
+    `The Brier score sums that up. It's the average of the gap between the chance and what happened, squared, so lower is ` +
+    `better. Polaris scored ${bot.toFixed(3)}, and ${name} scored ${rival.toFixed(3)}.`
+  );
 }
 
 // What the forecasts were worth to a battery that buys low and sells high.

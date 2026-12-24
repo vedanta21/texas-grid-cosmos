@@ -8,8 +8,8 @@ import { pricesToFit } from '../site/bot/chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
   describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeInside, describeLive,
-  describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeTest,
-  describeWait, describeWorst, explainHour, nameHour,
+  describeBrier, describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeSpike,
+  describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
 
 // In the order the files use.
@@ -409,6 +409,59 @@ test('the page counts the prices that landed inside, and gets the shares it clai
   close({ inside: add('inside'), graded: add('graded') }, range.all.held, 'the whole test');
   // The page says a range around yesterday's price has to be wider to do as well.
   assert.ok(range.yesterday.typical_width > range.all.typical_width);
+});
+
+test('the chance of a spike says what Polaris said, and what came', () => {
+  const start = 'Polaris put the chance of a price above $100 at';
+  const say = (chance, prices, times = {}) => describeSpike(prices.map((real) => ({ real })), { chance, ...times }, 100);
+  assert.equal(say(0.12, [30, 99.99, 100]), `${start} 12%, and there was none.`); // $100 itself isn't above $100
+  assert.equal(say(0.64, [30, 100.01, -5]), `${start} 64%, and 1 hour went above it.`);
+  assert.equal(say(0.931, [300, 120, 40]), `${start} 93%, and 2 hours went above it.`);
+  assert.equal(say(0.01, [null, null]), `${start} 1%.`); // the prices aren't out yet
+  assert.equal(say(0.5, [300, null]), `${start} 50%.`); // or not all of them
+  assert.equal(say(undefined, [30]), ''); // a live day whose chance wasn't written down in time
+  const live = { forecastIssuedAt: '2026-12-24T06:02:49-06:00' };
+  assert.equal(say(0.01, [null], { ...live, issuedAt: '2026-12-24T06:02:58-06:00' }), `${start} 1%.`);
+  assert.equal(say(0.01, [null], { ...live, issuedAt: '2026-12-24T08:12:00-06:00' }), `At 8:12 AM on Thursday, December 24, ${start} 1%.`);
+});
+
+test('the chances are summed up by the row that did worst, and by the better rival', () => {
+  const groups = [{ said: 0.1, happened: 0.083 }, { said: 0.663, happened: 0.69 }];
+  assert.match(describeSpikes({ groups }), /They're never more than 3 points apart\.$/);
+  const brier = { bot: 0.062, yesterday: 0.087, how_often: 0.103 };
+  assert.match(describeBrier({ brier }), /Polaris scored 0\.062, and going by the day before scored 0\.087\.$/);
+  assert.match(describeBrier({ brier: { ...brier, how_often: 0.07 } }), /going by how often it happens scored 0\.070\.$/);
+});
+
+test('counting the spikes in the price files gives the same record as the page', { skip: missingData }, () => {
+  const { spike, first, last } = load('bot.json').test;
+  const edges = [0.05, 0.2, 0.4, 0.6, 0.8, 1];
+  const groups = edges.map(() => ({ days: 0, said: 0, happened: 0 }));
+  let squared = 0;
+  for (const name of files) {
+    const month = load(name);
+    const prices = load(name.replace('bot-', ''));
+    for (const [day, about] of Object.entries(month.days).filter(([one]) => one >= first && one <= last)) {
+      for (const [zone, chance] of Object.entries(about.chances)) {
+        const above = prices.real[zone].filter((price, i) => prices.hours[i].startsWith(day) && price > spike.mark).length;
+        const group = groups[edges.findIndex((edge) => chance <= edge)];
+        group.days += 1;
+        group.said += chance;
+        group.happened += above > 0;
+        squared += (chance - (above > 0)) ** 2;
+        const sentence = describeSpike(readDay(day, zone, month, prices), { chance }, spike.mark);
+        const [, count = '0'] = sentence.match(/ and (\d+) hours? went above it\.$/) ?? [];
+        assert.equal(Number(count), above, `${zone} ${day}: ${sentence}`);
+      }
+    }
+  }
+  const total = groups.reduce((sum, { days }) => sum + days, 0);
+  assert.equal(total, spike.days);
+  assert.ok(Math.abs(squared / total - spike.brier.bot) < 0.001, `counted ${squared / total}, but the page says ${spike.brier.bot}`);
+  groups.forEach(({ days, said, happened }, i) => {
+    assert.equal(days, spike.groups[i].days);
+    assert.ok(Math.abs(said / days - spike.groups[i].said) < 0.001 && Math.abs(happened / days - spike.groups[i].happened) < 0.001);
+  });
 });
 
 test('every blank forecast in March is explained by the clocks', { skip: missingData }, () => {
