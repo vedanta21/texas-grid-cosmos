@@ -6,6 +6,7 @@
 import { formatDay, loadIndex, loadTradingDays } from '../js/data.js';
 import { isWhole, keepWhenHidden, recall } from '../js/keep.js';
 import { POLARIS } from '../js/polaris.js';
+import { onPress } from '../js/press.js';
 import { breathe, hushSky } from '../sky/sky.js';
 import {
   explainProfit, lookBack, nextVisitor, openForTrading, playPolaris, reveal, ROUNDS, startGame, startingPrices, toCents,
@@ -259,9 +260,7 @@ export async function mount(root) {
     if (GUIDE[tip]?.about === which && how !== 'key') moveGuide(tip + 1);
   }
 
-  on(find('.action'), 'keydown', (event) => event.repeat && event.preventDefault()); // a held key is one press
-  on(find('.action'), 'click', (event) => {
-    if (event.detail > 1) return; // the second half of a double-click
+  function takeStep() {
     if (!started) begin();
     else if (game.state === 'pricing') openFloor();
     else if (game.state === 'closed') revealDay();
@@ -269,7 +268,8 @@ export async function mount(root) {
       pickGame();
       begin();
     }
-  });
+  }
+  onPress(find('.action'), root, takeStep, signal);
 
   function begin() {
     started = true;

@@ -7,6 +7,7 @@ import { formatDay, loadQuestions } from '../js/data.js';
 import { isWhole, keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { POLARIS, STAR } from '../js/polaris.js';
+import { onPress } from '../js/press.js';
 import { formatPrice } from '../js/scale.js';
 import { breathe, hushSky } from '../sky/sky.js';
 import { createDayChart, loadDay } from './day.js';
@@ -310,10 +311,8 @@ export async function mount(root) {
 
   // --- The buttons ---
 
-  on(action, 'keydown', (event) => event.repeat && event.preventDefault()); // a held key is one press
-  on(action, 'click', (event) => {
-    if (gliding !== null && game.state !== 'betting') return; // the moon is still settling
-    if (event.detail > 1) return; // the second half of a double-click
+  function takeStep() {
+    if (gliding !== null && game.state !== 'betting') return false; // the moon is still settling
     if (game.state === 'betting') return bet();
     game = nextQuestion(game);
     window.scrollTo(0, 0);
@@ -324,12 +323,14 @@ export async function mount(root) {
       ask();
       dial.slider.focus({ preventScroll: true });
     }
-  });
-  on(find('.over .action'), 'click', () => {
+  }
+  function playAgain() {
     window.scrollTo(0, 0);
     start();
     dial.slider.focus({ preventScroll: true });
-  });
+  }
+  onPress(action, root, takeStep, signal);
+  onPress(find('.over .action'), root, playAgain, signal);
 
   // Pick up where you left, or start a new game.
   if (!game) start();
