@@ -60,7 +60,7 @@ export const PAGE = /* html */ `
     <p>The sky follows the average price of the 8 zones. Emerald is an ordinary price or a cheap one. Crimson spreads from the north as power gets expensive.</p>
 
     <div class="gap-key"><svg viewBox="0 0 64 26" aria-hidden="true"><path d="M2 24Q32-12 62 24"/></svg>
-      <p>An arc joins two zones whose prices are $100 or more apart, brighter at the expensive end. Point at a star to see every gap over $10. It's a price gap, not a power line.</p></div>
+      <p>An arc joins two zones whose prices are $100 or more apart, brighter at the expensive end. Point at a star to see all of its gaps. It's a price gap, not a power line.</p></div>
 
     <p class="for-mouse">Drag to move. Scroll to zoom. Right-drag to turn.</p>
     <p class="for-touch">Drag to move. Pinch to zoom. Slide two fingers to turn.</p>

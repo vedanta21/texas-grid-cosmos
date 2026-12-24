@@ -93,15 +93,16 @@ export function describeGap(price, guess) {
   return `${formatPrice(Math.abs(cents) / 100)} ${cents > 0 ? 'above' : 'below'} the simple guess`;
 }
 
-// How brightly the arc between two stars glows, from 0 to 1. It starts at a $10
-// gap and is full at $200. Each doubling of the gap adds the same amount.
-export const GAP_STARTS = 10;
-export const GAP_FULL = 200;
+// How brightly the arc between two stars glows, from 0 to 1. Any gap at all shows
+// softly. Above $20, each doubling of the gap adds the same amount, up to $200.
+const GAP_GROWS = 20;
+const GAP_FULL = 200;
+const GAP_FAINTEST = 0.65;
 export const GAP_AT_REST = 100; // smaller gaps show only while you point at a star
 
 export function gapGlow(priceA, priceB) {
-  if (priceA === null || priceB === null) return 0;
+  if (priceA === null || priceB === null || priceA === priceB) return 0;
   const gap = Math.abs(priceA - priceB);
-  if (gap <= GAP_STARTS) return 0;
-  return Math.min(1, 0.12 + 0.88 * (Math.log(gap / GAP_STARTS) / Math.log(GAP_FULL / GAP_STARTS)));
+  const growth = Math.log(gap / GAP_GROWS) / Math.log(GAP_FULL / GAP_GROWS); // 0 at $20 and 1 at $200
+  return Math.min(1, GAP_FAINTEST + (1 - GAP_FAINTEST) * Math.max(0, growth));
 }

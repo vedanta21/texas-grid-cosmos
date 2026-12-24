@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { lastBegun, startOf } from '../site/js/now.js';
-import { averageOf, moodAt } from '../site/js/scale.js';
+import { averageOf, gapGlow, moodAt } from '../site/js/scale.js';
 
 test('an hour code becomes the right moment, in winter and in summer', () => {
   assert.equal(startOf('2026-01-26T07-06'), Date.UTC(2026, 0, 26, 13)); // 7 AM CST is 1 PM UTC
@@ -38,4 +38,16 @@ test('the sky is emerald at the typical price and crimson from $500', () => {
   const moods = [30, 50, 100, 200, 400].map(moodAt);
   assert.deepEqual(moods, [...moods].sort((a, b) => a - b)); // it only ever climbs with the price
   assert.ok(moods[0] > 0 && moods.at(-1) < 1);
+});
+
+test('every gap in price has an arc, and a bigger gap never looks fainter', () => {
+  assert.equal(gapGlow(30, 30), 0);
+  assert.equal(gapGlow(null, 30), 0);
+  assert.equal(gapGlow(30, null), 0);
+  const glows = [0.01, 1, 9.99, 10, 25, 60, 100, 150, 200].map((gap) => gapGlow(30 + gap, 30));
+  assert.ok(glows[0] >= 0.3); // even a gap of one cent is easy to see when you point at its star
+  assert.deepEqual(glows, [...glows].sort((a, b) => a - b));
+  assert.equal(glows.at(-1), 1);
+  assert.equal(gapGlow(-20, 9000), 1);
+  assert.equal(gapGlow(30, 90), gapGlow(90, 30));
 });
