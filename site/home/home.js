@@ -33,8 +33,13 @@ export async function mount(root) {
     heading.focus({ preventScroll: true });
   }, { signal });
 
-  // Each part stands on its own: if one can't load, the others still show.
-  const attempt = (part) => part.catch((error) => signal.aborted || console.error(error));
+  // Each part stands on its own: if one can't load, the others still show, and the
+  // line under the numbers says what went wrong.
+  const attempt = (part) => part.catch((error) => {
+    if (signal.aborted) return;
+    console.error(error);
+    find('.tested').textContent = `Part of this page didn't load. ${error.message}`;
+  });
   await Promise.all([
     attempt(showScore(find)),
     attempt(showNow(find)),
