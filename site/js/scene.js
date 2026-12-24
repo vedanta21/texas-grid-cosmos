@@ -5,10 +5,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { brightnessAt, colorAt, heightAt, squeeze } from './scale.js';
+import { brightnessAt, colorAt, gapGlow, heightAt, hexToRgb, squeeze } from './scale.js';
 import * as shaders from './shaders.js';
 
 const GROUND_SIZE = 16; // wide enough for Texas (11 by 11) and its glow
+const GAP_COLOR = '#5fe8b8'; // green, which no star ever is
 const VIEW_ANGLE = 34; // degrees the camera sees from top to bottom
 const START_DIRECTION = new THREE.Vector3(0.04, 0.74, 1).normalize();
 
@@ -41,6 +42,7 @@ export function createScene(canvas, zones, texas, motion) {
   addGround(renderer, scene, texas, light);
   const outline = addOutline(scene, texas);
   const stars = zones.map((zone) => addStar(scene, zone));
+  const gaps = addGapLines(scene, stars);
 
   let glide = 6; // how quickly stars move to a new price
   let changed = true; // does anything need drawing again?
@@ -59,6 +61,7 @@ export function createScene(canvas, zones, texas, motion) {
     renderer.setPixelRatio(pixelRatio.value);
     renderer.setSize(size.width, size.height, false);
     outline.material.resolution.set(size.width, size.height);
+    gaps.screen.set(size.width, size.height);
     camera.aspect = size.width / size.height;
     if (!touched) resetView();
     changed = true;
@@ -94,7 +97,7 @@ export function createScene(canvas, zones, texas, motion) {
       item.level = Math.abs(gap) < 0.002 ? item.target : item.level + gap * step;
       shapeStar(item, i);
     });
-    return moving;
+    return gaps.follow(step) || moving;
   }
 
   function shapeStar(item, i) {
@@ -185,6 +188,7 @@ export function createScene(canvas, zones, texas, motion) {
         stars[i].target = price === null ? 0 : squeeze(price);
         shapeStar(stars[i], i);
       });
+      gaps.setPrices(prices);
       changed = true;
     },
     choose(chosen) {
@@ -400,6 +404,57 @@ function addStar(scene, zone) {
   post.renderOrder = 4;
   sprite.renderOrder = 5;
   return { beam, face, sprite, level: 0, target: 0, known: false };
+}
+
+// One line for every pair of stars: 28 lines for 8 stars.
+function addGapLines(scene, stars) {
+  const pairs = stars.flatMap((_, i) => stars.slice(i + 1).map((_, k) => ({ a: i, b: i + 1 + k, glow: 0, target: 0 })));
+
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  const from = new THREE.InstancedBufferAttribute(new Float32Array(pairs.length * 3), 3);
+  const to = new THREE.InstancedBufferAttribute(new Float32Array(pairs.length * 3), 3);
+  const glow = new THREE.InstancedBufferAttribute(new Float32Array(pairs.length), 1);
+  geometry.setAttribute('from', from);
+  geometry.setAttribute('to', to);
+  geometry.setAttribute('glow', glow);
+
+  const screen = new THREE.Vector2(1, 1);
+  const lines = new THREE.Mesh(
+    geometry,
+    new THREE.ShaderMaterial({
+      vertexShader: shaders.gapLine.vertex,
+      fragmentShader: shaders.gapLine.fragment,
+      uniforms: { screen: { value: screen }, color: { value: new THREE.Vector3(...hexToRgb(GAP_COLOR)) } },
+      side: THREE.DoubleSide,
+      ...GLOWING,
+    }),
+  );
+  lines.frustumCulled = false;
+  lines.renderOrder = 3;
+  scene.add(lines);
+
+  return {
+    screen,
+    setPrices(prices) {
+      for (const pair of pairs) pair.target = gapGlow(prices[pair.a], prices[pair.b]);
+    },
+    // Keep each line's ends on its two stars while they move.
+    follow(step) {
+      let moving = false;
+      pairs.forEach((pair, i) => {
+        const left = pair.target - pair.glow;
+        if (left !== 0) moving = true;
+        pair.glow = Math.abs(left) < 0.004 ? pair.target : pair.glow + left * step;
+        from.setXYZ(i, ...stars[pair.a].sprite.position);
+        to.setXYZ(i, ...stars[pair.b].sprite.position);
+        glow.setX(i, pair.glow);
+      });
+      from.needsUpdate = to.needsUpdate = glow.needsUpdate = true;
+      return moving;
+    },
+  };
 }
 
 function repeatableRandom(seed) {

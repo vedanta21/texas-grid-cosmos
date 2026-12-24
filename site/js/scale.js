@@ -57,3 +57,15 @@ const dollars = new Intl.NumberFormat('en-US', {
 export function formatPrice(price) {
   return price === null ? 'No price' : dollars.format(price).replace('-', '\u2212');
 }
+
+// How brightly the line between two stars glows, from 0 to 1. It starts at a
+// $10 gap and is full at $200. Each doubling of the gap adds the same amount.
+export const GAP_STARTS = 10;
+export const GAP_FULL = 200;
+
+export function gapGlow(priceA, priceB) {
+  if (priceA === null || priceB === null) return 0;
+  const gap = Math.abs(priceA - priceB);
+  if (gap <= GAP_STARTS) return 0;
+  return Math.min(1, 0.12 + 0.88 * (Math.log(gap / GAP_STARTS) / Math.log(GAP_FULL / GAP_STARTS)));
+}

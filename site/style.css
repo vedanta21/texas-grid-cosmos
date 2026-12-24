@@ -193,6 +193,21 @@ a {
   text-anchor: middle;
 }
 
+#gap-key {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+#gap-key i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgb(95 232 184 / 0.12), #5fe8b8);
+  box-shadow: 0 0 8px rgb(95 232 184 / 0.35);
+}
+
 /* The controls and the month's skyline */
 
 #controls {

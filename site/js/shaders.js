@@ -230,3 +230,42 @@ export const star = {
       gl_FragColor = vec4(light * edge + ring * vec3(0.85, 0.91, 1.0) * 0.8, 1.0);
     }`,
 };
+
+// A line between two stars whose prices have split apart. It's as wide on
+// screen however far away it is, and stops just short of each star.
+export const gapLine = {
+  vertex: /* glsl */ `
+    attribute vec3 from;
+    attribute vec3 to;
+    attribute float glow;
+    uniform vec2 screen;
+    varying float across;
+    varying float along;
+    varying float strength;
+    void main() {
+      vec4 a = projectionMatrix * viewMatrix * vec4(from, 1.0);
+      vec4 b = projectionMatrix * viewMatrix * vec4(to, 1.0);
+      // If one end is behind the camera, cut the line where it leaves the view.
+      if (a.w < 0.1) a = mix(a, b, (0.1 - a.w) / (b.w - a.w));
+      if (b.w < 0.1) b = mix(b, a, (0.1 - b.w) / (a.w - b.w));
+
+      vec2 run = (b.xy / b.w - a.xy / a.w) * screen;
+      vec2 side = normalize(vec2(-run.y, run.x) + 0.0001);
+      along = position.x;
+      across = position.y;
+      strength = glow;
+      gl_Position = mix(a, b, along);
+      gl_Position.xy += side * across * (5.0 + 9.0 * glow) * 2.0 / screen * gl_Position.w;
+    }`,
+  fragment: /* glsl */ `
+    uniform vec3 color;
+    varying float across;
+    varying float along;
+    varying float strength;
+    void main() {
+      float middle = exp(-across * across * (40.0 + 60.0 * strength));
+      float halo = exp(-across * across * 5.0) - 0.0067;
+      float ends = smoothstep(0.02, 0.14, along) * smoothstep(0.02, 0.14, 1.0 - along);
+      gl_FragColor = vec4(color * (middle * 0.85 + halo * 0.35 * strength) * strength * ends, 1.0);
+    }`,
+};
