@@ -49,7 +49,7 @@ export function createDayChart(holder, { onPick, signal, sides }) {
     });
 
     if (sides) {
-      svg.append(words((EDGE.left + width - EDGE.right) / 2, EDGE.top + 20, sides.above, 'middle'));
+      svg.append(words(EDGE.left + 4, EDGE.top + 20, sides.above, 'start'));
       sides.below.forEach((line, i) => svg.append(words(EDGE.left + 4, floor - 28 + i * 18, line, 'start')));
     }
 

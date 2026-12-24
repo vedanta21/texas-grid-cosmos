@@ -67,6 +67,10 @@ const PAGE = /* html */ `
         A replay is made later, under that same rule. A live forecast is written down before 10&nbsp;AM and
         never changed. The two are always labeled, and their scores are kept apart.
       </p>
+      <p>
+        To check its record, <a href="data/polaris.csv" download="polaris-forecasts.csv">download every forecast next to
+        its real price</a>.
+      </p>
     </div>
   </section>
 
