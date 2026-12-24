@@ -196,6 +196,28 @@ hours for all three. Expensive hours are the top 5% in each zone.
 - Expensive hours are still hard. Its worst was 8 PM on January 26, 2026, in a winter
   storm: it said $2,488 in the Rayburn zone, and the price was $407.
 
+### Does it work outside Texas?
+
+`california.py` tries the same method on California's day-ahead prices without changing a
+setting. Only the places are different: its 3 big load zones, 8 cities, 3 windy passes and 2
+halves for the sunshine. They were picked from a map and committed before any score was seen.
+California's auction closes at 10 AM the day before too, on Pacific time.
+
+| Average miss in $/MWh | This method | Yesterday's price | Last week's price |
+| --- | ---: | ---: | ---: |
+| December 24, 2025 to December 23, 2026 | 5.39 | 6.86 | 11.79 |
+| The year before | 5.34 | 6.76 | 10.05 |
+
+- Each year is 26,271 prices, and both years are new to the method, because its settings were
+  chosen on Texas.
+- It beat yesterday's price by 21% in both years, and on more than two days out of three. In
+  Texas it's 31%. Yesterday's price is a better guess in California to begin with.
+- It didn't win every month. In July 2026 it missed by $4.95, and yesterday's price by $4.75.
+
+The prices come from the California ISO's public service, OASIS. To run it yourself, start
+with `download_california.py`, which takes about 15 minutes. Polaris never sees any of it, and
+none of it is on the site.
+
 ## Not a safety tool
 
 For real grid alerts, follow [ERCOT](https://www.ercot.com).

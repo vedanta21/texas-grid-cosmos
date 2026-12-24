@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bot import BOT_INPUTS
+from bot import BOT_INPUTS, walk_forward
 from california import CALIFORNIA, CALIFORNIA_TIME, bot_inputs
 from download_california import tidy_month
 from inputs import build_inputs, check_no_late_inputs, deadline, input_names
@@ -63,6 +63,33 @@ def test_the_weather_comes_from_the_right_places():
     assert (row["altamont_wind"], row["tehachapi_wind"], row["gorgonio_wind"]) == (13, 14, 15)
     assert row["north_sunshine"] == pytest.approx(24 * 100 * np.mean([0, 1, 2, 3]) / 1000)
     assert row["south_sunshine"] == pytest.approx(24 * 100 * np.mean([9, 10, 5]) / 1000)
+
+
+# The days after both clock changes, and a summer Wednesday.
+@pytest.mark.parametrize("target", ["2026-03-09", "2026-07-15", "2026-11-02"])
+def test_changing_the_future_changes_no_forecast_in_california(target):
+    # By 10 AM Pacific the day before, the target day has no prices yet, and nobody has made
+    # a 48-hour forecast for the day after it. Turn both into nonsense.
+    day = pd.Timestamp(target, tz=CALIFORNIA_TIME)
+    prices, weather = make_market(f"{day - pd.DateOffset(days=220):%Y-%m-%d}", f"{day + pd.DateOffset(days=3):%Y-%m-%d}")
+    random = np.random.default_rng(4)
+    columns = ["Temperature", "Wind Speed", "Sunshine"]
+    prices["SPP"] = random.normal(40, 15, len(prices))
+    weather[columns] = random.uniform(0, 100, (len(weather), 3))
+
+    def forecast():
+        inputs, _ = build_inputs(prices, weather, CALIFORNIA)
+        return walk_forward(inputs, target, target, names=bot_inputs(inputs))["Forecast"]
+
+    honest = forecast()
+    prices.loc[prices["Interval Start"] >= day, "SPP"] = 1e6
+    weather.loc[weather["Interval Start"] >= day + pd.DateOffset(days=1), columns] = -1e6
+    pd.testing.assert_series_equal(honest, forecast(), check_exact=True)
+    assert len(honest) == 3 * (23 if target == "2026-03-09" else 24)  # 2 AM had no "yesterday"
+
+    # One price from the day before does matter, so this test can fail.
+    prices.loc[prices["Interval Start"] == day - pd.Timedelta(hours=6), "SPP"] += 500
+    assert not np.allclose(honest, forecast())
 
 
 def raw_month(first="2026-11-01", last="2026-11-02"):
