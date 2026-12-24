@@ -133,9 +133,11 @@ export async function mount(root) {
   function play() {
     find('.play').setAttribute('aria-label', 'Pause');
     find('.play').classList.add('playing');
+    let pressed = true; // you just pressed play, and nothing has moved yet
     playing = setTimeout(async function next() {
       const mine = playing;
-      const moved = await step();
+      const moved = await step(pressed);
+      pressed = false;
       if (playing !== mine) return; // paused while loading
       if (!moved) return pause();
       const speeds = motion.reduced ? CALM_SPEEDS : SPEEDS;
@@ -150,8 +152,9 @@ export async function mount(root) {
     find('.play').classList.remove('playing');
   }
 
-  // Move on one hour, into the next month when this one ends.
-  async function step() {
+  // Move on one hour, into the next month when this one ends. Playing stops when there are
+  // no hours left. If you press play there, the month starts over.
+  async function step(pressed) {
     const next = monthAfter(monthOf(month.hours[at]));
     const more = index.months.includes(next);
     if (at + 1 < month.hours.length) {
@@ -159,7 +162,9 @@ export async function mount(root) {
       show([month, weather], at + 1);
       return true;
     }
-    return more && goTo(next, () => 0);
+    if (more) return goTo(next, () => 0);
+    if (pressed) show([month, weather], 0);
+    return pressed;
   }
 
   function listSpeeds() {
