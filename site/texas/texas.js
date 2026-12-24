@@ -22,8 +22,10 @@ let texas = null; // built the first time a tab asks for it
 
 export async function openTexas() {
   if (!stage.scene) throw new Error("This part needs 3D graphics, and they're turned off in this browser.");
-  // The map still works without the weather, or the lines between the zones that match.
-  const files = [loadIndex(), loadTexas(), orElse(loadWeatherPlaces(), []), orElse(loadMatches(), { lines: [] })];
+  // The map still works without the weather, or the lines between the zones that match. But it's
+  // built only once, so those two files get a second try.
+  const tryTwice = (load, instead) => orElse(load().catch(load), instead);
+  const files = [loadIndex(), loadTexas(), tryTwice(loadWeatherPlaces, []), tryTwice(loadMatches, { lines: [] })];
   const [index, shapes, places, matches] = await Promise.all(files);
   texas ??= build(index.zones, shapes, places, matches.lines);
   return texas;
