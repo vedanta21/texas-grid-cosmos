@@ -9,8 +9,8 @@ import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
-  describeDay, describeGaps, describeLive, describeMiss, describeMode, describeScore, describeTest, describeWait,
-  describeWorst, explainHour, nameHour, signed,
+  describeBattery, describeBatteryRules, describeDay, describeGaps, describeLive, describeMiss, describeMode,
+  describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour, signed,
 } from './words.js';
 
 const PAGE = /* html */ `
@@ -73,6 +73,18 @@ const PAGE = /* html */ `
           and one week earlier.
         </p>
         <p class="graded"></p>
+      </div>
+      <div class="scores"></div>
+    </section>
+
+    <section class="worth split">
+      <div>
+        <h2>What it's worth</h2>
+        <p>
+          A battery makes money by buying power in cheap hours and selling it in expensive ones. The better it knows
+          which hours those will be, the more it makes.
+        </p>
+        <p class="rules small"></p>
       </div>
       <div class="scores"></div>
     </section>
@@ -301,6 +313,7 @@ export async function mount(root) {
   // --- The record and the worst misses ---
 
   showRecord(find('.record'), bot);
+  showWorth(find('.worth'), bot.test.battery);
 
   const farthest = Math.max(...bot.test.worst.flatMap(({ forecast, real }) => [forecast, real]));
   for (const worst of bot.test.worst) {
@@ -387,14 +400,36 @@ function showRecord(section, { test, live }) {
   if (live.days.length) add('Live forecasts', describeLive(live), live.scores);
 }
 
-function scoreLines(score, longest) {
+const NAMES = {
+  perfect: 'Perfect forecast',
+  bot: 'Polaris',
+  typical: 'Typical price',
+  yesterday: "Yesterday's price",
+  last_week: "Last week's price",
+};
+
+function scoreLines({ bot, yesterday, last_week }, longest) {
+  return drawLines({ bot, yesterday, last_week }, longest, formatPrice);
+}
+
+function drawLines(amounts, longest, write) {
   const list = document.createElement('ul');
-  for (const [key, name] of [['bot', 'Polaris'], ['yesterday', "Yesterday's price"], ['last_week', "Last week's price"]]) {
+  for (const [key, amount] of Object.entries(amounts)) {
     const line = document.createElement('li');
     if (key === 'bot') line.className = 'own';
-    line.style.setProperty('--to', `${(score[key] / longest) * 100}%`);
-    line.innerHTML = `<span>${name}</span><span class="track"><i></i>${key === 'bot' ? STAR : '<b></b>'}<strong>${formatPrice(score[key])}</strong></span>`;
+    line.style.setProperty('--to', `${(Math.max(0, amount) / longest) * 100}%`);
+    line.innerHTML = `<span>${NAMES[key]}</span><span class="track"><i></i>${key === 'bot' ? STAR : '<b></b>'}<strong>${write(amount)}</strong></span>`;
     list.append(line);
   }
   return list;
+}
+
+// The dollars a battery makes with each forecast. Unlike the misses above, longer is better.
+function showWorth(section, battery) {
+  const { perfect, bot, typical, yesterday, last_week } = battery.made;
+  section.querySelector('.rules').textContent = describeBatteryRules(battery);
+  const words = document.createElement('p');
+  words.textContent = describeBattery(battery);
+  const lines = drawLines({ perfect, bot, typical, last_week, yesterday }, perfect, (amount) => formatPrice(amount, true));
+  section.querySelector('.scores').append(words, lines);
 }

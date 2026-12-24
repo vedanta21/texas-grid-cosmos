@@ -201,6 +201,25 @@ export function describeTest({ first, last, scores, zones }) {
   );
 }
 
+// What the forecasts were worth to a battery that buys low and sells high.
+export function describeBattery({ made }) {
+  const { perfect, bot, ...guesses } = made;
+  const ahead = bot - Math.max(...Object.values(guesses));
+  const dollars = (amount) => formatPrice(amount, true);
+  return (
+    `Going by Polaris, it would have made ${dollars(bot)} in a year. That's ${Math.round((100 * bot) / perfect)}% of what a ` +
+    `perfect forecast could make, and ${dollars(Math.abs(ahead))} ${ahead < 0 ? 'less' : 'more'} than the best simple guess.`
+  );
+}
+
+export function describeBatteryRules({ days, hours, kept }) {
+  return (
+    `The battery is simulated. It moves 1 megawatt, holds ${hours} hours of power and loses ${Math.round(100 * (1 - kept))}% on the way. ` +
+    `It planned ${days} days of the test year from what was known by 10 AM the day before, then got the real prices. ` +
+    `The dollars are for one battery in the average zone.`
+  );
+}
+
 export function describeLive({ days, scores }) {
   if (days.length === 0) return '';
   if (!scores) {

@@ -18,6 +18,7 @@ from battery import (
     plan_day,
     run_batteries,
 )
+from export_bot_data import battery_money
 from live_record import hours_in
 from prices import TEXAS_TIME
 
@@ -134,3 +135,12 @@ def test_one_blank_hour_drops_that_day_for_everyone(planner):
 def test_one_missing_row_drops_that_day_too():
     table = full_days("2026-07-01", "2026-07-02").drop(index=5)
     assert keep_whole_days(table)["Day"].dt.day.unique().tolist() == [2]
+
+
+def test_the_site_gets_whole_dollars_and_counts_only_whole_days():
+    table = full_days("2026-07-01", "2026-07-02").drop(index=5)  # the first day is missing an hour
+    late = table["Interval Start"].dt.hour >= 18
+    table.loc[late, ["SPP", "Forecast"]] = 100.0  # only the real prices and the bot see the evening peak
+    result = battery_money(table)
+    assert result["days"] == 1
+    assert result["made"] == {"perfect": 129, "bot": 129, "yesterday": 0, "last_week": 0, "typical": 0}  # 2 x (100 - 30 / 0.85)

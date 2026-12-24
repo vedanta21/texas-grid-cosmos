@@ -6,8 +6,8 @@ import { test } from 'node:test';
 
 import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
-  describeDay, describeGaps, describeLive, describeMiss, describeMode, describeScore, describeTest, describeWait,
-  describeWorst, explainHour, nameHour,
+  describeBattery, describeBatteryRules, describeDay, describeGaps, describeLive, describeMiss, describeMode,
+  describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
 
 // Effects in the order the files use: recent prices, temperature, wind, day of the
@@ -382,4 +382,15 @@ test('every blank forecast in March is explained by the clocks', { skip: missing
     }
   }
   assert.deepEqual(explained, ['2026-03-09', '2026-03-10', '2026-03-15']);
+});
+
+test('the battery says how far ahead or behind Polaris is', () => {
+  const made = { perfect: 40000, bot: 30000, yesterday: 20000, last_week: 25000, typical: 24000 };
+  assert.equal(
+    describeBattery({ made }),
+    "Going by Polaris, it would have made $30,000 in a year. That's 75% of what a perfect forecast could make, and " +
+      '$5,000 more than the best simple guess.',
+  );
+  assert.match(describeBattery({ made: { ...made, typical: 31000 } }), /\$1,000 less than the best simple guess/);
+  assert.match(describeBatteryRules({ days: 362, hours: 2, kept: 0.85 }), /holds 2 hours of power and loses 15% on the way/);
 });

@@ -24,6 +24,7 @@ python3 -m venv .venv
 .venv/bin/python inputs.py
 .venv/bin/python choose_settings.py
 .venv/bin/python bot_report.py
+.venv/bin/python battery.py
 .venv/bin/python -m pytest
 ```
 
@@ -46,7 +47,7 @@ refused. Running it again changes nothing.
 - **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
   and warmer as its power gets more expensive. Click one to see its whole day.
 - **Bot** puts Polaris's forecast next to the real price for any day, says why it
-  predicted that, and lists its worst misses.
+  predicted that, lists its worst misses and shows what its forecasts are worth to a battery.
 - **Trading Floor** is a market-making game on a hidden past day, against Polaris.
 - **Prediction Market** is play-money betting on hidden past days, against Polaris.
 - **Planner** finds the cheapest hours of a day to run something.
@@ -108,6 +109,9 @@ hours for all three. Expensive hours are the top 5% in each zone.
   days later. Nothing was filled in.
 - Its settings were chosen on the year before (`choose_settings.py`), and nothing was
   changed after seeing these results.
+- In dollars, a simulated 1 MW battery that goes by Polaris would have made $30,643 in the
+  year, or 82% of what a perfect forecast could make. The best simple guess, the typical
+  price at each hour, would have made $25,616 (`battery.py`).
 - Trained on shuffled prices, it misses by 17.49, and guessing their average misses by
   16.94. With nothing to learn it's no better than the average, as it should be.
 - Expensive hours are still hard. Its worst was 7 AM on January 26, 2026, in a winter

@@ -16,6 +16,7 @@ import math
 import pandas as pd
 
 from bot import INPUT_GROUPS, TEST_END, TEST_START
+from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries, summarize
 from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
 from live_record import deadline_for
 from places import CITIES
@@ -133,6 +134,18 @@ def scores(table):
     }
 
 
+def battery_money(test):
+    """The dollars a battery makes in a year when it goes by each forecast. See battery.py."""
+    made = run_batteries(keep_whole_days(test))
+    dollars = summarize(made)["Dollars"].round().astype(int).tolist()
+    return {
+        "days": int(made["Day"].nunique()),
+        "hours": HOURS_OF_STORAGE,
+        "kept": KEPT,
+        "made": dict(zip(["perfect", "bot", "yesterday", "last_week", "typical"], dollars, strict=True)),
+    }
+
+
 def summary(replays, live, prices, months):
     """What the site says about the bot's record. Replays and live never mix."""
     in_test = replays["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
@@ -159,6 +172,7 @@ def summary(replays, live, prices, months):
             "first": TEST_START,
             "last": TEST_END,
             "scores": scores(test),
+            "battery": battery_money(test),
             "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
             "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
             "worst": [

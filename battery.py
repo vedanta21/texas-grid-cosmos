@@ -87,6 +87,7 @@ def keep_whole_days(table):
     example, some hours have no price from a day or a week earlier.
     """
     filled = table.dropna(subset=list(PLANNERS))
+    filled = filled.assign(Day=filled["Interval Start"].dt.tz_localize(None).dt.normalize())
     found = filled.groupby(["Location", "Day"])["Day"].transform("size")
     needed = filled["Day"].map({day: len(hours_in(day.tz_localize(TEXAS_TIME))) for day in filled["Day"].unique()})
     return filled[found == needed]
@@ -107,8 +108,7 @@ def load_test_year():
     forecasts = pd.read_csv(FORECASTS_FILE)
     forecasts["Interval Start"] = pd.to_datetime(forecasts["Interval Start"], utc=True).dt.tz_convert(TEXAS_TIME)
     table = add_simple_guesses(forecasts, load_prices())
-    table["Day"] = table["Interval Start"].dt.tz_localize(None).dt.normalize()
-    return table[table["Day"].between(TEST_START, TEST_END)]
+    return table[table["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)]
 
 
 def summarize(made):
