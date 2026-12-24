@@ -11,6 +11,8 @@ warnings.filterwarnings("ignore", "The 'generic' unit for NumPy timedelta", Depr
 DATA_DIR = Path(__file__).parent / "data"
 PRICES_FILE = DATA_DIR / "dam_prices.csv"
 WEATHER_FILE = DATA_DIR / "weather_forecasts.csv"
+POWER_FILE = DATA_DIR / "power.csv"  # what Texas really used, and what wind and sun really gave
+POWER_FORECASTS_FILE = DATA_DIR / "power_forecasts.csv"  # what power.py expected of them
 URI_FILE = DATA_DIR / "uri_prices.csv"  # February 2021, for the website only
 REALTIME_FILE = DATA_DIR / "realtime_prices.csv"  # for comparing only; Polaris never sees them
 FIRST_YEAR = 2024
@@ -23,6 +25,17 @@ def load_prices():
 
 def load_weather():
     return read_with_times(WEATHER_FILE, ["Interval Start"])
+
+
+def load_power():
+    return read_with_times(POWER_FILE, ["Interval Start"])
+
+
+def load_power_forecasts():
+    made_from = max(path.stat().st_mtime for path in (WEATHER_FILE, POWER_FILE))
+    if not POWER_FORECASTS_FILE.exists() or POWER_FORECASTS_FILE.stat().st_mtime < made_from:
+        raise SystemExit("There's newer weather or newer power readings. Run this first: .venv/bin/python power.py")
+    return read_with_times(POWER_FORECASTS_FILE, ["Interval Start", "Known At"])
 
 
 def load_realtime():

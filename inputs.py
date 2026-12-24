@@ -28,6 +28,10 @@ PUBLISHING_TIME = pd.Timedelta(hours=7)
 COLD_BELOW = [50, 32]
 HEAT_ABOVE = [75, 95]
 
+# The plants that burn fuel are used cheapest first, so the last gigawatts cost the most.
+# Count how far the leftover demand is past each of these marks, in gigawatts.
+LEFTOVER_ABOVE = [30, 40, 50, 60]
+
 # These come from the calendar, so they are always known.
 CALENDAR_INPUTS = [
     "hour", "weekday", "month", "monday", "saturday", "sunday", "year_wave_1", "year_wave_2",
@@ -51,8 +55,19 @@ def deadline(hours):
     return day_before_at(hours, "10:00")
 
 
-def build_inputs(prices, weather, market=TEXAS):
-    """Return two tables with matching rows: the inputs, and when each was known."""
+def degrees_past(place, temperature, cold_below=COLD_BELOW, heat_above=HEAT_ABOVE):
+    """How far each temperature is past every mark, like 5 past the mark at 32 for 27 °F."""
+    cold = {f"{place}_cold_below_{mark}": (mark - temperature).clip(lower=0) for mark in cold_below}
+    hot = {f"{place}_heat_above_{mark}": (temperature - mark).clip(lower=0) for mark in heat_above}
+    return cold | hot
+
+
+def build_inputs(prices, weather, market=TEXAS, power=None):
+    """Return two tables with matching rows: the inputs, and when each was known.
+
+    power is what power.py expects of demand, wind power and solar power. Only trial.py
+    gives it. Without it, the inputs made from it are left out.
+    """
     zones = load_zones_only(prices)
     hours = zones["Interval Start"]
     # ERCOT posts a day's prices by about 1:30 PM the day before.
@@ -129,11 +144,24 @@ def build_inputs(prices, weather, market=TEXAS):
         inputs[f"{side}_sunshine"] = total.reindex(day).to_numpy() / 1000
         known_at[f"{side}_sunshine"] = whole_day_known.where(inputs[f"{side}_sunshine"].notna())
 
+    # What Polaris expects of demand, wind power and solar power, for all of Texas (power.py).
+    # Plants that burn fuel make most of what's left of demand after wind and sun.
+    power_names = []
+    if power is not None:
+        expected = power.set_index("Interval Start").reindex(hours).set_axis(zones.index)
+        inputs["demand"] = expected["Demand"]
+        inputs["wind_power"] = expected["Wind Power"]
+        inputs["solar_power"] = expected["Solar Power"]
+        inputs["leftover_demand"] = expected["Demand"] - expected["Wind Power"] - expected["Solar Power"]
+        power_names = ["demand", "wind_power", "solar_power", "leftover_demand"]
+        for name in power_names:
+            known_at[name] = expected["Known At"].where(inputs[name].notna())
+
     # The same forecasts for the day before, known a day sooner. They tell the bot
     # whether it's getting warmer, windier or sunnier than when yesterday's prices were set.
     names = [
         "city_temperature", "city_wind", *(f"{area.lower()}_wind" for area, _, _ in market.wind_areas),
-        statewide, *(f"{side}_sunshine" for side in market.sun_places),
+        statewide, *(f"{side}_sunshine" for side in market.sun_places), *power_names,
     ]
     clock = zones[["Interval Start", "Location"]]
     values = same_hour_earlier(clock.join(inputs[names]), 1, names)
@@ -144,12 +172,14 @@ def build_inputs(prices, weather, market=TEXAS):
 
     # Known as soon as the temperature forecast is.
     for place in ("city", market.name):
-        temperature = inputs[f"{place}_temperature"]
-        past = {f"{place}_cold_below_{mark}": mark - temperature for mark in COLD_BELOW}
-        past |= {f"{place}_heat_above_{mark}": temperature - mark for mark in HEAT_ABOVE}
-        for name, degrees in past.items():
-            inputs[name] = degrees.clip(lower=0)
+        for name, degrees in degrees_past(place, inputs[f"{place}_temperature"]).items():
+            inputs[name] = degrees
             known_at[name] = known_at[f"{place}_temperature"]
+    if power is not None:
+        for name in ("leftover_demand", "day_before_leftover_demand"):
+            for mark in LEFTOVER_ABOVE:
+                inputs[f"{name}_above_{mark}"] = (inputs[name] - mark).clip(lower=0)
+                known_at[f"{name}_above_{mark}"] = known_at[name]
 
     return inputs, known_at
 

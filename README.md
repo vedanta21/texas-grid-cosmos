@@ -114,6 +114,12 @@ one for its cleanest hours. The bot doesn't use them yet,
 because there isn't enough history to learn from. After a week, ERCOT only has them in an
 archive that needs an account, so don't delete `data/grid_forecasts.csv`.
 
+What Texas really used, and what wind and sun really gave, are ERCOT's own hourly readings,
+from the [U.S. Energy Information Administration](https://www.eia.gov/electricity/gridmonitor/)
+(December 2026). Only `trial.py` uses them, and only when they're at least five days old. The
+same files hold a "day-ahead" demand forecast, and nothing here uses it: on the three days
+checked, it was the one ERCOT put out at 2:30 PM, after the auction had closed.
+
 Map lines come from the US Census Bureau's 2025
 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html).
 The site is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
@@ -161,7 +167,8 @@ hours for all three. Expensive hours are the top 5% in each zone.
 - Its settings were chosen on the year before (`choose_settings.py`), never on this one.
 - This is the second Polaris graded on this year. The first missed by 11.86. Sunshine, the
   temperature across all of Texas and the three memories came later, and each is here because
-  it helped on the year before, where the miss went from 8.30 to 7.94.
+  it helped on the year before, where the miss went from 8.30 to 7.94. A third was graded too,
+  and turned down (see "A new version" below).
 - Most of what they gained on this year is one winter storm. Without January 23 to 31, the
   miss went from 6.90 to 6.53, or 5%.
 - Each forecast has a likely range that should hold the real price 80% of the time. It held
@@ -195,6 +202,30 @@ hours for all three. Expensive hours are the top 5% in each zone.
   16.97. With nothing to learn it's no better than the average, as it should be.
 - Expensive hours are still hard. Its worst was 8 PM on January 26, 2026, in a winter
   storm: it said $2,488 in the Rayburn zone, and the price was $407.
+
+### A new version, waiting for its test
+
+Wind and sun get used first, and plants that burn fuel make most of the rest. The more they
+have to make, the higher the price. So `trial.py` holds a version of Polaris that sees tomorrow
+in two ways: the weather forecast itself, and what that weather should do to demand, wind power
+and solar power, which `power.py` forecasts. It averages the two.
+
+- Its first try failed. On the year for choosing settings it missed by 7.48, against 7.94 for
+  Polaris. On the test year it missed by 12.13, against 10.62, so it didn't replace Polaris.
+- One day did that. The new version was closer on 64% of the test year's days, but on January
+  26 it said $8,233 for an hour that cost $2,003. That storm was colder than any it had learned
+  from, and past the edge of what it knows, its forecasts grow by multiplying.
+- A larger penalty keeps it calmer. Over both years together, it then misses by 8.57, against
+  9.28 for Polaris. But that penalty was picked after seeing both years, so this isn't a test.
+- Only new days can be one. So the new version was fixed on December 24, 2026, and `trial.py`
+  grades both on every day from December 26 to March 31, 2027. If it misses by less, it
+  replaces Polaris.
+
+```
+.venv/bin/python download_power.py
+.venv/bin/python power.py
+.venv/bin/python trial.py
+```
 
 ### Does it work outside Texas?
 

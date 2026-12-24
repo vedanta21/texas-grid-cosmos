@@ -106,13 +106,21 @@ def train(inputs, prices, names, penalty):
     # is tiny, and dividing by it would turn one freezing day into a huge number.
     # They are measured in degrees, so scale them like the temperature.
     for i, name in enumerate(names):
-        if "_cold_below_" in name or "_heat_above_" in name:
-            place = name.split("_")[0]
-            spread[i] = spread[names.index(f"{place}_temperature")]
+        whole = measured_from(name)
+        if whole:
+            spread[i] = spread[names.index(whole)]
     spread[spread == 0] = 1  # an input that never changed
 
     intercept, weights = fit((inputs - middle) / spread, prices, penalty)
     return middle, spread, intercept, weights
+
+
+def measured_from(name):
+    """For an input that counts from a mark, the input it was made from. Otherwise None."""
+    for ending, whole in [("_cold_below_", "_temperature"), ("_heat_above_", "_temperature"), ("_above_", "")]:
+        if ending in name:
+            return name.split(ending)[0] + whole
+    return None
 
 
 def forecast(model, inputs):
