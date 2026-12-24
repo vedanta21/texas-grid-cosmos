@@ -107,8 +107,9 @@ export function createView() {
   });
 
   // How far back to stand so all of Texas fits in the free part of the screen.
+  // Home has no labels or controls to leave room for, so it can fill more.
   function fittingDistance() {
-    const perUnit = Math.min(free().width / 12.4, free().height / 9.2); // pixels for each map unit
+    const perUnit = Math.min(free().width / 12.4, free().height / (rocking ? 7.4 : 9.2)); // pixels for each map unit
     return size.height / perUnit / (2 * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2))) + 1.5;
   }
 
@@ -259,6 +260,8 @@ export function createView() {
       scrolled = pixels;
       changed = true;
     },
+
+    pixelsPerUnit: () => size.height / (2 * seat.radius * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2))),
 
     // 1 when all of Texas shows, less when you zoom in.
     closeness: () => seat.radius / fittingDistance(),

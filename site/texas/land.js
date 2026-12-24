@@ -196,7 +196,7 @@ export function addBorder(group, texas, { screen, strength, width }) {
 }
 
 export function addConstellation(group, texas, { screen, strength, width, drawn, pixelRatio }) {
-  const ring = simplify(mainland(texas), 0.17);
+  const ring = simplify(withoutInlets(mainland(texas)), 0.21);
   const segments = ringSegments(ring);
   const lines = lineMesh(segments, { screen, strength, width, drawn, tint: color('--starlight') });
   lines.renderOrder = 2;
@@ -213,29 +213,39 @@ export function addConstellation(group, texas, { screen, strength, width, drawn,
 
 // Dust along the border, and dust that fills the shape. The second kind belongs to
 // the constellation and fades out as it turns into the map.
+const GRAINS = 5200; // along the border, and as many again inside it
+
 export function addDust(group, texas, { map, strength, pixelRatio }) {
   const random = seededRandom(254);
   const bell = () => (random() + random() + random() + random() - 2) / 0.58; // close to a normal curve
   const list = [];
 
+  // Walk along the border, dropping a grain every so often. Picking its little segments
+  // by chance instead would pile the grains up wherever a river makes it jagged.
   const edges = texas.outline.flatMap(ringSegments);
-  for (let i = 0; i < 5200; i++) {
-    const { from, to } = edges[Math.floor(random() * edges.length)];
-    const share = random();
-    const away = Math.abs(bell()) * 0.13;
-    const angle = random() * Math.PI * 2;
-    list.push({
-      position: [
-        from[0] + (to[0] - from[0]) * share + Math.cos(angle) * away,
-        bell() * 0.02,
-        from[2] + (to[2] - from[2]) * share + Math.sin(angle) * away,
-      ],
-      size: 1 + random() * 0.7, light: 0.40 * Math.exp(-away * 5) * (0.2 + random()), along: 0, inside: 0,
-    });
-  }
+  const lengths = edges.map(({ from, to }) => Math.hypot(to[0] - from[0], to[2] - from[2]));
+  const apart = lengths.reduce((sum, length) => sum + length, 0) / GRAINS;
+  let next = 0; // how far into this segment the next grain falls
+  edges.forEach(({ from, to }, i) => {
+    for (; next < lengths[i]; next += apart * 2 * random()) {
+      const share = next / lengths[i];
+      const away = Math.abs(bell()) * 0.13;
+      const angle = random() * Math.PI * 2;
+      list.push({
+        position: [
+          from[0] + (to[0] - from[0]) * share + Math.cos(angle) * away,
+          bell() * 0.02,
+          from[2] + (to[2] - from[2]) * share + Math.sin(angle) * away,
+        ],
+        size: 1 + random() * 0.7, light: 0.4 * Math.exp(-away * 5) * (0.2 + random()), along: 0, inside: 0,
+      });
+    }
+    next -= lengths[i];
+  });
 
   const ring = simplify(mainland(texas), 0.05);
-  while (list.length < 5200 + 5200) {
+  const onBorder = list.length;
+  while (list.length < onBorder + GRAINS) {
     const x = (random() - 0.5) * 12;
     const y = (random() - 0.5) * 12;
     if (!isInside(ring, x, y)) continue;
@@ -268,7 +278,9 @@ function pointCloud(list, { strength, drawn, pixelRatio, map = { value: 0 } }) {
         void main() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = size * pixelRatio;
-          glow = light * strength * smoothstep(along, along + 0.02, drawn + 0.02) * (1.0 - inside * map);
+          // On the map, dust stays well below the price stars.
+          float quieter = 1.0 - map * mix(0.5, 1.0, inside);
+          glow = light * strength * smoothstep(along, along + 0.02, drawn + 0.02) * quieter;
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 color;
@@ -287,6 +299,25 @@ function pointCloud(list, { strength, drawn, pixelRatio, map = { value: 0 } }) {
 
 // Texas without its islands
 const mainland = (texas) => texas.outline.reduce((longest, ring) => (ring.length > longest.length ? ring : longest));
+
+// Close narrow inlets and leave out thin islands, which would tangle the lines. From
+// each point, look ahead for one that's close by but a long walk along the coast, and
+// jump straight to it.
+export function withoutInlets(ring, mouth = 0.34, longest = 9) {
+  const distance = ([x1, y1], [x2, y2]) => Math.hypot(x2 - x1, y2 - y1);
+  const kept = [];
+  for (let i = 0; i < ring.length; i++) {
+    kept.push(ring[i]);
+    let walked = 0;
+    let jump = i + 1;
+    for (let j = i + 1; j < ring.length && walked < longest; j++) {
+      walked += distance(ring[j - 1], ring[j]);
+      if (walked > mouth * 3 && distance(ring[i], ring[j]) < mouth) jump = j;
+    }
+    i = jump - 1; // the loop adds 1
+  }
+  return kept;
+}
 
 // Keep only the corners that matter. Draw a straight line from one end to the
 // other. If some point strays further than the limit, keep the one that strays

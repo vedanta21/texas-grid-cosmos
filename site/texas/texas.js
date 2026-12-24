@@ -96,7 +96,7 @@ function build(zones, shapes) {
       star.uniforms.light.value = star.lit * shown;
       star.face.position.y = height;
       const face = star.face.material.uniforms;
-      face.size.value = (0.42 + glow * 0.95) * breath;
+      face.size.value = (0.42 + glow * 0.95) * breath * (1.35 - 0.35 * now.map);
       face.sharp.value = star.sharp;
       face.under.value = THREE.MathUtils.smoothstep(-star.level, 0, 0.25);
       star.post.material.uniforms.height.value = height;
@@ -158,7 +158,7 @@ function build(zones, shapes) {
       map.value = now.map * now.presence;
       strength.border.value = 0.34 * now.map * shown;
       strength.constellation.value = 0.75 * (1 - now.map) * shown;
-      strength.dust.value = shown;
+      strength.dust.value = shown * Math.min(1, Math.max(0.25, view.pixelsPerUnit() / 62)); // thinner on a small Texas
       return moveStars(seconds) || busy;
     },
 

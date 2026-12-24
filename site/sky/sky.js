@@ -46,9 +46,10 @@ const slide = { x: 0, y: 0 }; // the map's own turning and tilting
 
 // Settings that ease toward a goal instead of jumping. The page starts in the dark:
 // dawn brings out the far stars, and spread lets the nebula breathe outward.
-const now = { crimson: 0, across: 0, up: 0, reach: 1, hollow: 1, light: 0, stars: 1, dim: 0, dawn: 0, spread: 0 };
+const now = { crimson: 0, across: 0, up: 0, reach: 1, hollow: 1, light: 0, clearX: 0, clearY: 0, clearFrom: -1, stars: 1, dim: 0, dawn: 0, spread: 0 };
 const goal = { ...now };
 let breath = null;
+let place = null; // the tab the nebula is placed for
 
 export function startSky(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -68,6 +69,7 @@ export function startSky(canvas) {
     renderer.setSize(width, height, false);
     aspect.value = width / height;
     setQuality(quality);
+    if (place) setPlace(place); // a turned phone needs a different one
     for (const part of parts) part.resize?.(stage.size);
     redraw();
   };
@@ -118,8 +120,11 @@ export function setMood(share) {
 
 // Move the nebula to where it belongs behind a tab: 'home', 'cosmos' or 'pages'.
 export function setPlace(name) {
-  const [across, up, reach, hollow, light] = numbers(`--sky-at-${name}`);
-  aim({ across, up, reach, hollow, light, stars: name === 'pages' ? 0.55 : 1, dim: 0 });
+  place = name;
+  const tall = stage.size.height > stage.size.width * 1.2;
+  const [across, up, reach, hollow, light, stars, clearX = 0, clearY = 0, clearFrom = -1] =
+    numbers(name === 'home' && tall ? '--sky-at-home-tall' : `--sky-at-${name}`);
+  aim({ across, up, reach, hollow, light, stars, clearX, clearY, clearFrom, dim: 0 });
 }
 
 // Dim the sky while words scroll over it. 1 is as dim as it gets.
@@ -196,11 +201,13 @@ function frame(time) {
   shift.value.x += (slide.x - pointer.x * strength - shift.value.x) * (stage.motion.reduced ? 1 : follow);
   shift.value.y += (slide.y - pointer.y * strength - shift.value.y) * (stage.motion.reduced ? 1 : follow);
 
-  const { crimson, spread, cloudLight, place } = clouds.uniforms;
+  const { crimson, spread, cloudLight, bandLight, place, clear } = clouds.uniforms;
   crimson.value = stage.mood.value = now.crimson;
   spread.value = now.spread;
   cloudLight.value = now.light * (1 - 0.8 * now.dim) * number('--sky-clouds');
+  bandLight.value = now.dawn * (1 - 0.5 * now.dim) * number('--sky-band');
   place.value.set(now.across, now.up, now.reach, now.hollow);
+  clear.value.set(now.clearX, now.clearY, now.clearFrom);
   stars.far.value = now.stars * (1 - 0.5 * now.dim) * now.dawn * number('--sky-stars');
   stars.dust.value = now.stars * (1 - now.dim) * now.dawn;
 

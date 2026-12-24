@@ -51,8 +51,12 @@
   --sky-shooting-star: 25 60; /* seconds between them, at least and at most */
 
   /* Where the nebula sits behind each tab, measured in screen heights from the
-     middle: across, up, how far it reaches, how wide its dark middle is, its light. */
-  --sky-at-home: 0.34 0.02 0.62 0.3 1;
-  --sky-at-cosmos: 0 0.05 0.95 0.55 0.6;
-  --sky-at-pages: 0.75 0.3 0.6 0.1 0.35;
+     middle: across, up, how far it reaches, how wide its dark middle is, its light.
+     Then the light of the far stars, which is lower on the map so that nothing
+     outshines a price. Home adds three more, which keep one side dark for its words:
+     the direction that stays lit (1 0 is right, 0 1 is up) and where the dark ends. */
+  --sky-at-home: 0.46 0.02 0.7 0.28 1.1 1 1 0 -0.06;
+  --sky-at-home-tall: 0 0.28 0.42 0.15 1 1 0 1 -0.02; /* on a phone */
+  --sky-at-cosmos: 0 0.05 0.95 0.55 0.6 0.62;
+  --sky-at-pages: 0.75 0.3 0.6 0.1 0.35 0.55;
 }

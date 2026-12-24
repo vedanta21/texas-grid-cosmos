@@ -46,6 +46,7 @@ const paint = /* glsl */ `
   uniform float spread;    // the opening grows this from 0 to 1
   uniform vec3 breath;     // extra light: emerald, crimson, how much
   uniform vec4 place;      // across, up, reach, hollow
+  uniform vec3 clear;      // the lit direction, and where the dark side for words ends
   uniform vec3 emerald[3]; // deep, body, light
   uniform vec3 crimsons[3];
   ${NOISE}
@@ -99,6 +100,7 @@ const paint = /* glsl */ `
     float cloud = smoothstep(0.36, 0.76, here);
     float amount = cloud * (0.20 + lit * 1.75) * (0.20 + 1.55 * strands);
     amount *= around * hollow * cloudLight * spread * (1.0 + 0.55 * crimson * crimson);
+    amount *= smoothstep(0.0, 0.34, dot(p, clear.xy) - clear.z);
 
     // Crimson rolls in from the north, the way cold fronts reach Texas. Where it
     // would touch the emerald, it stays dark.
@@ -149,11 +151,12 @@ export function createClouds(scene, time) {
     time,
     folds: { value: number('--sky-folds') },
     cloudLight: { value: 0 },
-    bandLight: { value: number('--sky-band') },
+    bandLight: { value: 0 },
     crimson: { value: 0 },
     spread: { value: 1 },
     breath: { value: new THREE.Vector3() },
     place: { value: new THREE.Vector4() },
+    clear: { value: new THREE.Vector3(0, 0, -1) },
     emerald: { value: ['--emerald-deep', '--emerald', '--emerald-light'].map((name) => new THREE.Vector3(...color(name))) },
     crimsons: { value: ['--crimson-deep', '--crimson', '--crimson-light'].map((name) => new THREE.Vector3(...color(name))) },
   };
