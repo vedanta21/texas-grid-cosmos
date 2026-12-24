@@ -12,6 +12,7 @@ DATA_DIR = Path(__file__).parent / "data"
 PRICES_FILE = DATA_DIR / "dam_prices.csv"
 WEATHER_FILE = DATA_DIR / "weather_forecasts.csv"
 URI_FILE = DATA_DIR / "uri_prices.csv"  # February 2021, for the website only
+REALTIME_FILE = DATA_DIR / "realtime_prices.csv"  # for comparing only; Polaris never sees them
 FIRST_YEAR = 2024
 TEXAS_TIME = "US/Central"
 
@@ -22,6 +23,10 @@ def load_prices():
 
 def load_weather():
     return read_with_times(WEATHER_FILE, ["Interval Start"])
+
+
+def load_realtime():
+    return read_with_times(REALTIME_FILE, ["Interval Start"])
 
 
 def save_table(table, path):

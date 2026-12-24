@@ -1,6 +1,6 @@
 // The lines between the constellation's stars. Each joins two zones whose prices match
-// often, and the more often they match, the brighter the line. They belong to Home and
-// fade out as the constellation turns into the map.
+// often, and the more often they match, the brighter the line. Python picks them, in
+// matches.py. They belong to Home and fade out as the constellation turns into the map.
 
 import { color, number } from '../sky/look.js';
 import { lineMesh } from './land.js';

@@ -2,10 +2,10 @@
 // It's words, plus a few numbers read from the data so they can't go out of date.
 
 import { dayOf, formatDay, loadBot, loadIndex, loadMatches } from '../js/data.js';
-import { describeMatches } from '../js/matches.js';
 import { loadNow } from '../js/now.js';
 import { STAR } from '../js/polaris.js';
 import { formatPrice, GAP_AT_REST, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
+import { describeMatches, describeRealTime } from './words.js';
 
 const PAGE = /* html */ `
   <h1>About this site</h1>
@@ -38,6 +38,12 @@ const PAGE = /* html */ `
       <li>
         ERCOT matches them in one auction, and by about 1:30&nbsp;PM it posts a price for every hour of that
         day.
+      </li>
+      <li>
+        <div>
+          On the day itself, a second market sets a new price every 15 minutes, for the power people really
+          use. <span class="real-time"></span>
+        </div>
       </li>
       <li>
         Prices climb when cheap power runs short, as on freezing mornings and hot, still evenings, and
@@ -88,7 +94,7 @@ const PAGE = /* html */ `
     <h2>Limits</h2>
     <ul>
       <li class="misses" hidden></li>
-      <li>These are day-ahead prices. The real-time market, which settles what's really used, isn't here.</li>
+      <li>The map, the forecasts and the games all use the auction's day-ahead prices, not real-time ones.</li>
       <li>Polaris's weather forecasts cover just 11 places, a rough stand-in for a state this big.</li>
       <li>The games use play money and days that are over. Nothing here is advice about real money.</li>
       <li>
@@ -155,6 +161,7 @@ export async function mount(root) {
         `Polaris misses most when it matters most: by ${formatPrice(expensive.bot)} on average in the most ` +
         `expensive 5% of hours, against ${formatPrice(normal.bot)} in the rest.`;
       line.hidden = false;
+      root.querySelector('.real-time').textContent = describeRealTime(test.real_time);
     })),
     attempt(Promise.all([loadIndex(), loadMatches()]).then(([{ zones }, matches]) => {
       root.querySelector('.matches').textContent = describeMatches(zones, matches);

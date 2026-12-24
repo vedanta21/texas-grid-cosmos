@@ -17,13 +17,14 @@ import download_texas_map
 import export_site_data
 from download_grid import GRID_FILE
 from live_record import CHANCES_FILE, LIVE_FILE, RANGES_FILE
-from prices import PRICES_FILE, URI_FILE, WEATHER_FILE
+from prices import PRICES_FILE, REALTIME_FILE, URI_FILE, WEATHER_FILE
 
 SITE = export_site_data.SITE_DATA.parent
 SOURCES = {
     PRICES_FILE: "download_prices.py",
     WEATHER_FILE: "download_weather.py",
     URI_FILE: "download_uri_prices.py",
+    REALTIME_FILE: "download_realtime.py",
     download_texas_map.MAP_DIR / f"{download_texas_map.STATE_FILE}.zip": "download_texas_map.py",
     download_texas_map.MAP_DIR / f"{download_texas_map.COUNTY_FILE}.zip": "download_texas_map.py",
 }

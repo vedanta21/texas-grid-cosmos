@@ -24,6 +24,7 @@ python3 -m venv .venv
 .venv/bin/python score_report.py
 .venv/bin/python download_weather.py
 .venv/bin/python download_grid.py
+.venv/bin/python download_realtime.py
 .venv/bin/python inputs.py
 .venv/bin/python choose_settings.py
 .venv/bin/python bot_report.py
@@ -31,6 +32,7 @@ python3 -m venv .venv
 .venv/bin/python ranges.py
 .venv/bin/python spikes.py
 .venv/bin/python gap.py
+.venv/bin/python realtime.py
 .venv/bin/python -m pytest
 ```
 
@@ -96,6 +98,10 @@ Prices from 2024 through today come from ERCOT through [gridstatus](https://gith
 and are saved in `data/`, which isn't committed. February 2021, the month of
 Winter Storm Uri, has its own file that only the map uses. The model never sees it.
 
+Real-time prices, set every 15 minutes on the day itself, come from ERCOT's yearly files,
+averaged to whole hours by `download_realtime.py`. They're only for comparing. The model
+never sees them either.
+
 Forecasts of temperature, wind and sunshine for 11 places come from [Open-Meteo](https://open-meteo.com) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to Texas time.
 They are the values forecast 48 hours ahead, so they were known before the deadline.
@@ -150,6 +156,14 @@ hours for all three. Expensive hours are the top 5% in each zone.
   early afternoon and $3 to $5 dearer at night. A model trained on that gap misses it by $7.11.
   Subtracting Polaris's two forecasts misses by $7.90, and going by the day before misses by
   $11.72. When the gap is $2 or more, it gets the cheaper side right 91% of the time (`gap.py`).
+- The auction is itself a guess at the real-time price, which is set on the day. From December
+  24, 2025 to December 19, 2026, the auction's price missed it by $12.90 on average, Polaris by
+  $16.52, and the day before's auction price by $18.57. The year before, Polaris looked closer,
+  at $13.66 against $12.69. A model trained on real-time prices did about the same there,
+  $13.46, so there's only one Polaris (`realtime.py`).
+- The auction charged $2.57 more than real time on average, almost all of it from January 23 to
+  31. On January 26 it averaged $718, and real time came in at $161. Without those nine days,
+  the two averages are 3 cents apart.
 - The Prediction Market's odds hold up too. Asked every kind of question about every zone and
   day, 14,280 in all, Polaris was 80% sure on average and right 80% of the time (`games.py`).
 - In dollars, a simulated 1 MW battery that goes by Polaris would have made $31,163 in the

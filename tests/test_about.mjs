@@ -1,10 +1,10 @@
-// Tests for the lines between the stars on Home: the words, and a full recount of the
-// real ones from the price files.
+// Tests for the About tab's sentences, and a full recount of the lines between the stars
+// on Home from the price files.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { describeMatches } from '../site/js/matches.js';
+import { describeMatches, describeRealTime } from '../site/about/words.js';
 
 const FOLDER = new URL('../site/data/', import.meta.url);
 const missingData = !existsSync(new URL('matches.json', FOLDER)) && 'needs the exported site data';
@@ -16,6 +16,18 @@ test('the words name the best match and the worst one', () => {
   assert.equal(
     describeMatches(zones, matches),
     'The brightest joins Austin Energy and LCRA: in the year up to December 24, 2026, their prices were within $1 of each other in 76% of hours. The faintest joins LCRA and West, at 17%.',
+  );
+});
+
+test('the words compare the auction and Polaris with real time', () => {
+  const found = {
+    first: '2025-12-24', last: '2026-12-19', misses: { auction: 12.9, bot: 16.52, yesterday: 18.57 },
+    widest: { day: '2026-01-26', auction: 717.62, real: 161.4 },
+  };
+  assert.equal(
+    describeRealTime(found),
+    "Nobody sees all of it coming. On January 26, 2026, the auction's prices averaged $718, and real time came in at $161. " +
+      'From December 24, 2025 to December 19, 2026, the auction was off by $12.90 on average, and Polaris, which finishes before it, by $16.52.',
   );
 });
 

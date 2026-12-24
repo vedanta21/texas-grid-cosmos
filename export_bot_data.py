@@ -24,12 +24,13 @@ from live_record import deadline_for
 from places import CITIES
 from prices import TEXAS_TIME
 from ranges import PROMISE, add_ranges, held
+from realtime import grade_real_time
 from score import mean_absolute_error
 from score_report import mark_expensive
 from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -271,7 +272,7 @@ def gap_record(gaps, prices):
     }
 
 
-def summary(replays, live, gaps, prices, months):
+def summary(replays, live, gaps, real_time, prices, months):
     """What the site says about the bot's record. Replays and live never mix."""
     graded = keep_shared_hours(add_simple_guesses(replays, prices))
     in_test = graded["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
@@ -305,6 +306,7 @@ def summary(replays, live, gaps, prices, months):
             "range": range_record(test, around_yesterday),
             "spike": spike_record(replays, prices),
             "gap": gap_record(gaps, prices),
+            "real_time": grade_real_time(test, real_time),
             "battery": battery_money(test),
             "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
             "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
@@ -342,11 +344,11 @@ def check_games(trading, questions):
             raise ValueError("An answer must be true or false.")
 
 
-def export_bot(replays, live, live_chances, gaps, prices, trading, questions, folder):
+def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, questions, folder):
     months = month_files(choose_shown(replays, live), choose_chances(replays, live, live_chances), prices)
     check_games(trading, questions)
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")
-    save(summary(replays, live, gaps, prices, months), folder / "bot.json")
+    save(summary(replays, live, gaps, real_time, prices, months), folder / "bot.json")
     save({"schema_version": SCHEMA_VERSION, "days": trading}, folder / "trading.json")
     save({"schema_version": SCHEMA_VERSION, "questions": questions}, folder / "questions.json")
