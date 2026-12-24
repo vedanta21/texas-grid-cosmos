@@ -404,19 +404,24 @@
     background: var(--starlight);
   }
 
-  #legend .gap-key {
+  #legend :is(.gap-key, .weather-key) {
     display: flex;
     align-items: start;
     gap: 0.9rem;
     margin-top: 1rem;
   }
 
-  .gap-key svg {
+  :is(.gap-key, .weather-key) svg {
     flex: none;
     width: 4rem;
     fill: none;
     stroke: var(--emerald-light);
     stroke-width: 1.5;
+  }
+
+  .weather-key svg {
+    stroke: var(--muted);
+    stroke-width: 1;
   }
 
   #legend :is(.for-mouse, .for-touch) {
@@ -661,7 +666,7 @@
     pointer-events: none;
   }
 
-  .panel .note {
+  .panel :is(.weather, .note) {
     margin-top: 0.4rem;
     color: var(--muted);
   }

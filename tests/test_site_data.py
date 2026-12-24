@@ -14,9 +14,9 @@ import pytest
 
 from download_texas_map import MAP_DIR
 from download_grid import GRID_FILE, load_grid
-from export_site_data import JUMP_DAYS, export, load_uri_prices, map_point, newest_grid_day
+from export_site_data import JUMP_DAYS, export, export_weather, load_uri_prices, map_point, newest_grid_day
 from places import CITIES
-from prices import PRICES_FILE, URI_FILE, load_prices
+from prices import PRICES_FILE, URI_FILE, WEATHER_FILE, load_prices, load_weather
 from simple_guess import add_simple_guess
 
 if not (PRICES_FILE.exists() and URI_FILE.exists() and MAP_DIR.exists()):
@@ -145,6 +145,41 @@ def test_the_grid_file_is_the_newest_day_and_matches_the_real_file():
 
 def test_with_no_grid_forecasts_the_file_says_so():
     assert newest_grid_day(None)["day"] is None
+
+
+def test_the_maps_weather_matches_the_real_file(tmp_path):
+    export_weather(load_weather(), tmp_path)
+    index = json.loads((tmp_path / "weather.json").read_text())
+    real = {}
+    with open(WEATHER_FILE, newline="") as file:
+        for row in csv.DictReader(file):
+            real[row["Place"], datetime.fromisoformat(row["Interval Start"])] = row
+
+    names = {"temperature": "Temperature", "sun": "Sunshine", "wind": "Wind Speed", "wind_from": "Wind Direction"}
+    assert len(index["places"]) == 11
+    checked = 0
+    for month in [index["months"][0], "2024-11", "2026-03", index["months"][-1]]:  # the ends, and both clock changes
+        shown = json.loads((tmp_path / f"weather-{month}.json").read_text())
+        for i, code in enumerate(shown["hours"]):
+            hour = datetime.fromisoformat(f"{code[:13]}:00:00{code[13:]}:00")
+            for number, place in enumerate(index["places"]):
+                for key, column in names.items():
+                    # Sunshine is stamped at the end of its hour, and the rest at the start.
+                    row = real.get((place["name"], hour + timedelta(hours=key == "sun")), {})
+                    expected = float(row[column]) if row.get(column) else None
+                    found = shown[key][number][i]
+                    assert (found is None) == (expected is None), (place["name"], code, key)
+                    assert found is None or abs(found - expected) <= 0.5, (place["name"], code, key)
+                    checked += found is not None
+    assert checked > 90_000
+
+
+def test_weather_starts_with_the_first_forecast_and_never_shows_2021(tmp_path):
+    export_weather(load_weather(), tmp_path)
+    months = json.loads((tmp_path / "weather.json").read_text())["months"]
+    first = json.loads((tmp_path / "weather-2024-01.json").read_text())["hours"][0]
+    assert months[0] == "2024-01" and first == "2024-01-20T06-06"
+    assert sorted(path.stem for path in tmp_path.glob("weather-*")) == [f"weather-{month}" for month in months]
 
 
 def test_every_star_is_inside_texas(site):

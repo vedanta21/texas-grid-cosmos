@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { seededRandom } from '../js/random.js';
+import { SOFT } from '../js/weather.js';
 import { color } from '../sky/look.js';
 
 export const GLOWING = { blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true };
@@ -38,6 +39,23 @@ const LIGHT_POOLS = /* glsl */ `
   }
 `;
 
+// The sun's strength at any spot on the land, blended between the places with a
+// forecast just like js/weather.js does it.
+const SUNSHINE = /* glsl */ `
+  uniform vec2 sunPlace[SUNS];
+  uniform float sunLight[SUNS];
+  float sunAt(vec2 place) {
+    float light = 0.0, total = 0.0;
+    for (int i = 0; i < SUNS; i++) {
+      vec2 away = place - sunPlace[i];
+      float weight = 1.0 / pow(dot(away, away) + ${SOFT.toFixed(3)}, 2.0);
+      light += sunLight[i] * weight;
+      total += weight;
+    }
+    return light / total;
+  }
+`;
+
 const flat = /* glsl */ `
   varying vec3 world;
   void main() {
@@ -45,8 +63,8 @@ const flat = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 
-export function addLand(group, texas, light, map, mood) {
-  const defines = { STARS: light.starPlace.value.length };
+export function addLand(group, texas, light, sun, map, mood) {
+  const defines = { STARS: light.starPlace.value.length, SUNS: sun.sunPlace.value.length };
 
   const shapes = texas.outline.map((ring) => new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))));
   const glass = new THREE.Mesh(
@@ -61,6 +79,7 @@ export function addLand(group, texas, light, map, mood) {
         uniform vec3 crimson;
         ${NOISE}
         ${LIGHT_POOLS}
+        ${SUNSHINE}
         void main() {
           // Glass mirrors more of the sky the flatter you look at it. What it
           // mirrors is the nebula, so crimson comes in from the north here too.
@@ -71,10 +90,11 @@ export function addLand(group, texas, light, map, mood) {
           float line = mix(-0.25, 1.25, mood);
           vec3 sky = mix(emerald, crimson, step(south, line)) * smoothstep(0.0, 0.12, abs(south - line));
           vec3 light = vec3(0.012, 0.012, 0.017) + sky * mirror * ripple * ripple * 0.55 + lightAt(world.xz) * 0.24;
+          light += vec3(1.0, 0.97, 0.91) * sunAt(world.xz) * (0.35 + 0.65 * ripple) * 0.045;
           gl_FragColor = vec4(light * map, 0.74 * map);
         }`,
       uniforms: {
-        ...light, map, mood,
+        ...light, ...sun, map, mood,
         emerald: { value: new THREE.Vector3(...color('--emerald')) },
         crimson: { value: new THREE.Vector3(...color('--crimson')) },
       },
@@ -97,10 +117,12 @@ export function addLand(group, texas, light, map, mood) {
         varying vec3 world;
         uniform float map;
         ${LIGHT_POOLS}
+        ${SUNSHINE}
         void main() {
-          gl_FragColor = vec4((vec3(0.034, 0.033, 0.034) + lightAt(world.xz) * 0.20) * map, 1.0);
+          vec3 daylight = vec3(1.0, 0.97, 0.91) * sunAt(world.xz) * 0.11;
+          gl_FragColor = vec4((vec3(0.034, 0.033, 0.034) + lightAt(world.xz) * 0.20 + daylight) * map, 1.0);
         }`,
-      uniforms: { ...light, map },
+      uniforms: { ...light, ...sun, map },
       defines,
       ...GLOWING,
     }),
@@ -298,7 +320,7 @@ function pointCloud(list, { strength, drawn, pixelRatio, map = { value: 0 } }) {
 }
 
 // Texas without its islands
-const mainland = (texas) => texas.outline.reduce((longest, ring) => (ring.length > longest.length ? ring : longest));
+export const mainland = (texas) => texas.outline.reduce((longest, ring) => (ring.length > longest.length ? ring : longest));
 
 // Close narrow inlets and leave out thin islands, which would tangle the lines. From
 // each point, look ahead for one that's close by but a long walk along the coast, and
@@ -347,7 +369,7 @@ function distanceToLine([x, y], [x1, y1], [x2, y2]) {
 }
 
 // Walk east from the point. From inside, you cross the border an odd number of times.
-function isInside(ring, x, y) {
+export function isInside(ring, x, y) {
   let inside = false;
   for (let i = 1; i < ring.length; i++) {
     const [x1, y1] = ring[i - 1];

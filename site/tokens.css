@@ -53,6 +53,11 @@
   --sky-breath: 0.28; /* how strong the breath of color after a trade is */
   --sky-shooting-star: 25 60; /* seconds between them, at least and at most */
 
+  /* The weather on the map. 0 turns it off here too. */
+  --map-sunlight: 1; /* how brightly forecast sunshine lights up the county lines */
+  --map-wind: 0.32; /* light of the streaks that drift with the wind */
+  --map-wind-count: 260;
+
   /* Where the nebula sits behind each tab, measured in screen heights from the
      middle: across, up, how far it reaches, how wide its dark middle is, its light.
      Then the light of the far stars, which is lower on the map so that nothing

@@ -18,7 +18,7 @@ const GUESS_NOTE = 'The simple guess is the price at the same hour one week earl
 const HEIGHT = 190;
 const EDGE = { top: 12, right: 10, bottom: 24, left: 62 };
 
-export function createPanel(panel, { onClose, onPickHour, loadForecasts, signal }) {
+export function createPanel(panel, { onClose, onPickHour, loadForecasts, weatherFor, signal }) {
   const find = (selector) => panel.querySelector(selector);
   const chart = find('.chart');
   const tip = find('.chart-tip');
@@ -92,6 +92,7 @@ export function createPanel(panel, { onClose, onPickHour, loadForecasts, signal 
         ? ' Polaris wrote this forecast down before the auction closed.'
         : " Polaris's forecast is a replay: made later, using only what was known by 10 AM the day before.";
     const guess = month.guess[zone.id][at] === null ? "There's no price one week earlier, so there's no simple guess." : GUESS_NOTE;
+    find('.weather').textContent = weatherFor(zone, code);
     find('.note').textContent = `Prices are in $/MWh. ${guess}${origin}`;
   }
 

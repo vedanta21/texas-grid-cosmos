@@ -25,6 +25,7 @@ VARIABLES = {
     "temperature_2m_previous_day2": "Temperature",  # °F, 2 meters up
     "wind_speed_80m_previous_day2": "Wind Speed",  # mph, 80 meters up
     "shortwave_radiation_previous_day2": "Sunshine",  # watts per square meter, over the hour before
+    "wind_direction_80m_previous_day2": "Wind Direction",  # degrees, where it blows from (only the map uses it)
 }
 
 PARTS_DIR = DATA_DIR / "weather_parts"

@@ -1,11 +1,13 @@
 // The map section. It keeps every part showing the same hour.
 
 import {
-  clockHour, dayOf, formatDay, formatHour, loadForecasts, loadIndex, loadMonth, monthAfter, monthOf,
+  clockHour, dayOf, formatDay, formatHour, loadForecasts, loadIndex, loadMonth, loadWeather, loadWeatherPlaces, monthAfter,
+  monthOf,
 } from '../js/data.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
 import { loadNow } from '../js/now.js';
 import { averageOf, formatPrice, moodAt } from '../js/scale.js';
+import { describeWeather, weatherAt } from '../js/weather.js';
 import { setMood, stage } from '../sky/sky.js';
 import { openTexas } from '../texas/texas.js';
 import { TAP_WOBBLE } from '../texas/view.js';
@@ -40,13 +42,13 @@ export async function mount(root) {
   const say = (text) => (find('.message').textContent = text);
   const { motion } = stage; // some people get dizzy from movement and ask their device to reduce it
 
-  const [index, texas] = await Promise.all([loadIndex(), openTexas()]);
+  const [index, texas, weatherPlaces] = await Promise.all([loadIndex(), openTexas(), loadWeatherPlaces()]);
   const { zones } = index;
 
   // Open where you left off, or on the hour it is now, as on the home page. That way
   // the stars and the sky stay the same while the camera flies in.
   const firstHour = lastHour ?? (await loadNow()).code;
-  let month = await loadMonth(monthOf(firstHour)); // the month on show
+  let [month, weather] = await loadBoth(monthOf(firstHour)); // the month on show, and its weather forecasts
   let at = month.hours.indexOf(firstHour); // which hour of that month
   if (signal.aborted) return; // you left while the files were loading
 
@@ -73,8 +75,9 @@ export async function mount(root) {
 
   const timeline = createTimeline({ slider: find('.slider'), skyline: find('.skyline') }, moveTo, signal);
 
-  function show(nextMonth, i) {
+  function show([nextMonth, nextWeather], i) {
     month = nextMonth;
+    weather = nextWeather;
     at = i;
     const code = month.hours[at];
     const day = dayOf(code);
@@ -89,6 +92,7 @@ export async function mount(root) {
     find('.sky-key b').style.left = `${moodAt(average) * 100}%`;
     if (document.activeElement !== date) date.value = day; // don't interrupt someone typing
     texas.setPrices(prices, playing !== null);
+    texas.setWeather(weatherAt(weather, code));
     setMood(moodAt(average));
     labels.setPrices(prices, guesses);
     timeline.show(month, at);
@@ -97,7 +101,7 @@ export async function mount(root) {
 
   function moveTo(i) {
     pause();
-    show(month, i);
+    show([month, weather], i);
   }
 
   // Load a month and show one of its hours. If someone asks for another month
@@ -105,10 +109,10 @@ export async function mount(root) {
   async function goTo(name, pickHour) {
     const request = ++latestRequest;
     try {
-      const loaded = await loadMonth(name);
+      const loaded = await loadBoth(name);
       if (signal.aborted || request !== latestRequest) return false;
       say('');
-      show(loaded, pickHour(loaded.hours));
+      show(loaded, pickHour(loaded[0].hours));
       return true;
     } catch (error) {
       if (!signal.aborted && request === latestRequest) {
@@ -150,8 +154,8 @@ export async function mount(root) {
     const next = monthAfter(monthOf(month.hours[at]));
     const more = index.months.includes(next);
     if (at + 1 < month.hours.length) {
-      if (more && month.hours.length - at === 72) loadMonth(next).catch(() => {}); // get it early
-      show(month, at + 1);
+      if (more && month.hours.length - at === 72) loadBoth(next).catch(() => {}); // get it early
+      show([month, weather], at + 1);
       return true;
     }
     return more && goTo(next, () => 0);
@@ -231,6 +235,7 @@ export async function mount(root) {
     onClose: closePanel,
     onPickHour: moveTo,
     loadForecasts,
+    weatherFor: (zone, code) => describeWeather(weatherPlaces, weather, zone.city, code),
     signal,
   });
 
@@ -331,5 +336,15 @@ export async function mount(root) {
   for (const part of [root, find('.bar'), find('.panel')]) watchSize(part, measureEdges, signal);
 
   measureEdges();
-  show(month, at);
+  show([month, weather], at);
+}
+
+// A month of prices and its weather forecasts. The map works without the weather, so a
+// file that won't load only leaves the land dark.
+function loadBoth(name) {
+  const quietly = (error) => {
+    console.error(error);
+    return null;
+  };
+  return Promise.all([loadMonth(name), loadWeather(name).catch(quietly)]);
 }

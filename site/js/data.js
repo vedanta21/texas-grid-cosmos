@@ -56,6 +56,15 @@ export async function loadForecasts(name) {
   return months.includes(name) ? loadChecked(`bot-${name}`) : null;
 }
 
+// The places the weather forecasts are for, and one month of them. A month without any,
+// like February 2021, gives null.
+export const loadWeatherPlaces = async () => (await loadChecked('weather')).places;
+
+export async function loadWeather(name) {
+  const { months } = await loadChecked('weather');
+  return months.includes(name) ? loadChecked(`weather-${name}`) : null;
+}
+
 export const monthOf = (code) => code.slice(0, 7);
 export const dayOf = (code) => code.slice(0, 10);
 export const clockHour = (code) => Number(code.slice(11, 13));

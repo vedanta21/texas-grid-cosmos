@@ -55,7 +55,9 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
 
 - **Home** says what this is and how the bot is doing.
 - **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
-  and warmer as its power gets more expensive. Click one to see its whole day.
+  and warmer as its power gets more expensive. Click one to see its whole day. The land
+  shows the weather forecast Polaris was given: sunshine lights up the county lines, and
+  fine streaks drift with the wind.
 - **Bot** puts Polaris's forecast and its likely range next to the real price for any day,
   gives the chance of a price spike, says why it predicted that, lists its worst misses,
   shows what its forecasts are worth to a battery, and how West Texas and Houston swap places

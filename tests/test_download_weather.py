@@ -21,6 +21,7 @@ def test_gaps_are_found_for_each_place():
             "Temperature": [BLANK, BLANK, 90.0, BLANK, 91.0],
             "Wind Speed": 10.0,
             "Sunshine": 500.0,
+            "Wind Direction": 180.0,
         }
     )
     houston = austin.assign(Place="Houston", Temperature=95.0)

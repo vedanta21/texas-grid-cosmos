@@ -75,6 +75,10 @@ const PAGE = /* html */ `
         A green arc marks a gap of ${formatPrice(GAP_AT_REST, true)} or more between two zones' prices. It
         isn't a power line. The small stars in the background are decoration.
       </p>
+      <p>
+        The land shows the weather forecast Polaris was given two days ahead. By day, sunshine lights up the
+        county lines. Fine streaks drift with the wind 80 meters up, about as high as a wind turbine's hub.
+      </p>
     </div>
   </section>
 

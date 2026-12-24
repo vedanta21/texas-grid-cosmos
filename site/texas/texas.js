@@ -3,7 +3,7 @@
 // so the constellation turns into the map in a single shot.
 
 import * as THREE from 'three';
-import { loadIndex, loadTexas } from '../js/data.js';
+import { loadIndex, loadTexas, loadWeatherPlaces } from '../js/data.js';
 import { whenLeaving } from '../js/leaving.js';
 import { brightnessAt, colorAt, GAP_AT_REST, gapGlow, heightAt, squeeze } from '../js/scale.js';
 import { addPart, redraw, stage } from '../sky/sky.js';
@@ -11,6 +11,7 @@ import { addGapArcs } from './gaps.js';
 import { addBorder, addConstellation, addDust, addLand } from './land.js';
 import { addStar, RING } from './star.js';
 import { createView } from './view.js';
+import { createWeather } from './weather.js';
 
 const TABS_WITH_TEXAS = ['#/home', '#/cosmos'];
 const HIGH_PRICE = 500; // dollars; climbing past it sends out one ring of light
@@ -20,12 +21,12 @@ let texas = null; // built the first time a tab asks for it
 
 export async function openTexas() {
   if (!stage.scene) throw new Error("This part needs 3D graphics, and they're turned off in this browser.");
-  const [index, shapes] = await Promise.all([loadIndex(), loadTexas()]);
-  texas ??= build(index.zones, shapes);
+  const [index, shapes, places] = await Promise.all([loadIndex(), loadTexas(), loadWeatherPlaces()]);
+  texas ??= build(index.zones, shapes, places);
   return texas;
 }
 
-function build(zones, shapes) {
+function build(zones, shapes, places) {
   const { time, pixelRatio, motion } = stage;
   const group = new THREE.Group();
   group.visible = false;
@@ -43,7 +44,10 @@ function build(zones, shapes) {
     starGlow: { value: zones.map(() => 0) },
   };
 
-  addLand(group, shapes, light, map, stage.mood);
+  const weather = createWeather(places, motion);
+
+  addLand(group, shapes, light, weather.sun, map, stage.mood);
+  weather.addStreaks(group, shapes, screen);
   addBorder(group, shapes, { screen, strength: strength.border, width: { value: 1 } });
   addConstellation(group, shapes, { screen, strength: strength.constellation, width: { value: 1 }, drawn, pixelRatio });
   addDust(group, shapes, { map, strength: strength.dust, pixelRatio });
@@ -158,7 +162,9 @@ function build(zones, shapes) {
       map.value = now.map * now.presence;
       strength.border.value = 0.34 * now.map * shown;
       strength.constellation.value = 0.75 * (1 - now.map) * shown;
-      strength.dust.value = shown * Math.min(1, Math.max(0.25, view.pixelsPerUnit() / 62)); // thinner on a small Texas
+      const room = Math.min(1, Math.max(0.25, view.pixelsPerUnit() / 62)); // on a small Texas, dust and wind are thinner
+      strength.dust.value = shown * room;
+      busy = weather.update(seconds, shown * now.map * room) || busy;
       return moveStars(seconds) || busy;
     },
 
@@ -195,6 +201,12 @@ function build(zones, shapes) {
         star.goal = price === null ? 0 : squeeze(price);
       });
       chooseGaps();
+      redraw();
+    },
+
+    // The forecast for the hour on show, from weatherAt, or null if there isn't one.
+    setWeather(hour) {
+      weather.set(hour);
       redraw();
     },
 

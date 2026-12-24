@@ -7,11 +7,14 @@ This writes to site/data/:
   texas.json      the outline of Texas and its county lines
   2026-01.json    one file per month: every hour's real price and simple guess
   grid.json       ERCOT's own forecast of demand, wind and sun, for the newest day we have
+  weather.json    the 11 places with weather forecasts, and which months have them
+  weather-2026-01.json    one file per month: every hour's forecast at each place
 and, through export_bot_data.py, the bot's forecasts and the games.
 """
 
 from math import cos, radians
 
+import pandas as pd
 import shapefile
 
 from bot import CHOOSING_START, walk_forward
@@ -22,7 +25,7 @@ from games import make_games
 from gap import forecast_gaps
 from inputs import build_inputs, check_no_late_inputs
 from live_record import load_chances, load_live, load_ranges
-from places import CITIES, ZONE_NAMES
+from places import CITIES, WIND_AREAS, ZONE_NAMES
 from prices import URI_FILE, load_prices, load_weather, read_with_times
 from ranges import add_ranges
 from simple_guess import add_simple_guess
@@ -44,7 +47,9 @@ def main():
     save(newest_grid_day(load_grid()), SITE_DATA / "grid.json")
 
     # Uri's prices from 2021 stop here. The bot never sees them.
-    inputs, known_at = build_inputs(prices, load_weather())
+    weather = load_weather()
+    export_weather(weather, SITE_DATA)
+    inputs, known_at = build_inputs(prices, weather)
     check_no_late_inputs(inputs, known_at)
     last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
     replays = walk_forward(inputs, CHOOSING_START, last_day)
@@ -109,6 +114,35 @@ def newest_grid_day(grid):
         "hours": hour_codes(day["Interval Start"]).tolist(),
         **{kind.lower(): day[kind].round().astype(int).tolist() for kind in COLUMNS},
     }
+
+
+def export_weather(weather, folder):
+    """Write the weather the map shows: the forecasts Polaris gets, made two days ahead."""
+    places = [*CITIES.values(), *WIND_AREAS]
+    table = weather.pivot(index="Interval Start", columns="Place")
+    table = table[table.notna().any(axis=1)]  # the first weeks of 2024 have no forecasts
+    # Sunshine is the average over the hour before its time, so the 7 AM hour gets 8 AM's.
+    next_hour = table.index + pd.Timedelta(hours=1)
+    shown = {
+        "temperature": table["Temperature"],  # °F
+        "sun": table["Sunshine"].reindex(next_hour).set_axis(table.index),  # watts per square meter
+        "wind": table["Wind Speed"],  # mph
+        "wind_from": table["Wind Direction"],  # degrees, where it blows from: 0 is north and 90 is east
+    }
+    hours = table.index.to_series()
+    months = hours.dt.strftime("%Y-%m")
+    for month, now in hours.groupby(months):
+        forecasts = {name: [whole(rows.loc[now.index, place]) for place, _, _ in places] for name, rows in shown.items()}
+        save({"schema_version": SCHEMA_VERSION, "hours": hour_codes(now).tolist(), **forecasts}, folder / f"weather-{month}.json")
+
+    spots = [(place, *map_point(longitude, latitude)) for place, latitude, longitude in places]
+    index = {"places": [{"name": place, "x": x, "y": y} for place, x, y in spots], "months": sorted(months.unique())}
+    save({"schema_version": SCHEMA_VERSION, **index}, folder / "weather.json")
+
+
+def whole(column):
+    """Round to whole numbers. A blank becomes null."""
+    return [None if value != value else round(value) for value in column.tolist()]
 
 
 def priciest_hour(prices):
