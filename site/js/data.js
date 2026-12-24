@@ -32,10 +32,15 @@ export const loadMonth = (name) => loadJson(name); // real prices, like 2026-01
 
 // The bot's score and its forecasts. Python made these, and every file says which
 // version of its shape it has, so the page never misreads a file it doesn't know.
+const KNOWN_VERSION = 2;
+
 async function loadChecked(name) {
   const contents = await loadJson(name);
-  if (contents.schema_version !== 1) {
+  if (contents.schema_version > KNOWN_VERSION) {
     throw new Error(`data/${name}.json is a newer kind of file than this page knows. Reload the page.`);
+  }
+  if (contents.schema_version !== KNOWN_VERSION) {
+    throw new Error(`data/${name}.json is too old for this page. Start the site again with start_site.py to update it.`);
   }
   return contents;
 }

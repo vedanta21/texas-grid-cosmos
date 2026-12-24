@@ -25,6 +25,7 @@ python3 -m venv .venv
 .venv/bin/python choose_settings.py
 .venv/bin/python bot_report.py
 .venv/bin/python battery.py
+.venv/bin/python ranges.py
 .venv/bin/python -m pytest
 ```
 
@@ -37,17 +38,18 @@ Run this once a day, between 6 and 10 AM Texas time:
 ```
 
 It downloads what's new, forecasts the next day before its auction closes, and
-grades the days that are over. Forecasts go in `live_forecasts.csv`, which only ever
-grows: a late forecast, one with missing hours, or a second one for the same day is
-refused. Running it again changes nothing.
+grades the days that are over. Forecasts go in `live_forecasts.csv` and their likely
+ranges in `live_ranges.csv`. Both files only ever grow: a late forecast, one with missing
+hours, or a second one for the same day is refused. Running it again changes nothing.
 
 ## Open the site
 
 - **Home** says what this is and how the bot is doing.
 - **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
   and warmer as its power gets more expensive. Click one to see its whole day.
-- **Bot** puts Polaris's forecast next to the real price for any day, says why it
-  predicted that, lists its worst misses and shows what its forecasts are worth to a battery.
+- **Bot** puts Polaris's forecast and its likely range next to the real price for any day,
+  says why it predicted that, lists its worst misses and shows what its forecasts are worth
+  to a battery.
 - **Trading Floor** is a market-making game on a hidden past day, against Polaris.
 - **Prediction Market** is play-money betting on hidden past days, against Polaris.
 - **Planner** finds the cheapest hours of a day to run something.
@@ -109,6 +111,10 @@ hours for all three. Expensive hours are the top 5% in each zone.
   days later. Nothing was filled in.
 - Its settings were chosen on the year before (`choose_settings.py`), and nothing was
   changed after seeing these results.
+- Each forecast has a likely range that should hold the real price 80% of the time. It held
+  79% of them: 80% in normal hours, 54% in expensive ones, and 70% in January, its worst
+  month. A typical range is $17 wide. Built the same way around yesterday's price, it would
+  have to be $28 wide to do as well (`ranges.py`).
 - In dollars, a simulated 1 MW battery that goes by Polaris would have made $30,643 in the
   year in the average zone, or 82% of what a perfect forecast could make. The best simple
   guess, the typical price at each hour, would have made $25,616. West Texas paid the most

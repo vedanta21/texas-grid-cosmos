@@ -2,7 +2,7 @@
 
 export_site_data.py runs this. It writes to site/data/:
   bot.json           how the bot scored, and which months have forecasts
-  bot-2026-01.json   one file per month: every forecast, and what pushed it
+  bot-2026-01.json   one file per month: every forecast, its likely range, and what pushed it
   trading.json       the hidden days for the Trading Floor
   questions.json     the questions for the Prediction Market
 
@@ -21,9 +21,11 @@ from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
 from live_record import deadline_for
 from places import CITIES
 from prices import TEXAS_TIME
+from ranges import PROMISE, add_ranges, held
+from score_report import mark_expensive
 from site_files import hour_codes, numbers, save
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -35,7 +37,7 @@ def choose_shown(replays, live):
     before it. Showing those would make the bot look better than it is.
     """
     replays = replays[replays["Interval Start"] >= pd.Timestamp(TEST_START, tz=TEXAS_TIME)]
-    replays = replays.assign(**{"Mode": "replay", "Issued At": pd.NaT})
+    replays = replays.assign(**{"Mode": "replay", "Issued At": pd.NaT, "Range Issued At": pd.NaT})
     if len(live) == 0:
         return replays
     is_live = replays["Interval Start"].dt.normalize().isin(live["Interval Start"].dt.normalize())
@@ -51,18 +53,21 @@ def month_files(shown, prices):
         hours = pd.DatetimeIndex(rows["Interval Start"].unique())
         days = {}
         for day, group in rows.groupby(rows["Interval Start"].dt.strftime("%Y-%m-%d")):
-            if len(group[["Mode", "Issued At"]].drop_duplicates()) != 1:
+            if len(group[["Mode", "Issued At", "Range Issued At"]].drop_duplicates()) != 1:
                 raise ValueError(f"{day} mixes forecasts that were made at different times.")
-            issued = group["Issued At"].iloc[0]
+            made = group.iloc[0]
             days[day] = {
-                "mode": group["Mode"].iloc[0],
-                "issued_at": None if pd.isna(issued) else issued.isoformat(),
+                "mode": made["Mode"],
+                "issued_at": None if pd.isna(made["Issued At"]) else made["Issued At"].isoformat(),
+                "range_issued_at": None if pd.isna(made["Range Issued At"]) else made["Range Issued At"].isoformat(),
             }
         zones = {}
         for zone in CITIES:
             lined_up = rows[rows["Location"] == zone].set_index("Interval Start").reindex(hours)
             zones[zone] = {
                 "forecast": numbers(lined_up["Forecast"]),
+                "low": numbers(lined_up["Low"]),
+                "high": numbers(lined_up["High"]),
                 "yesterday": numbers(lined_up["Yesterday"]),
                 "typical": numbers(lined_up["Typical"]),
                 "effects": {group: numbers(lined_up[group]) for group in GROUPS},
@@ -98,12 +103,13 @@ def check_month(contents):
 
     for day, about in contents["days"].items():
         if about["mode"] == "replay":
-            if about["issued_at"] is not None:
+            if about["issued_at"] is not None or about["range_issued_at"] is not None:
                 problem(f"{day} is a replay, so it can't have an issue time")
         elif about["mode"] == "live":
             if about["issued_at"] is None:
                 problem(f"{day} is live, so it needs an issue time")
-            if pd.Timestamp(about["issued_at"]) >= deadline_for(pd.Timestamp(day, tz=TEXAS_TIME)):
+            issued = [pd.Timestamp(about[name]) for name in ("issued_at", "range_issued_at") if about[name] is not None]
+            if max(issued) >= deadline_for(pd.Timestamp(day, tz=TEXAS_TIME)):
                 problem(f"the live forecast for {day} was made after its deadline")
         else:
             problem(f"{day} has an unknown mode, {about['mode']}")
@@ -111,13 +117,19 @@ def check_month(contents):
     if set(contents["zones"]) != set(CITIES):
         problem("a zone is missing")
     for zone, lists in contents["zones"].items():
-        flat = {"forecast": lists["forecast"], "yesterday": lists["yesterday"], "typical": lists["typical"], **lists["effects"]}
+        flat = {name: values for name, values in lists.items() if name != "effects"} | lists["effects"]
         for name, values in flat.items():
             if len(values) != len(hours):
                 problem(f"{zone} {name} has {len(values)} numbers for {len(hours)} hours")
             if not all(value is None or math.isfinite(value) for value in values):
                 problem(f"{zone} {name} has a number that isn't finite")
         for i, forecast in enumerate(lists["forecast"]):
+            low, high = lists["low"][i], lists["high"][i]
+            about = contents["days"][hours[i][:10]]
+            if (low is None) != (high is None) or (low is not None and (forecast is None or not low <= forecast <= high)):
+                problem(f"{zone} {hours[i]}: the forecast {forecast} doesn't fit its range, {low} to {high}")
+            if low is not None and about["mode"] == "live" and about["range_issued_at"] is None:
+                problem(f"{zone} {hours[i]}: a live range needs an issue time")
             if forecast is None:
                 continue
             total = lists["typical"][i] + sum(lists["effects"][group][i] for group in GROUPS)
@@ -160,14 +172,40 @@ def battery_money(test):
     }
 
 
+def range_record(test, around_yesterday):
+    """How often the likely ranges held in the test, and how wide the typical one was.
+
+    around_yesterday has the same hours, with ranges built around yesterday's price.
+    """
+    expensive = mark_expensive(test)
+    month = test["Interval Start"].dt.strftime("%Y-%m")
+
+    def judge(table):
+        return {
+            "held": round(float(held(table).mean()), 3),
+            "typical_width": round(float((table["High"] - table["Low"]).median()), 2),
+        }
+
+    return {
+        "promised": PROMISE,
+        "all": judge(test),
+        "normal": judge(test[~expensive]),
+        "expensive": judge(test[expensive]),
+        "yesterday": judge(around_yesterday),
+        "months": {name: judge(rows) for name, rows in test.groupby(month)},
+    }
+
+
 def summary(replays, live, prices, months):
     """What the site says about the bot's record. Replays and live never mix."""
-    in_test = replays["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
-    test = keep_shared_hours(add_simple_guesses(replays[in_test], prices))
+    graded = keep_shared_hours(add_simple_guesses(replays, prices))
+    in_test = graded["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
+    test = graded[in_test].reset_index(drop=True)
+    around_yesterday = add_ranges(graded, "Yesterday")[in_test].reset_index(drop=True)
     month = test["Interval Start"].dt.strftime("%Y-%m")
     worst = worst_days(test)
 
-    record = {"days": [], "scores": None}
+    record = {"days": [], "scores": None, "range": None}
     if len(live):
         record["days"] = sorted(live["Interval Start"].dt.strftime("%Y-%m-%d").unique())
         zones = prices[prices["Location Type"] == "Load Zone"][["Interval Start", "Location", "SPP"]]
@@ -176,6 +214,9 @@ def summary(replays, live, prices, months):
         )
         if len(finished):
             record["scores"] = scores(finished)["all"]
+        with_range = finished[finished["Low"].notna()]
+        if len(with_range):
+            record["range"] = {"held": int(held(with_range).sum()), "prices": len(with_range)}
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -186,6 +227,7 @@ def summary(replays, live, prices, months):
             "first": TEST_START,
             "last": TEST_END,
             "scores": scores(test),
+            "range": range_record(test, around_yesterday),
             "battery": battery_money(test),
             "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
             "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},

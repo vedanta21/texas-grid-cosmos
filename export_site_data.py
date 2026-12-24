@@ -18,9 +18,10 @@ from download_texas_map import COUNTY_FILE, MAP_DIR, STATE_FILE
 from export_bot_data import export_bot
 from games import make_games
 from inputs import build_inputs, check_no_late_inputs
-from live_record import load_live
+from live_record import load_live, load_ranges
 from places import CITIES, ZONE_NAMES
 from prices import URI_FILE, load_prices, load_weather, read_with_times
+from ranges import add_ranges
 from simple_guess import add_simple_guess
 from site_files import SITE_DATA, hour_codes, numbers, save
 
@@ -44,7 +45,8 @@ def main():
     last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
     replays = walk_forward(inputs, CHOOSING_START, last_day)
     trading, questions = make_games(inputs, known_at, replays)
-    export_bot(replays, load_live(), prices, trading, questions, SITE_DATA)
+    live = load_live().merge(load_ranges(), on=["Interval Start", "Location"], how="left")
+    export_bot(add_ranges(replays), live, prices, trading, questions, SITE_DATA)
     print(f"Saved the bot's forecasts, {len(trading)} trading days and {len(questions)} questions")
 
 

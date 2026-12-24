@@ -9,6 +9,7 @@
   --text: #cbc6bf; /* ordinary reading */
   --muted: #9a97a3; /* small labels */
   --hairline: rgb(244 239 230 / 0.14);
+  --range: rgb(244 239 230 / 0.12); /* the likely range around a forecast */
 
   --emerald-deep: #04241b;
   --emerald: #0e7a57;

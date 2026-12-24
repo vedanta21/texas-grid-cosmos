@@ -25,6 +25,8 @@ export function readDay(day, zone, forecasts, prices) {
     return {
       code,
       forecast,
+      low: bot?.low[i] ?? null, // the ends of its likely range
+      high: bot?.high[i] ?? null,
       real: prices?.real[zone][prices.hours.indexOf(code)] ?? null,
       yesterday: bot?.yesterday[i] ?? null,
       typical: bot?.typical[i] ?? null,

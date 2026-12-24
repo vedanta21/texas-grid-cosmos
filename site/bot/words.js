@@ -39,6 +39,13 @@ export function describeMiss(forecast, real) {
   return `${formatPrice(Math.abs(cents) / 100)} too ${cents > 0 ? 'high' : 'low'}`;
 }
 
+// The likely range in whole dollars, or in cents if it's narrower than $2.
+export function describeRange({ low, high }) {
+  if (low === null) return 'None';
+  const whole = high - low >= 2;
+  return `${formatPrice(low, whole)} to ${formatPrice(high, whole)}`;
+}
+
 // --- Why it said that ---
 
 // What each group of inputs is called in a sentence. An effect says how far a group
@@ -121,16 +128,19 @@ export function describeMode(day, about) {
       words: `Polaris made this forecast later, using only what was known by 10 AM on ${formatDay(dayBefore, WEEKDAY)}.`,
     };
   }
-  // issued_at is Texas time already, like 2026-12-24T06:04:31-06:00.
-  const [, writtenDay, hour, minute] = about.issued_at.match(/^([\d-]+)T(\d\d):(\d\d)/);
-  const time = `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`;
-  const closing = writtenDay === dayBefore ? '10 AM that day' : `10 AM on ${formatDay(dayBefore, WEEKDAY)}`;
-  return {
-    label: 'Live.',
-    words:
-      `Polaris wrote this down at ${time} on ${formatDay(writtenDay, WEEKDAY)}, ` +
-      `before the auction that sets the real prices closed at ${closing}.`,
-  };
+  const [writtenDay, time] = readTime(about.issued_at);
+  const auction =
+    writtenDay === dayBefore
+      ? 'the 10 AM auction set the real prices'
+      : `the auction that sets the real prices closed at 10 AM on ${formatDay(dayBefore, WEEKDAY)}`;
+  return { label: 'Live.', words: `Polaris wrote this down at ${time} on ${formatDay(writtenDay, WEEKDAY)}, before ${auction}.` };
+}
+
+// Split a time like 2026-12-24T06:04:31-06:00, which is Texas time already, into its
+// day and a clock time like 6:04 AM.
+function readTime(text) {
+  const [, day, hour, minute] = text.match(/^([\d-]+)T(\d\d):(\d\d)/);
+  return [day, `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`];
 }
 
 // The day's average misses, from averageMisses. color is "up" for better and
@@ -144,6 +154,23 @@ export function describeDay({ polaris, yesterday }) {
   if (saved > 0) return { words: `${words}, so Polaris did`, verdict: 'better', color: 'up' };
   if (saved < 0) return { words: `${words}, so Polaris did`, verdict: 'worse', color: 'down' };
   return { words: `${words}, so it's`, verdict: 'a tie', color: '' };
+}
+
+// What the shaded range means, when it was written down if that was after its
+// forecast, and how it did once there are real prices.
+export function describeInside(rows, promised, about) {
+  const ranged = rows.filter(({ low }) => low !== null);
+  if (ranged.length === 0) return '';
+  const notes = [`The real price should land in the shaded range ${promised * 10} times out of 10.`];
+  if (about?.range_issued_at) {
+    const [[day, time], [rangeDay, rangeTime]] = [about.issued_at, about.range_issued_at].map(readTime);
+    if (rangeDay !== day) notes.push(`Polaris added the range at ${rangeTime} on ${formatDay(rangeDay, WEEKDAY)}.`);
+    else if (rangeTime !== time) notes.push(`Polaris added the range at ${rangeTime} that day.`);
+  }
+  const graded = ranged.filter(({ real }) => real !== null);
+  const inside = graded.filter(({ low, high, real }) => low <= real && real <= high);
+  if (graded.length > 0) notes.push(`This day, it did ${inside.length} times out of ${graded.length}.`);
+  return notes.join(' ');
 }
 
 export function describeWait(day) {
@@ -201,6 +228,28 @@ export function describeTest({ first, last, scores, zones }) {
   );
 }
 
+const percent = (share) => `${Math.round(share * 100)}%`;
+
+// How often the likely ranges held, and how wide they were next to the same thing
+// built around yesterday's price.
+export function describeRanges({ all, yesterday }) {
+  const width = ({ typical_width: dollars }) => rough(dollars);
+  const alike = Math.abs(all.held - yesterday.held) <= 0.01;
+  return (
+    `It landed inside ${percent(all.held)} of the time, and a typical range was ${width(all)} wide. ` +
+    (alike
+      ? `Around yesterday's price, the same method needs ${width(yesterday)} to do as well.`
+      : `Around yesterday's price, the same method gives ${width(yesterday)}, and the real price lands inside ${percent(yesterday.held)} of the time.`)
+  );
+}
+
+export function describeRangeMonths({ months }) {
+  const ranked = Object.entries(months).sort(([, a], [, b]) => a.held - b.held);
+  const name = ([month]) => formatDay(`${month}-01`, { month: 'long', year: 'numeric' });
+  const [worst, best] = [ranked[0], ranked.at(-1)];
+  return `Its worst month was ${name(worst)}, at ${percent(worst[1].held)}, and its best was ${name(best)}, at ${percent(best[1].held)}.`;
+}
+
 // What the forecasts were worth to a battery that buys low and sells high.
 export function describeBattery({ made }) {
   const { perfect, bot, ...guesses } = made;
@@ -232,13 +281,14 @@ export function describeBatteryZones({ zones }, nameOf) {
   );
 }
 
-export function describeLive({ days, scores }) {
+export function describeLive({ days, scores, range }) {
   if (days.length === 0) return '';
   if (!scores) {
     const forecasts = days.length === 1 ? '1 live forecast' : `${days.length} live forecasts`;
     return `Polaris has also written down ${forecasts}. ${days.length === 1 ? 'It gets' : 'They get'} a separate grade once the real prices are out.`;
   }
-  return `Written down before each auction closed, and graded on ${count.format(scores.hours)} prices so far.`;
+  const inside = range ? ` ${count.format(range.held)} of ${range.prices === scores.hours ? 'them' : count.format(range.prices)} landed in its likely ranges.` : '';
+  return `Written down before each auction closed, and graded on ${count.format(scores.hours)} prices so far.${inside}`;
 }
 
 export function describeWorst({ hour, forecast, real }, zoneName) {

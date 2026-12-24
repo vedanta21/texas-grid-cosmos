@@ -1,5 +1,6 @@
-// The day's chart. A fine line is Polaris's forecast, and each point is a real
-// price landing on it. The thin line between the two is the miss.
+// The day's chart. A fine line is Polaris's forecast, with its likely range shaded
+// around it, and each point is a real price landing on it. The thin line between the
+// forecast and the point is the miss.
 
 import { clockHour, formatClock } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
@@ -29,8 +30,7 @@ export function createDayChart(holder, { onPick, signal }) {
   function draw() {
     const { clientWidth: width, clientHeight: height } = holder;
     const floor = height - EDGE.bottom;
-    const prices = rows.flatMap(({ forecast, real }) => [forecast, real]).filter((price) => price !== null);
-    const ticks = roundPrices(Math.min(0, ...prices), Math.max(0, ...prices));
+    const ticks = roundPrices(...pricesToFit(rows));
     const [low, high] = [ticks[0], ticks.at(-1)];
     const x = (i) => EDGE.left + (i / (rows.length - 1)) * (width - EDGE.left - EDGE.right);
     const y = (price) => EDGE.top + ((high - price) / (high - low)) * (floor - EDGE.top);
@@ -47,6 +47,13 @@ export function createDayChart(holder, { onPick, signal }) {
       svg.append(words(x(i), height - 5, hour === 12 ? 'Noon' : formatClock(hour), 'middle'));
     });
 
+    const range = make('path', { d: rangePath(rows, x, y), class: 'range', mask: 'url(#range-edges)' });
+    const edges = fadeOut(
+      { x: EDGE.left, y: EDGE.top - 8, width: width - EDGE.left - EDGE.right, height: floor - EDGE.top + 16 },
+      rows.some((row) => row.high !== null && y(row.high) < EDGE.top - 8),
+      rows.some((row) => row.low !== null && y(row.low) > floor + 8),
+    );
+
     const crosshair = make('line', { y1: EDGE.top, y2: floor, class: 'crosshair' });
     const misses = make('g', { class: 'misses' });
     const points = make('g', { class: 'points' });
@@ -58,7 +65,7 @@ export function createDayChart(holder, { onPick, signal }) {
       misses.append(make('line', { x1: x(i), x2: x(i), y1: y(forecast), y2: y(real), style: `--at: ${i}` }));
     });
     const ring = make('circle', { r: 11, class: 'ring' });
-    svg.append(crosshair, misses, make('path', { d: linePath(rows, x, y), class: 'forecast' }), points, ring);
+    svg.append(...edges, range, crosshair, misses, make('path', { d: linePath(rows, x, y), class: 'forecast' }), points, ring);
     find('.drawing').replaceChildren(svg);
 
     drawing = { svg, width, height, x, y, crosshair, ring };
@@ -122,6 +129,46 @@ function linePath(rows, x, y) {
       return penDown ? `${start}${x(i).toFixed(1)} ${y(forecast).toFixed(1)}h0` : '';
     })
     .join('');
+}
+
+// The likely range as a shape: along its high ends, then back along its low ends. It
+// starts over after an hour that has no range.
+function rangePath(rows, x, y) {
+  const stretches = [];
+  rows.forEach(({ low }, i) => {
+    if (low === null) return;
+    if (i === 0 || rows[i - 1].low === null) stretches.push([]);
+    stretches.at(-1).push(i);
+  });
+  const along = (hours, end) => hours.map((i) => `${x(i).toFixed(1)} ${y(rows[i][end]).toFixed(1)}`);
+  return stretches.map((hours) => `M${[...along(hours, 'high'), ...along(hours, 'low').reverse()].join('L')}Z`).join('');
+}
+
+// A range that's too tall for the chart fades out at that edge, so it doesn't look as if
+// it stops there. A mask shows its shape only where the mask is white.
+function fadeOut(box, atTop, atBottom) {
+  const shades = make('linearGradient', { id: 'range-shades', x2: 0, y2: 1 });
+  for (const [offset, hidden] of [[0, atTop], [0.2, false], [0.8, false], [1, atBottom]]) {
+    shades.append(make('stop', { offset, 'stop-color': hidden ? 'black' : 'white' }));
+  }
+  const mask = make('mask', { id: 'range-edges', maskUnits: 'userSpaceOnUse', ...box });
+  mask.append(make('rect', { ...box, fill: 'url(#range-shades)' }));
+  return [shades, mask];
+}
+
+// The lowest and highest price the chart needs room for. The likely range gets at most
+// as much extra room as the forecasts and real prices take up, because after a storm it
+// can be so wide that they would go flat. It gets none if it only peeks past them, so a
+// few cents below $0 don't add a whole step to the chart.
+export function pricesToFit(rows) {
+  const all = (...names) => rows.flatMap((row) => names.map((name) => row[name])).filter((price) => price !== null);
+  const low = Math.min(0, ...all('forecast', 'real'));
+  const high = Math.max(0, ...all('forecast', 'real'));
+  const room = (dollars) => (dollars > (high - low) / 50 ? dollars : 0);
+  const below = room(low - Math.min(low, ...all('low')));
+  const above = room(Math.max(high, ...all('high')) - high);
+  const share = Math.min(1, (high - low) / (below + above || 1));
+  return [low - below * share, high + above * share];
 }
 
 // Evenly spaced round prices for the side of the chart, from below the lowest price

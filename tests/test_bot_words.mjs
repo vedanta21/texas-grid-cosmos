@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { pricesToFit } from '../site/bot/chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeLive, describeMiss, describeMode,
-  describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeInside, describeLive,
+  describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeTest,
+  describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
 
 // Effects in the order the files use: recent prices, temperature, wind, day of the
@@ -119,6 +121,8 @@ const makeForecasts = (hours, forecast, yesterday = forecast) => ({
   zones: {
     [ZONE]: {
       forecast,
+      low: forecast.map((price) => price - 5),
+      high: forecast.map((price) => price + 7),
       yesterday,
       typical: forecast,
       effects: Object.fromEntries(GROUPS.map((group) => [group, hours.map(() => 0)])),
@@ -135,12 +139,15 @@ test('the two files are lined up by hour, and whatever is missing is null', () =
   const rows = readDay('2026-05-01', ZONE, forecasts, prices);
   assert.deepEqual(rows.map((row) => row.code), codes);
   assert.deepEqual(rows.map((row) => row.forecast), [10, null, 30]);
+  assert.deepEqual(rows.map((row) => row.low), [5, null, 25]);
+  assert.deepEqual(rows.map((row) => row.high), [17, null, 37]);
   assert.deepEqual(rows.map((row) => row.real), [12, 22, 32]);
   assert.deepEqual(rows.map((row) => row.yesterday), [11, null, null]);
 
   // Tomorrow has a forecast but no real prices, and its month may have no file.
   assert.deepEqual(readDay('2026-05-01', ZONE, forecasts, null).map((row) => row.real), [null, null]);
   assert.deepEqual(readDay('2026-05-01', ZONE, null, prices).map((row) => row.forecast), [null, null, null]);
+  assert.deepEqual(readDay('2026-05-01', ZONE, null, prices).map((row) => row.low), [null, null, null]);
   assert.deepEqual(readDay('2026-05-03', ZONE, forecasts, prices), []);
 });
 
@@ -177,8 +184,7 @@ test('a replay and a live forecast can never be mixed up', () => {
   });
   assert.deepEqual(describeMode('2026-12-25', { mode: 'live', issued_at: '2026-12-24T06:04:31-06:00' }), {
     label: 'Live.',
-    words:
-      'Polaris wrote this down at 6:04 AM on Thursday, December 24, before the auction that sets the real prices closed at 10 AM that day.',
+    words: 'Polaris wrote this down at 6:04 AM on Thursday, December 24, before the 10 AM auction set the real prices.',
   });
   // After 10 AM, the next open day is the day after tomorrow.
   assert.match(
@@ -369,6 +375,35 @@ test('what the page says about the record is true', { skip: missingData }, () =>
   assert.equal(describeLive(live) === '', live.days.length === 0);
 });
 
+test('the page counts the prices that landed inside, and gets the shares it claims', { skip: missingData }, () => {
+  const { range, scores, first, last } = load('bot.json').test;
+  const months = {};
+  for (const name of files) {
+    const month = load(name);
+    const prices = load(name.replace('bot-', ''));
+    for (const day of Object.keys(month.days).filter((one) => one >= first && one <= last)) {
+      for (const zone of Object.keys(month.zones)) {
+        const sentence = describeInside(readDay(day, zone, month, prices), range.promised, month.days[day]);
+        const [, inside, graded] = sentence.match(/^The real price should land .* 8 times out of 10\. This day, it did (\d+) times out of (\d+)\.$/);
+        const total = (months[day.slice(0, 7)] ??= { inside: 0, graded: 0 });
+        total.inside += Number(inside);
+        total.graded += Number(graded);
+      }
+    }
+  }
+  const close = (counts, claimed, what) => {
+    const share = counts.inside / counts.graded;
+    assert.ok(Math.abs(share - claimed) < 0.001, `${what}: counted ${share}, but the page says ${claimed}`);
+  };
+  assert.deepEqual(Object.keys(months), Object.keys(range.months));
+  for (const [name, counts] of Object.entries(months)) close(counts, range.months[name].held, name);
+  const add = (key) => Object.values(months).reduce((total, counts) => total + counts[key], 0);
+  assert.equal(add('graded'), scores.all.hours); // every graded price, and no others
+  close({ inside: add('inside'), graded: add('graded') }, range.all.held, 'the whole test');
+  // The page says a range around yesterday's price has to be wider to do as well.
+  assert.ok(range.yesterday.typical_width > range.all.typical_width);
+});
+
 test('every blank forecast in March is explained by the clocks', { skip: missingData }, () => {
   const forecasts = load('bot-2026-03.json');
   const prices = load('2026-03.json');
@@ -404,4 +439,62 @@ test('the battery names its best and worst zones, and counts where Polaris won',
     'The best zone for it was Zone B, at $5,000, and the worst was Zone C, at $1,000. Polaris beat every simple guess in all 3 zones.',
   );
   assert.match(describeBatteryZones({ zones: { ...zones, C: zone(1000, 1000) } }, nameOf), /in 2 of the 3 zones\.$/);
+});
+
+// --- The likely range ---
+
+test('a likely range is in whole dollars, or in cents when it is narrow', () => {
+  assert.equal(describeRange({ low: 25.86, high: 38.4 }), '$26 to $38');
+  assert.equal(describeRange({ low: -11.33, high: 5.52 }), '\u2212$11 to $6');
+  assert.equal(describeRange({ low: 3201.9, high: 17936.6 }), '$3,202 to $17,937');
+  assert.equal(describeRange({ low: 1.1, high: 1.9 }), '$1.10 to $1.90');
+  assert.equal(describeRange({ low: null, high: null }), 'None');
+});
+
+test('a price on the very end of a range counts as inside', () => {
+  const hour = (low, real, high) => ({ low, real, high });
+  const rows = [hour(10, 10, 20), hour(10, 20, 20), hour(10, 9.99, 20), hour(10, 20.01, 20), hour(null, 15, null), hour(10, null, 20)];
+  const means = 'The real price should land in the shaded range 8 times out of 10.';
+  assert.equal(describeInside(rows, 0.8, { mode: 'replay', range_issued_at: null }), `${means} This day, it did 2 times out of 4.`);
+  assert.equal(describeInside([hour(10, null, 20)], 0.8), means);
+  assert.equal(describeInside([hour(null, 15, null)], 0.8), '');
+});
+
+test('a live day says when its range was added, if that was later', () => {
+  const rows = [{ low: 10, real: null, high: 20 }];
+  const live = { mode: 'live', issued_at: '2026-12-24T06:02:49-06:00' };
+  const say = (time) => describeInside(rows, 0.8, { ...live, range_issued_at: time });
+  assert.match(say('2026-12-24T06:11:17-06:00'), / 10\. Polaris added the range at 6:11 AM that day\.$/);
+  assert.match(say('2026-12-23T23:05:00-06:00'), / Polaris added the range at 11:05 PM on Wednesday, December 23\.$/);
+  assert.match(say('2026-12-24T06:02:58-06:00'), /8 times out of 10\.$/);
+});
+
+test('the record says how often prices landed inside, and never hides a rival that did better', () => {
+  const all = { held: 0.79, typical_width: 16.85 };
+  assert.equal(
+    describeRanges({ all, yesterday: { held: 0.789, typical_width: 27.57 } }),
+    'It landed inside 79% of the time, and a typical range was $17 wide. ' +
+      "Around yesterday's price, the same method needs $28 to do as well.",
+  );
+  assert.match(describeRanges({ all, yesterday: { held: 0.85, typical_width: 27.57 } }), /gives \$28, and the real price lands inside 85% of the time\.$/);
+  const months = { '2025-12': { held: 0.86 }, '2026-01': { held: 0.699 }, '2026-02': { held: 0.88 } };
+  assert.equal(describeRangeMonths({ months }), 'Its worst month was January 2026, at 70%, and its best was February 2026, at 88%.');
+});
+
+test('live ranges are counted apart from the replays', () => {
+  const live = { days: ['2026-12-25'], scores: { hours: 192 }, range: { held: 150, prices: 192 } };
+  assert.match(describeLive(live), /graded on 192 prices so far\. 150 of them landed in its likely ranges\.$/);
+  assert.match(describeLive({ ...live, range: { held: 150, prices: 190 } }), / 150 of 190 landed in its likely ranges\.$/);
+  assert.match(describeLive({ ...live, range: null }), /so far\.$/);
+});
+
+test('the chart makes room for the range, but never more than for the prices', () => {
+  const hour = (forecast, low, high, real = null) => ({ forecast, low, high, real });
+  assert.deepEqual(pricesToFit([hour(30, 20, 45), hour(40, 25, 55)]), [0, 55]);
+  assert.deepEqual(pricesToFit([hour(30, -10, 45, 60)]), [-10, 60]);
+  assert.deepEqual(pricesToFit([hour(100, 50, 900)]), [0, 200]); // cut off at twice the height
+  assert.deepEqual(pricesToFit([hour(100, -300, 200)]), [-75, 125]);
+  assert.deepEqual(pricesToFit([hour(100, -1.9, 101.9)]), [0, 100]); // only peeks past
+  assert.deepEqual(pricesToFit([hour(null, null, null, 50)]), [0, 50]);
+  assert.deepEqual(pricesToFit([hour(0, 0, 0)]), [0, 0]);
 });

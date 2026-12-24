@@ -9,8 +9,9 @@ import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeLive, describeMiss,
-  describeMode, describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour, signed,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeInside, describeLive,
+  describeMiss, describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeTest,
+  describeWait, describeWorst, explainHour, nameHour, signed,
 } from './words.js';
 
 const PAGE = /* html */ `
@@ -37,6 +38,7 @@ const PAGE = /* html */ `
       <dl class="reading figures">
         <div class="hour"><dt>Hour</dt><dd></dd></div>
         <div class="said"><dt><i>${STAR}</i>Forecast</dt><dd></dd></div>
+        <div class="likely"><dt>Likely range</dt><dd></dd></div>
         <div class="real"><dt>Real price</dt><dd></dd></div>
         <div class="miss"><dt>Miss</dt><dd></dd></div>
       </dl>
@@ -56,10 +58,12 @@ const PAGE = /* html */ `
         <p class="small">Typical means the usual price at that hour, over the 365 days it learned from.</p>
         <details>
           <summary>Show the day's numbers</summary>
-          <table>
-            <thead><tr><th scope="col">Hour</th><th scope="col">Forecast</th><th scope="col">Real price</th><th scope="col">Miss</th></tr></thead>
-            <tbody></tbody>
-          </table>
+          <div class="numbers">
+            <table>
+              <thead><tr><th scope="col">Hour</th><th scope="col">Forecast</th><th scope="col">Likely range</th><th scope="col">Real price</th><th scope="col">Miss</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </details>
       </div>
       <ol class="steps"></ol>
@@ -73,6 +77,17 @@ const PAGE = /* html */ `
           and one week earlier.
         </p>
         <p class="graded"></p>
+      </div>
+      <div class="scores"></div>
+    </section>
+
+    <section class="sure split">
+      <div>
+        <h2>How sure it is</h2>
+        <p>
+          Polaris shades a likely range around each forecast. It goes by how far off it was over the last two weeks, at
+          that hour and the hours on either side. The real price should land inside it 8 times out of 10.
+        </p>
       </div>
       <div class="scores"></div>
     </section>
@@ -231,7 +246,8 @@ export async function mount(root) {
     const posted = rows.some((row) => row.real !== null);
     noPrice = posted ? 'No price' : 'Not out yet';
     result = misses ? describeDay(misses) : { words: posted ? '' : describeWait(day) };
-    find('.gaps').textContent = keepTogether(describeGaps(rows, (code) => dayThatSkipped(code, priceHours)));
+    const notes = [describeInside(rows, bot.test.range.promised, about), describeGaps(rows, (code) => dayThatSkipped(code, priceHours))];
+    find('.gaps').textContent = keepTogether(notes.filter(Boolean).join(' '));
 
     fillTable();
     chart.show(rows, wait);
@@ -257,11 +273,13 @@ export async function mount(root) {
     const said = row.forecast === null ? 'No forecast' : formatPrice(row.forecast);
     const real = row.real === null ? noPrice : formatPrice(row.real);
     const miss = describeMiss(row.forecast, row.real);
+    const likely = describeRange(row);
     find('.hour dd').textContent = name;
     find('.said dd').textContent = said;
+    find('.likely dd').textContent = likely;
     find('.real dd').textContent = real;
     find('.miss dd').textContent = keepTogether(miss);
-    chart.pick(i, `${name}. Forecast: ${said}. Real price: ${real}. Miss: ${miss}.`);
+    chart.pick(i, `${name}. Forecast: ${said}. Likely range: ${likely}. Real price: ${real}. Miss: ${miss}.`);
     find('.reason').innerHTML = keepTogether(explainHour(row, codes)).replace('Polaris', POLARIS);
     steps.show(row);
   }
@@ -269,12 +287,14 @@ export async function mount(root) {
   function fillTable() {
     const codes = rows.map((row) => row.code);
     find('tbody').replaceChildren(
-      ...rows.map(({ code, forecast, real }) => {
+      ...rows.map((row) => {
+        const { code, forecast, real } = row;
         const line = document.createElement('tr');
-        line.innerHTML = '<th scope="row"></th><td></td><td></td><td></td>';
+        line.innerHTML = '<th scope="row"></th><td></td><td></td><td></td><td></td>';
         const cells = [
           nameHour(code, codes),
           forecast === null ? 'None' : formatPrice(forecast),
+          describeRange(row).replace(' to', '\u00a0to'), // two lines at most
           real === null ? noPrice : formatPrice(real),
           forecast === null || real === null ? '' : describeMiss(forecast, real),
         ];
@@ -313,6 +333,7 @@ export async function mount(root) {
   // --- The record and the worst misses ---
 
   showRecord(find('.record'), bot);
+  showRanges(find('.sure'), bot.test.range);
   showWorth(find('.worth'), bot.test.battery, index.zones);
 
   const farthest = Math.max(...bot.test.worst.flatMap(({ forecast, real }) => [forecast, real]));
@@ -412,23 +433,33 @@ function scoreLines({ bot, yesterday, last_week }, longest) {
   return drawLines({ bot, yesterday, last_week }, longest, formatPrice);
 }
 
-function drawLines(amounts, longest, write) {
+function drawLines(amounts, longest, write, names = NAMES) {
   const list = document.createElement('ul');
   for (const [key, amount] of Object.entries(amounts)) {
     const line = document.createElement('li');
     if (key === 'bot') line.className = 'own';
     line.style.setProperty('--to', `${(Math.max(0, amount) / longest) * 100}%`);
-    line.innerHTML = `<span>${NAMES[key]}</span><span class="track"><i></i>${key === 'bot' ? STAR : '<b></b>'}<strong>${write(amount)}</strong></span>`;
+    line.innerHTML = `<span>${names[key]}</span><span class="track"><i></i>${key === 'bot' ? STAR : '<b></b>'}<strong>${write(amount)}</strong></span>`;
     list.append(line);
   }
   return list;
+}
+
+const paragraph = (text) => Object.assign(document.createElement('p'), { textContent: text });
+
+// The share of real prices that landed in Polaris's likely ranges, next to its aim.
+function showRanges(section, range) {
+  const { promised, all, normal, expensive } = range;
+  const shares = { aim: promised, bot: all.held, normal: normal.held, expensive: expensive.held };
+  const names = { aim: 'Its aim', bot: 'All hours', normal: 'Normal hours', expensive: 'Expensive hours' };
+  const lines = drawLines(shares, 1, (share) => `${Math.round(share * 100)}%`, names);
+  section.querySelector('.scores').append(paragraph(describeRanges(range)), lines, paragraph(describeRangeMonths(range)));
 }
 
 // The dollars a battery makes with each forecast. Unlike the misses above, longer is better.
 function showWorth(section, battery, zones) {
   const { perfect, bot, typical, yesterday, last_week } = battery.made;
   section.querySelector('.rules').textContent = describeBatteryRules(battery);
-  const paragraph = (text) => Object.assign(document.createElement('p'), { textContent: text });
   const nameOf = (id) => zones.find((zone) => zone.id === id).name;
   const lines = drawLines({ perfect, bot, typical, last_week, yesterday }, perfect, (amount) => formatPrice(amount, true));
   section.querySelector('.scores').append(paragraph(describeBattery(battery)), lines, paragraph(describeBatteryZones(battery, nameOf)));
