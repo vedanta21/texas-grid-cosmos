@@ -4,6 +4,7 @@
 // rules, and shows what happened.
 
 import { formatDay, loadIndex, loadTradingDays } from '../js/data.js';
+import { keepWhenHidden, recall } from '../js/keep.js';
 import { POLARIS } from '../js/polaris.js';
 import { breathe, hushSky } from '../sky/sky.js';
 import { explainProfit, nextVisitor, openForTrading, playPolaris, reveal, ROUNDS, startGame, startingPrices, toCents } from './market.js';
@@ -94,11 +95,11 @@ const GUIDE = [
 let visit = null; // set while the trading floor is on screen
 
 // The game in progress. It's kept here, so coming back from another section
-// brings back the same round.
-let game = null;
-let seed = 0;
-let yours = null; // your two prices, in cents
-let started = false;
+// brings back the same round. So does reloading the page.
+const KEPT_AS = 'texas-grid-cosmos-trade-1'; // give it a new number if a game's parts ever change
+const NEW = { game: null, seed: 0, yours: null, started: false }; // yours: your two prices, in cents
+let { game, seed, yours, started } = recall(KEPT_AS) ?? NEW;
+keepWhenHidden(KEPT_AS, () => ({ game, seed, yours, started }));
 
 export function unmount() {
   visit.abort();
@@ -151,6 +152,8 @@ export async function mount(root) {
     const part = partNow();
     root.dataset.part = part;
     find('.scale').inert = part !== 'play';
+    // An iPhone's number pad has no minus sign, so near $0 ask for the full keyboard.
+    for (const name of ['buy', 'sell']) find(`[name=${name}]`).inputMode = game.day.public < 15 ? 'text' : 'decimal';
     if (part === 'start') showStart();
     if (part === 'play') showRound();
     if (part === 'end') showEnd();

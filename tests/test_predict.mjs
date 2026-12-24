@@ -400,3 +400,26 @@ test("the lit share of the moon's area is exactly the chance", () => {
     near((Math.PI * r * r) / 2 + (Math.PI * r * signedWidth) / 2, share * Math.PI * r * r, `share ${share}`);
   }
 });
+
+// --- Reloading the page ---
+
+test('a game that is reloaded after every step ends the same as one that never is', () => {
+  const reload = (game) => JSON.parse(JSON.stringify(game)); // how the browser keeps it
+  for (let seed = 0; seed < 40; seed++) {
+    const random = seededRandom(seed);
+    let game = newGame(questions, seed);
+    let reloaded = reload(game);
+    const step = (move) => {
+      game = move(game);
+      reloaded = reload(move(reloaded));
+      assert.deepEqual(reloaded, game);
+    };
+    while (game.state !== 'over') {
+      step(polarisOpens);
+      const { lowest, highest } = reachOf(game);
+      const chance = chanceAt(Math.round(lowest + random() * (highest - lowest)), questionOf(game));
+      [(now) => placeBet(now, chance), polarisReplies, settle, nextQuestion].forEach(step);
+    }
+    assert.equal(winnerOf(reloaded.rounds), winnerOf(game.rounds));
+  }
+});

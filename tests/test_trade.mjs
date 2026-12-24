@@ -414,3 +414,27 @@ test('typed prices are read as cents', () => {
   assert.deepEqual(['27', '$27.50', ' 1,250.5 ', '-5', '\u2212$5.25', '0'].map(readPrice), [2700, 2750, 125050, -500, -525, 0]);
   for (const nonsense of ['', '  ', '$', 'abc', '12abc', '1.2.3']) assert.ok(Number.isNaN(readPrice(nonsense)));
 });
+
+// --- Reloading the page ---
+
+test('a game that is reloaded after every step ends the same as one that never is', () => {
+  const reload = (game) => JSON.parse(JSON.stringify(game)); // how the browser keeps it
+  for (let seed = 0; seed < 40; seed++) {
+    const random = seededRandom(seed);
+    let game = startGame(DAY, seed);
+    let reloaded = reload(game);
+    const step = (move) => {
+      game = move(game);
+      reloaded = reload(move(reloaded));
+      assert.deepEqual(reloaded, game);
+    };
+    for (let round = 1; round <= ROUNDS; round++) {
+      const buy = 2000 + Math.floor(random() * 1000);
+      const prices = { buy, sell: buy + 50 + Math.floor(random() * 900) };
+      step((now) => openForTrading(now, prices));
+      while (game.state === 'trading') step(nextVisitor);
+    }
+    step(reveal);
+    assert.deepEqual(explainProfit(reloaded), explainProfit(game));
+  }
+});

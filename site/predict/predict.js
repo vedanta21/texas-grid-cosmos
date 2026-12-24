@@ -4,6 +4,7 @@
 // The rules and all the arithmetic are in market.js. This file shows them.
 
 import { formatDay, loadQuestions } from '../js/data.js';
+import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { formatPrice } from '../js/scale.js';
@@ -78,9 +79,13 @@ const GLIDE = 1100; // milliseconds for the light to settle
 const SAVED_AS = 'texas-grid-cosmos-streak';
 
 let visit = null; // set while the market is on screen
-let game = null; // kept here, so coming back from another section picks up where you left
 let streak = null; // right calls in a row, and the best ever
-let learned = false; // the hints go away after your first bet
+
+// Kept here, so coming back from another section picks up where you left. So does
+// reloading the page. The hints go away once you've learned: after your first bet.
+const KEPT_AS = 'texas-grid-cosmos-predict-1'; // give it a new number if a game's parts ever change
+let { game, learned } = recall(KEPT_AS) ?? { game: null, learned: false };
+keepWhenHidden(KEPT_AS, () => ({ game, learned }));
 
 export function unmount() {
   visit.abort();
