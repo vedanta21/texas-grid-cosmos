@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { lastBegun, startOf } from '../site/js/now.js';
 import { averageOf, gapGlow, moodAt } from '../site/js/scale.js';
+import { describeSky } from '../site/home/words.js';
 
 test('an hour code becomes the right moment, in winter and in summer', () => {
   assert.equal(startOf('2026-01-26T07-06'), Date.UTC(2026, 0, 26, 13)); // 7 AM CST is 1 PM UTC
@@ -38,6 +39,15 @@ test('the sky is emerald at the typical price and crimson from $500', () => {
   const moods = [30, 50, 100, 200, 400].map(moodAt);
   assert.deepEqual(moods, [...moods].sort((a, b) => a - b)); // it only ever climbs with the price
   assert.ok(moods[0] > 0 && moods.at(-1) < 1);
+});
+
+test("Home's line about the sky gives the price, and the hour if it isn't this one", () => {
+  const sky = (average, current = true) => describeSky({ code: '2026-12-23T23-06', average, current }).split('most often. ')[1];
+  assert.equal(sky(7.08), 'Right now power costs $7.08 on average, so the sky is emerald. It turns crimson as prices climb.');
+  assert.equal(sky(-3.5), 'Right now power costs \u2212$3.50 on average, so the sky is emerald. It turns crimson as prices climb.');
+  assert.equal(sky(120), 'Right now power costs $120.00 on average, so crimson is spreading through the sky.');
+  assert.equal(sky(900), "Right now power costs $900.00 on average, so the sky burns crimson. It's emerald when power is cheap.");
+  assert.match(sky(7.08, false), /^At 11 PM on December 23, power cost \$7\.08 on average, so the sky is emerald\./);
 });
 
 test('every gap in price has an arc, and a bigger gap never looks fainter', () => {

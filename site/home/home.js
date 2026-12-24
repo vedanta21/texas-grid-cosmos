@@ -1,15 +1,16 @@
 // The home page: what this is, how the bot does, and the ways in. Behind the words,
 // Texas hangs in space as a constellation of its 8 zones at this hour's real prices.
 
-import { formatClock, clockHour, formatDay, dayOf, loadBot } from '../js/data.js';
+import { loadBot } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
 import { loadNow } from '../js/now.js';
-import { formatPrice, moodAt } from '../js/scale.js';
+import { formatPrice } from '../js/scale.js';
 import { dimSky, showSky, stage } from '../sky/sky.js';
 import { openTexas } from '../texas/texas.js';
 import { playOpening } from './opening.js';
 import { PAGE } from './page.js';
 import { showSteps } from './steps.js';
+import { describeScore, describeSky } from './words.js';
 
 const MENU_HEIGHT = 52; // pixels, the site's menu at the top
 
@@ -42,7 +43,6 @@ export async function mount(root) {
   });
   await Promise.all([
     attempt(showScore(find)),
-    attempt(showNow(find)),
     attempt(showTexas(root, signal)),
     attempt(showSteps(find('.how'), signal)),
   ]);
@@ -51,33 +51,16 @@ export async function mount(root) {
 async function showScore(find) {
   const { test } = await loadBot();
   const { bot, last_week: simpleGuess } = test.scores.all;
-  const date = (day) => formatDay(day, { month: 'short', day: 'numeric', year: 'numeric' });
   find('.bot-miss').textContent = formatPrice(bot);
   find('.guess-miss').textContent = formatPrice(simpleGuess);
-  find('.tested').textContent =
-    `In dollars per megawatt-hour. The bot was replayed from ${date(test.first)} to ${date(test.last)}. The simple guess is last week's price.`;
-}
-
-async function showNow(find) {
-  const { code, average, current } = await loadNow();
-  const when = current ? 'now' : `at ${formatClock(clockHour(code))} on ${formatDay(dayOf(code), { month: 'short', day: 'numeric' })}`;
-  find('.now-label').textContent = `Average price ${when}`;
-  find('.now-price').textContent = formatPrice(average);
-}
-
-// What the picture behind the words means, at this hour's prices.
-function describeSky(average) {
-  const mood = moodAt(average);
-  const stars = 'The 8 stars are the zones of the Texas market, and lines join the ones whose prices match most often.';
-  if (mood < 0.2) return `${stars} The sky is emerald because power is cheap. It turns crimson as prices climb.`;
-  if (mood < 0.8) return `${stars} Crimson is spreading through the sky because power is getting expensive.`;
-  return `${stars} The sky burns crimson because power is very expensive. It\u2019s emerald when power is cheap.`;
+  find('.average-price').textContent = formatPrice(test.average_price); // says how big those misses are
+  find('.tested').textContent = describeScore(test);
 }
 
 async function showTexas(root, signal) {
   const hero = root.querySelector('.hero');
   const words = root.querySelector('.words');
-  const [texas, { prices, average }] = await Promise.all([openTexas(), loadNow()]).catch((error) => {
+  const [texas, now] = await Promise.all([openTexas(), loadNow()]).catch((error) => {
     showSky(); // the sky can still come up without Texas
     throw error;
   });
@@ -85,8 +68,8 @@ async function showTexas(root, signal) {
   const { view } = texas;
   texas.show('constellation', signal);
   view.useHome();
-  texas.setPrices(prices);
-  root.querySelector('.caption').textContent = describeSky(average);
+  texas.setPrices(now.prices);
+  root.querySelector('.caption').textContent = describeSky(now);
 
   // Texas goes beside the words, or above them on a narrow screen.
   function measure() {
@@ -113,6 +96,6 @@ async function showTexas(root, signal) {
   scroll();
 
   if (opened || stage.motion.reduced) showSky();
-  else playOpening(texas, prices, signal);
+  else playOpening(texas, now.prices, signal);
   opened = true;
 }

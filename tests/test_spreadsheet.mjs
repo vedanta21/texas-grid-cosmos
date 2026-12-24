@@ -29,6 +29,8 @@ test('the spreadsheet gives the same scores as the Bot tab', { skip: missingData
   assert.ok(Math.abs(miss('forecast') - graded.scores.all.bot) < 0.006);
   assert.ok(Math.abs(miss('day_before') - graded.scores.all.yesterday) < 0.006);
   assert.ok(Math.abs(miss('week_before') - graded.scores.all.last_week) < 0.006);
+  const average = full.reduce((sum, row) => sum + +row.real_price, 0) / full.length;
+  assert.ok(Math.abs(average - graded.average_price) < 0.006);
   const inside = full.filter((row) => +row.likely_low <= +row.real_price && +row.real_price <= +row.likely_high).length;
   assert.ok(Math.abs(inside / full.length - graded.range.all.held) < 0.001);
 

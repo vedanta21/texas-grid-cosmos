@@ -16,7 +16,7 @@ export const PAGE = /* html */ `
       <dl class="figures">
         <div><dt>${STAR}The bot's average miss</dt><dd class="bot-miss">&nbsp;</dd></div>
         <div><dt>A simple guess's average miss</dt><dd class="guess-miss">&nbsp;</dd></div>
-        <div><dt class="now-label">Average price now</dt><dd class="now-price">&nbsp;</dd></div>
+        <div><dt>The average price</dt><dd class="average-price">&nbsp;</dd></div>
       </dl>
       <p class="tested small">&nbsp;</p>
       <div class="ways">
