@@ -235,21 +235,6 @@
   }
 }
 
-/* At the top of the page the menu floats on the sky, which darkens toward it so the
-   words are easy to read. */
-body:has(.home-page:not(.scrolled)) header {
-  background: none;
-}
-
-body:has(.home-page:not(.scrolled)) header::before {
-  position: absolute;
-  inset: 0 0 -3rem;
-  z-index: -1;
-  background: linear-gradient(color-mix(in srgb, var(--void) 90%, transparent) 45%, transparent);
-  content: "";
-  pointer-events: none;
-}
-
 /* On an upright phone, Texas goes above the words. */
 @media (max-width: 859px) and (max-aspect-ratio: 1/1) {
   .home-page {

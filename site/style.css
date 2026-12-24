@@ -388,9 +388,13 @@ nav a[aria-current="page"] {
   }
 }
 
+/* On Home and Cosmos the menu floats on the sky. The nebula fades out behind it. */
+body:has(.cosmos, .home-page:not(.scrolled)) header {
+  background: none;
+}
+
 /* Over the map, let drags and clicks through to it. */
 body:has(.cosmos) header {
-  background: none;
   pointer-events: none;
 }
 

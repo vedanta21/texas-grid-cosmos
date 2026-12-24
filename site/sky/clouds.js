@@ -102,6 +102,7 @@ const paint = /* glsl */ `
     float amount = cloud * (0.20 + lit * 1.75) * (0.20 + 1.55 * strands);
     amount *= around * hollow * cloudLight * spread * (1.0 + storm * crimson * crimson);
     amount *= smoothstep(0.0, 0.34, dot(p, clear.xy) - clear.z);
+    amount *= 1.0 - smoothstep(0.35, 0.47, p.y); // dark behind the menu, at the top
 
     // Crimson rolls in from the north, the way cold fronts reach Texas. Where it
     // would touch the emerald, it stays dark.
