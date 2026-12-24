@@ -10,6 +10,7 @@ import pytest
 import inputs as inputs_module
 from inputs import (
     CALENDAR_INPUTS,
+    add_blank_day,
     build_inputs,
     check_no_late_inputs,
     deadline,
@@ -21,8 +22,8 @@ from places import CITIES, WIND_AREAS
 
 def make_tables(first_day, last_day):
     """Prices and weather for every zone. Each value is unique, so it's traceable."""
-    start = pd.Timestamp(first_day, tz="US/Central")
-    end = pd.Timestamp(last_day, tz="US/Central") + pd.DateOffset(days=1)
+    start = pd.Timestamp(str(first_day)[:10], tz="US/Central")
+    end = pd.Timestamp(str(last_day)[:10], tz="US/Central") + pd.DateOffset(days=1)
     hours = pd.date_range(start, end, freq="h", inclusive="left")
 
     prices = pd.concat(
@@ -170,3 +171,53 @@ def test_the_real_price_is_not_an_input():
     inputs, known_at = build_inputs(*make_tables(*PERIODS[0]))
     assert "SPP" not in input_names(inputs)
     assert (hours_to_spare(known_at) >= 0).all()
+
+
+def test_final_price_is_11pm_the_day_before():
+    inputs, _ = build_inputs(*make_tables(*PERIODS[0]))
+    expected = value_at(inputs, "2025-08-12 23:00-05:00", "SPP")
+    for hour in ["00", "23"]:
+        assert value_at(inputs, f"2025-08-13 {hour}:00-05:00", "latest_day_final_price") == expected
+
+
+def test_day_before_weather_is_the_same_clock_hour_one_day_earlier():
+    prices, weather = make_tables(*PERIODS[0])
+    inputs, known_at = build_inputs(prices, weather)
+    target = "2025-08-13 17:00-05:00"
+    for name in ["city_temperature", "panhandle_wind"]:
+        earlier = value_at(inputs, "2025-08-12 17:00-05:00", name)
+        assert value_at(inputs, target, f"day_before_{name}") == earlier
+        # It was known exactly a day sooner.
+        gap = value_at(known_at, target, name) - value_at(known_at, target, f"day_before_{name}")
+        assert gap == pd.Timedelta(hours=24)
+
+
+@pytest.mark.parametrize(
+    "temperature, expected",
+    # The degrees past each mark, for below 50, below 32, above 75 and above 95.
+    [(60, [0, 0, 0, 0]), (40, [10, 0, 0, 0]), (12, [38, 20, 0, 0]), (80, [0, 0, 5, 0]), (105, [0, 0, 30, 10])],
+)
+def test_cold_and_heat_count_degrees_past_each_mark(temperature, expected):
+    prices, weather = make_tables(*PERIODS[0])
+    inputs, _ = build_inputs(prices, weather.assign(Temperature=float(temperature)))
+    names = ["cold_below_50", "cold_below_32", "heat_above_75", "heat_above_95"]
+    assert [value_at(inputs, "2025-08-13 17:00-05:00", name) for name in names] == expected
+
+
+def test_a_blank_forecast_leaves_cold_and_heat_blank():
+    # Not 0, which would claim the weather was mild.
+    prices, weather = make_tables(*PERIODS[0])
+    inputs, _ = build_inputs(prices, weather.assign(Temperature=float("nan")))
+    assert pd.isna(value_at(inputs, "2025-08-13 17:00-05:00", "cold_below_32"))
+
+
+@pytest.mark.parametrize("day, hours", [("2025-08-21", 24), ("2025-03-09", 23), ("2025-11-02", 25)])
+def test_a_blank_day_has_every_zone_and_hour_but_no_prices(day, hours):
+    target = pd.Timestamp(day, tz="US/Central")
+    prices, weather = make_tables(target - pd.DateOffset(days=10), target - pd.DateOffset(days=1))
+    inputs, known_at = build_inputs(add_blank_day(prices, target), weather)
+    rows = inputs[inputs["Interval Start"].dt.normalize() == target]
+    assert len(rows) == hours * len(CITIES)
+    assert rows["SPP"].isna().all()
+    assert rows["latest_day_average_price"].notna().all()
+    check_no_late_inputs(inputs, known_at)

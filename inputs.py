@@ -6,6 +6,7 @@ Every input comes with the time it became known. The table isn't saved if any
 input was still unknown at 10 AM Central the day before the price it predicts.
 """
 
+import numpy as np
 import pandas as pd
 
 from places import CITIES, WIND_AREAS
@@ -22,8 +23,15 @@ PRICE_DAYS = [1, 2, 7]
 FORECAST_LEAD = pd.Timedelta(hours=48)
 PUBLISHING_TIME = pd.Timedelta(hours=7)
 
+# People use more power on cold days and on hot days, and prices climb fastest at
+# the extremes. So count the degrees past each of these marks, in °F.
+COLD_BELOW = [50, 32]
+HEAT_ABOVE = [75, 95]
+
 # These come from the calendar, so they are always known.
-CALENDAR_INPUTS = ["hour", "weekday", "month"]
+CALENDAR_INPUTS = [
+    "hour", "weekday", "month", "monday", "saturday", "sunday", "year_wave_1", "year_wave_2",
+]
 
 
 def day_before_at(hours, clock):
@@ -59,15 +67,27 @@ def build_inputs(prices, weather):
     # The latest day whose prices are out by the deadline is the day before.
     # Its prices were posted the afternoon before that.
     day = hours.dt.tz_localize(None).dt.normalize()
-    daily = zones.groupby(["Location", day]).agg({"SPP": "mean", "Posted": "max"})
+    daily = zones.groupby(["Location", day]).agg(
+        average=("SPP", "mean"), final=("SPP", "last"), posted=("Posted", "max")
+    )
     latest_day = pd.MultiIndex.from_arrays([zones["Location"], day - pd.DateOffset(days=1)])
     latest = daily.reindex(latest_day).set_axis(zones.index)
-    inputs["latest_day_average_price"] = latest["SPP"]
-    known_at["latest_day_average_price"] = latest["Posted"]
+    inputs["latest_day_average_price"] = latest["average"]
+    known_at["latest_day_average_price"] = latest["posted"]
+    # The price at 11 PM, the last one before the target day begins.
+    inputs["latest_day_final_price"] = latest["final"]
+    known_at["latest_day_final_price"] = latest["posted"]
 
     inputs["hour"] = hours.dt.hour
     inputs["weekday"] = hours.dt.weekday  # Monday is 0
     inputs["month"] = hours.dt.month
+    for number, name in [(0, "monday"), (5, "saturday"), (6, "sunday")]:
+        inputs[name] = (hours.dt.weekday == number).astype(float)
+    # Two waves that repeat every year. Together they mark the time of year without
+    # a jump from December 31 to January 1.
+    turn = 2 * np.pi * hours.dt.dayofyear / 365.25
+    inputs["year_wave_1"] = np.sin(turn)
+    inputs["year_wave_2"] = np.cos(turn)
 
     # Weather is matched on the exact moment, offset included, so the clock
     # changes can't mix up two hours.
@@ -86,7 +106,38 @@ def build_inputs(prices, weather):
         everywhere = pd.Series(area, index=zones.index)
         add_weather(everywhere, "Wind Speed", f"{area.lower()}_wind")
 
+    # The same forecasts for the day before, known a day sooner. They tell the bot
+    # whether it's getting warmer or windier than when yesterday's prices were set.
+    names = ["city_temperature", "city_wind", *(f"{area.lower()}_wind" for area, _, _ in WIND_AREAS)]
+    clock = zones[["Interval Start", "Location"]]
+    values = same_hour_earlier(clock.join(inputs[names]), 1, names)
+    times = same_hour_earlier(clock.join(known_at[names]), 1, names)
+    for name in names:
+        inputs[f"day_before_{name}"] = values[name]
+        known_at[f"day_before_{name}"] = times[name]
+
+    # Known as soon as the temperature forecast is.
+    temperature = inputs["city_temperature"]
+    past = {f"cold_below_{mark}": mark - temperature for mark in COLD_BELOW}
+    past |= {f"heat_above_{mark}": temperature - mark for mark in HEAT_ABOVE}
+    for name, degrees in past.items():
+        inputs[name] = degrees.clip(lower=0)
+        known_at[name] = known_at["city_temperature"]
+
     return inputs, known_at
+
+
+def add_blank_day(prices, day):
+    """Add a row for each zone and hour of a day whose prices aren't posted yet.
+
+    The price is left blank. This is how the bot gets its inputs for tomorrow.
+    """
+    hours = pd.date_range(day, day + pd.DateOffset(days=1), freq="h", inclusive="left")
+    blank = pd.DataFrame(
+        [(hour, zone, "Load Zone") for hour in hours for zone in CITIES],
+        columns=["Interval Start", "Location", "Location Type"],
+    )
+    return pd.concat([prices, blank], ignore_index=True)
 
 
 def input_names(inputs):
