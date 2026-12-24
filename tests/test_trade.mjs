@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { isWhole } from '../site/js/keep.js';
 import { seededRandom } from '../site/js/random.js';
 import { acrossView, fitView, markRuler, placeLabels, priceAt } from '../site/trade/layout.js';
 import {
@@ -514,6 +515,14 @@ test('cents after a comma are cents, and a comma before three digits marks thous
 });
 
 // --- Reloading the page ---
+
+test('a kept game goes on only if it has every part a fresh one has', () => {
+  const fresh = startGame(DAY, 1);
+  const kept = JSON.parse(JSON.stringify(playRound(fresh, WIDE)));
+  assert.ok(isWhole(kept, fresh));
+  for (const part of Object.keys(fresh)) assert.ok(!isWhole({ ...kept, [part]: undefined }, fresh), part);
+  for (const nothing of [null, undefined, 5, 'game']) assert.ok(!isWhole(nothing, fresh));
+});
 
 test('a game that is reloaded after every step ends the same as one that never is', () => {
   const reload = (game) => JSON.parse(JSON.stringify(game)); // how the browser keeps it

@@ -4,7 +4,7 @@
 // rules, and shows what happened.
 
 import { formatDay, loadIndex, loadTradingDays } from '../js/data.js';
-import { keepWhenHidden, recall } from '../js/keep.js';
+import { isWhole, keepWhenHidden, recall } from '../js/keep.js';
 import { POLARIS } from '../js/polaris.js';
 import { breathe, hushSky } from '../sky/sky.js';
 import {
@@ -130,6 +130,8 @@ export async function mount(root) {
 
   const [days, { zones }] = await Promise.all([loadTradingDays(), loadIndex()]);
   if (signal.aborted) return; // you left while the days were loading
+  const canGoOn = yours && isWhole(game, startGame(days[0], 0)) && isWhole(game.day, days[0]);
+  if (!canGoOn) ({ game, seed, yours, started } = NEW);
 
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const ruler = createRuler(find('.scale'), { rounds: ROUNDS, calm, signal });

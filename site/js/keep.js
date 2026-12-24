@@ -13,6 +13,10 @@ export function recall(name) {
   }
 }
 
+// Whether a kept thing has every part a fresh one has. A game kept by an older version of
+// this page may not, and then it can't go on.
+export const isWhole = (kept, fresh) => Object.keys(fresh).every((part) => kept?.[part] !== undefined);
+
 // Keep whatever getValue returns, each time the page is hidden, reloaded or closed.
 export function keepWhenHidden(name, getValue) {
   const keep = () => {

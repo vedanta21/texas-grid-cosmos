@@ -4,7 +4,7 @@
 // The rules and all the arithmetic are in market.js. This file shows them.
 
 import { formatDay, loadQuestions } from '../js/data.js';
-import { keepWhenHidden, recall } from '../js/keep.js';
+import { isWhole, keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { formatPrice } from '../js/scale.js';
@@ -102,6 +102,7 @@ export async function mount(root) {
 
   const questions = await loadQuestions();
   if (signal.aborted) return; // you left while the questions were loading
+  if (!isWhole(game, newGame(questions, 0))) game = null;
   streak ??= loadStreak();
 
   const play = find('.play');
@@ -297,14 +298,14 @@ export async function mount(root) {
       (streak.saved === false ? " This browser won't save it after you close the page." : '');
     find('.days').innerHTML = game.rounds
       .map(({ answer, you, polaris }, i) => {
-        const { question, day: date } = game.questions[i];
         const made = profitShown(you);
         return `<li>${smallMoon(answer ? 1 : 0)}
-          <p>${question}<span class="small">${answer ? 'Yes' : 'No'}, on ${formatDay(date, { month: 'long', day: 'numeric', year: 'numeric' })}.
+          <p><span class="asked"></span><span class="small">${answer ? 'Yes' : 'No'}, on ${formatDay(game.questions[i].day, { month: 'long', day: 'numeric', year: 'numeric' })}.
           You said ${percentOf(you.chance)}%, Polaris ${percentOf(polaris.chance)}%.</span></p>
           <strong class="${colorOf(made)}">${signed(made)}</strong></li>`;
       })
       .join('');
+    root.querySelectorAll('.days .asked').forEach((asked, i) => (asked.textContent = game.questions[i].question));
   }
 
   // --- The buttons ---
