@@ -44,8 +44,9 @@ const shift = { value: new THREE.Vector2() }; // how far the view has moved
 const pointer = { x: 0, y: 0 }; // from -1 to 1 across the screen
 const slide = { x: 0, y: 0 }; // the map's own turning and tilting
 
-// Settings that ease toward a goal instead of jumping.
-const now = { crimson: 0, across: 0, up: 0, reach: 1, hollow: 1, light: 0, spread: 1, stars: 1 };
+// Settings that ease toward a goal instead of jumping. The page starts in the dark:
+// dawn brings out the far stars, and spread lets the nebula breathe outward.
+const now = { crimson: 0, across: 0, up: 0, reach: 1, hollow: 1, light: 0, stars: 1, dim: 0, dawn: 0, spread: 0 };
 const goal = { ...now };
 let breath = null;
 
@@ -102,15 +103,29 @@ export function addPart(part) {
   };
 }
 
+// Ease toward new settings. While the sky is still dark nobody can see it move, so
+// it jumps straight there.
+function aim(settings) {
+  Object.assign(goal, settings);
+  if (now.dawn === 0 && now.spread === 0) Object.assign(now, settings);
+  redraw();
+}
+
 // 0 is a fully emerald sky and 1 a fully crimson one.
 export function setMood(share) {
-  goal.crimson = share;
+  aim({ crimson: share });
 }
 
 // Move the nebula to where it belongs behind a tab: 'home', 'cosmos' or 'pages'.
 export function setPlace(name) {
-  [goal.across, goal.up, goal.reach, goal.hollow, goal.light] = numbers(`--sky-at-${name}`);
-  goal.stars = name === 'pages' ? 0.55 : 1;
+  const [across, up, reach, hollow, light] = numbers(`--sky-at-${name}`);
+  aim({ across, up, reach, hollow, light, stars: name === 'pages' ? 0.55 : 1, dim: 0 });
+}
+
+// Dim the sky while words scroll over it. 1 is as dim as it gets.
+export function dimSky(share) {
+  now.dim = goal.dim = share;
+  redraw();
 }
 
 // The map tells the sky how it's turned, so both move together.
@@ -119,10 +134,16 @@ export function setSlide(x, y) {
   slide.y = y;
 }
 
-// The opening of the home page starts from darkness.
-export function setOpening({ stars: starLight, spread }) {
-  now.stars = goal.stars = starLight;
+// Bring the sky up gently. The home page's opening does it step by step instead.
+export function showSky() {
+  goal.dawn = goal.spread = 1;
+  redraw();
+}
+
+export function setOpening(dawn, spread) {
+  now.dawn = goal.dawn = dawn;
   now.spread = goal.spread = spread;
+  redraw();
 }
 
 // A soft breath of color through the whole sky: 'up' is emerald, 'down' is crimson.
@@ -178,10 +199,10 @@ function frame(time) {
   const { crimson, spread, cloudLight, place } = clouds.uniforms;
   crimson.value = stage.mood.value = now.crimson;
   spread.value = now.spread;
-  cloudLight.value = now.light * number('--sky-clouds');
+  cloudLight.value = now.light * (1 - 0.8 * now.dim) * number('--sky-clouds');
   place.value.set(now.across, now.up, now.reach, now.hollow);
-  stars.far.value = now.stars * number('--sky-stars');
-  stars.dust.value = now.stars;
+  stars.far.value = now.stars * (1 - 0.5 * now.dim) * now.dawn * number('--sky-stars');
+  stars.dust.value = now.stars * (1 - now.dim) * now.dawn;
 
   // The clouds drift so slowly that painting them 12 times a second is plenty. In
   // between, the last painting slides along with the view.

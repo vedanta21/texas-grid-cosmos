@@ -5,14 +5,26 @@
 // the page and starts the section. unmount() stops everything mount started.
 // Only one section runs at a time, and its files load when you first open it.
 
-import { setPlace, startSky } from '../sky/sky.js';
+import { loadNow } from './now.js';
+import { moodAt } from './scale.js';
+import { setMood, setPlace, showSky, startSky } from '../sky/sky.js';
 
 // Without 3D graphics the sky stays plain black, and everything else still works.
+let sky = true;
 try {
   startSky(document.querySelector('#sky'));
-  setPlace('pages');
 } catch (error) {
   console.error(error);
+  sky = false;
+}
+
+// Behind most tabs the sky shows what power costs in Texas right now. Cosmos sets it
+// from the hour on its map, and Home brings it up out of the dark by itself.
+function setSky(name) {
+  if (!sky) return;
+  setPlace(['home', 'cosmos'].includes(name) ? name : 'pages');
+  if (name !== 'home') showSky();
+  if (name !== 'cosmos') loadNow().then(({ average }) => setMood(moodAt(average))).catch(() => {}); // the tab says what's wrong
 }
 
 const main = document.querySelector('main');
@@ -38,6 +50,7 @@ async function openSection() {
   for (const other of links) other.setAttribute('aria-current', other === link ? 'page' : 'false');
 
   const name = link.hash.slice(2);
+  setSky(name);
   try {
     const section = await import(`../${name}/${name}.js`);
     if (!root.isConnected) return; // you left while it was loading

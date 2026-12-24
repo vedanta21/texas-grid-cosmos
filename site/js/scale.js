@@ -12,6 +12,23 @@ const TOP_PRICE = 9000;
 
 export const squeeze = (price) => Math.asinh(price / NEAR_ZERO);
 
+// The color of the sky. 0 is fully emerald, at the typical price or below. 1 is
+// fully crimson, at $500 and above. In between it follows the squeezed scale.
+export const TYPICAL_PRICE = 26; // the middle price of all hours since 2024
+export const STORM_PRICE = 500;
+
+export function moodAt(price) {
+  if (price === null) return 0;
+  const share = (squeeze(price) - squeeze(TYPICAL_PRICE)) / (squeeze(STORM_PRICE) - squeeze(TYPICAL_PRICE));
+  return Math.min(1, Math.max(0, share));
+}
+
+// The plain average of the 8 zones, or null if none has a price.
+export function averageOf(prices) {
+  const known = prices.filter((price) => price !== null);
+  return known.length ? known.reduce((sum, price) => sum + price, 0) / known.length : null;
+}
+
 // These take a squeezed price, so stars can glide between two prices evenly.
 export const heightAt = (level) => level * HEIGHT_PER_STEP;
 export const brightnessAt = (level) =>
@@ -76,10 +93,11 @@ export function describeGap(price, guess) {
   return `${formatPrice(Math.abs(cents) / 100)} ${cents > 0 ? 'above' : 'below'} the simple guess`;
 }
 
-// How brightly the line between two stars glows, from 0 to 1. It starts at a
-// $10 gap and is full at $200. Each doubling of the gap adds the same amount.
+// How brightly the arc between two stars glows, from 0 to 1. It starts at a $10
+// gap and is full at $200. Each doubling of the gap adds the same amount.
 export const GAP_STARTS = 10;
 export const GAP_FULL = 200;
+export const GAP_AT_REST = 100; // smaller gaps show only while you point at a star
 
 export function gapGlow(priceA, priceB) {
   if (priceA === null || priceB === null) return 0;

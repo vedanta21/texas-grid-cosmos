@@ -93,12 +93,12 @@ const paint = /* glsl */ `
     strands = pow(strands, 1.7);
 
     // Only a few rich places, around a dark middle.
-    float reach = place.z * mix(0.25, 1.0, spread);
+    float reach = place.z * mix(0.25, 1.0, spread) * (1.0 + 0.45 * crimson * crimson); // a storm fills the sky
     float around = exp(-pow(distance / reach, 2.4) * 1.5);
     float hollow = 1.0 - 0.9 * exp(-pow(distance / place.w, 2.6));
     float cloud = smoothstep(0.36, 0.76, here);
     float amount = cloud * (0.20 + lit * 1.75) * (0.20 + 1.55 * strands);
-    amount *= around * hollow * cloudLight * spread;
+    amount *= around * hollow * cloudLight * spread * (1.0 + 0.55 * crimson * crimson);
 
     // Crimson rolls in from the north, the way cold fronts reach Texas. Where it
     // would touch the emerald, it stays dark.
