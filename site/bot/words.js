@@ -207,7 +207,7 @@ export function describeBattery({ made }) {
   const ahead = bot - Math.max(...Object.values(guesses));
   const dollars = (amount) => formatPrice(amount, true);
   return (
-    `Going by Polaris, it would have made ${dollars(bot)} in a year. That's ${Math.round((100 * bot) / perfect)}% of what a ` +
+    `Going by Polaris, it would have made ${dollars(bot)} in a year, in the average zone. That's ${Math.round((100 * bot) / perfect)}% of what a ` +
     `perfect forecast could make, and ${dollars(Math.abs(ahead))} ${ahead < 0 ? 'less' : 'more'} than the best simple guess.`
   );
 }
@@ -215,8 +215,20 @@ export function describeBattery({ made }) {
 export function describeBatteryRules({ days, hours, kept }) {
   return (
     `The battery is simulated. It moves 1 megawatt, holds ${hours} hours of power and loses ${Math.round(100 * (1 - kept))}% on the way. ` +
-    `It planned ${days} days of the test year from what was known by 10 AM the day before, then got the real prices. ` +
-    `The dollars are for one battery in the average zone.`
+    `It planned ${days} days of the test year from what was known by 10 AM the day before, then got its zone's real prices. ` +
+    `A real battery would get the price at its own spot on the grid.`
+  );
+}
+
+// Where that battery would have made the most. nameOf turns a zone's id into its name.
+export function describeBatteryZones({ zones }, nameOf) {
+  const ranked = Object.entries(zones).sort(([, a], [, b]) => b.bot - a.bot);
+  const [best, worst] = [ranked[0], ranked.at(-1)].map(([id, { bot }]) => ({ name: nameOf(id), made: formatPrice(bot, true) }));
+  const ahead = ranked.filter(([, { bot, yesterday, last_week, typical }]) => bot > Math.max(yesterday, last_week, typical)).length;
+  const count = ahead === ranked.length ? `all ${ahead}` : `${ahead} of the ${ranked.length}`;
+  return (
+    `The best zone for it was ${best.name}, at ${best.made}, and the worst was ${worst.name}, at ${worst.made}. ` +
+    `Polaris beat every simple guess in ${count} zones.`
   );
 }
 

@@ -16,7 +16,7 @@ import math
 import pandas as pd
 
 from bot import INPUT_GROUPS, TEST_END, TEST_START
-from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries, summarize
+from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries
 from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
 from live_record import deadline_for
 from places import CITIES
@@ -134,15 +134,29 @@ def scores(table):
     }
 
 
+BATTERY_NAMES = {
+    "SPP": "perfect",
+    "Forecast": "bot",
+    "Yesterday": "yesterday",
+    "Last Week": "last_week",
+    "Typical": "typical",
+}
+
+
 def battery_money(test):
     """The dollars a battery makes in a year when it goes by each forecast. See battery.py."""
-    made = run_batteries(keep_whole_days(test))
-    dollars = summarize(made)["Dollars"].round().astype(int).tolist()
+    made = run_batteries(keep_whole_days(test)).rename(columns=BATTERY_NAMES)
+    zones = made.groupby("Location")[list(BATTERY_NAMES.values())].sum()
+
+    def whole_dollars(row):
+        return {name: round(amount) for name, amount in row.items()}
+
     return {
         "days": int(made["Day"].nunique()),
         "hours": HOURS_OF_STORAGE,
         "kept": KEPT,
-        "made": dict(zip(["perfect", "bot", "yesterday", "last_week", "typical"], dollars, strict=True)),
+        "made": whole_dollars(zones.mean()),  # in the average zone
+        "zones": {zone: whole_dollars(row) for zone, row in zones.iterrows()},
     }
 
 

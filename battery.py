@@ -3,7 +3,8 @@
 Usage: .venv/bin/python battery.py
 
 Every day, a battery in each zone picks its hours using only a forecast made before
-the auction closes. Then it pays and gets the real prices. Nothing is really traded.
+the auction closes. Then it pays and gets its zone's real prices. Nothing is really
+traded, and a real battery would get the price at its own spot on the grid.
 
 It can move 1 MW, so it buys or sells for a whole hour at a time, and it holds 2
 hours of power. Some power is lost on the way: to sell 1 MWh it has to buy 1.18. It
@@ -127,6 +128,11 @@ def main():
     summary = summarize(made)
     for name, (dollars, share) in summary.iterrows():
         print(f"  {name:<30} ${dollars:>8,.0f}   {share:>4.0%} of the most possible")
+    print("\nBy zone, going by Polaris and by the best simple guess:")
+    zones = made.groupby("Location")[list(PLANNERS)].sum().sort_values("Forecast", ascending=False)
+    for zone, dollars in zones.iterrows():
+        guess = dollars[["Yesterday", "Last Week", "Typical"]].max()
+        print(f"  {zone:<12} ${dollars['Forecast']:>8,.0f}   ${guess:>8,.0f}")
     by_day = made.groupby("Day")[list(PLANNERS)].mean().sort_values("SPP", ascending=False)
     top = by_day.head(10).sum() / by_day.sum()
     print(f"\nThe 10 best days held {top['SPP']:.0%} of the money, and {top['Forecast']:.0%} of Polaris's.")

@@ -9,8 +9,8 @@ import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
-  describeBattery, describeBatteryRules, describeDay, describeGaps, describeLive, describeMiss, describeMode,
-  describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour, signed,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeLive, describeMiss,
+  describeMode, describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour, signed,
 } from './words.js';
 
 const PAGE = /* html */ `
@@ -313,7 +313,7 @@ export async function mount(root) {
   // --- The record and the worst misses ---
 
   showRecord(find('.record'), bot);
-  showWorth(find('.worth'), bot.test.battery);
+  showWorth(find('.worth'), bot.test.battery, index.zones);
 
   const farthest = Math.max(...bot.test.worst.flatMap(({ forecast, real }) => [forecast, real]));
   for (const worst of bot.test.worst) {
@@ -425,11 +425,11 @@ function drawLines(amounts, longest, write) {
 }
 
 // The dollars a battery makes with each forecast. Unlike the misses above, longer is better.
-function showWorth(section, battery) {
+function showWorth(section, battery, zones) {
   const { perfect, bot, typical, yesterday, last_week } = battery.made;
   section.querySelector('.rules').textContent = describeBatteryRules(battery);
-  const words = document.createElement('p');
-  words.textContent = describeBattery(battery);
+  const paragraph = (text) => Object.assign(document.createElement('p'), { textContent: text });
+  const nameOf = (id) => zones.find((zone) => zone.id === id).name;
   const lines = drawLines({ perfect, bot, typical, last_week, yesterday }, perfect, (amount) => formatPrice(amount, true));
-  section.querySelector('.scores').append(words, lines);
+  section.querySelector('.scores').append(paragraph(describeBattery(battery)), lines, paragraph(describeBatteryZones(battery, nameOf)));
 }

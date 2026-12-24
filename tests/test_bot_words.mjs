@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
-  describeBattery, describeBatteryRules, describeDay, describeGaps, describeLive, describeMiss, describeMode,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeDay, describeGaps, describeLive, describeMiss, describeMode,
   describeScore, describeTest, describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
 
@@ -388,9 +388,20 @@ test('the battery says how far ahead or behind Polaris is', () => {
   const made = { perfect: 40000, bot: 30000, yesterday: 20000, last_week: 25000, typical: 24000 };
   assert.equal(
     describeBattery({ made }),
-    "Going by Polaris, it would have made $30,000 in a year. That's 75% of what a perfect forecast could make, and " +
-      '$5,000 more than the best simple guess.',
+    "Going by Polaris, it would have made $30,000 in a year, in the average zone. That's 75% of what a perfect " +
+      'forecast could make, and $5,000 more than the best simple guess.',
   );
   assert.match(describeBattery({ made: { ...made, typical: 31000 } }), /\$1,000 less than the best simple guess/);
   assert.match(describeBatteryRules({ days: 362, hours: 2, kept: 0.85 }), /holds 2 hours of power and loses 15% on the way/);
+});
+
+test('the battery names its best and worst zones, and counts where Polaris won', () => {
+  const zone = (bot, guess) => ({ perfect: 9000, bot, yesterday: guess, last_week: 100, typical: 200 });
+  const zones = { A: zone(3000, 2000), B: zone(5000, 4000), C: zone(1000, 900) };
+  const nameOf = (id) => `Zone ${id}`;
+  assert.equal(
+    describeBatteryZones({ zones }, nameOf),
+    'The best zone for it was Zone B, at $5,000, and the worst was Zone C, at $1,000. Polaris beat every simple guess in all 3 zones.',
+  );
+  assert.match(describeBatteryZones({ zones: { ...zones, C: zone(1000, 1000) } }, nameOf), /in 2 of the 3 zones\.$/);
 });
