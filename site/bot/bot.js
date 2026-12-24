@@ -4,13 +4,13 @@
 // them into words.
 
 import {
-  capitalize, clockHour, dayOf, formatClock, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
+  addDays, capitalize, clockHour, dayOf, formatClock, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
   orElse,
 } from '../js/data.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
-import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
+import { averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
   describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeDownload, describeGapAverages,
   describeGapHour, describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,

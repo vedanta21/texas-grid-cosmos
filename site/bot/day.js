@@ -3,15 +3,9 @@
 // This file only does arithmetic. It never loads or draws anything, so its tests
 // can check every answer by hand.
 
-import { clockHour, dayOf } from '../js/data.js';
+import { addDays, clockHour, dayOf } from '../js/data.js';
 
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
-
-// The calendar day some days later, like 2026-03-01 one day after 2026-02-28.
-export function addDays(day, count) {
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, date + count)).toISOString().slice(0, 10);
-}
 
 // Make a row for every hour of the day, with null for whatever is missing. The two
 // files can hold different hours: Polaris leaves some blank, and a day it has just

@@ -3,38 +3,19 @@
 //
 // Each plays once when you scroll to it. After that, point at an hour to read it.
 
-import { clockHour, dayOf, formatClock, formatDay, loadForecasts, loadIndex, loadMonth, monthOf } from '../js/data.js';
+import { clockHour, formatClock, formatDay } from '../js/data.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
 import { cssColor, formatPrice } from '../js/scale.js';
 import { makeSvg as make } from '../js/svg.js';
 import { stage } from '../sky/sky.js';
+import { loadStory } from './story.js';
 
-const ZONE = 'LZ_HOUSTON';
 const HEIGHT = 190;
 const EDGE = { top: 16, right: 8, bottom: 26, left: 8 };
 const LASTS = 2.6; // seconds to play a chart
 
 const shortDay = (day) => formatDay(day, { weekday: 'short', month: 'short', day: 'numeric' });
 const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
-
-// The newest day with a forecast and all its real prices, and the day before it.
-async function loadStory() {
-  const { lastHour } = await loadIndex();
-  const day = dayOf(lastHour);
-  const [year, month, date] = day.split('-').map(Number);
-  const before = new Date(Date.UTC(year, month - 1, date - 1)).toISOString().slice(0, 10);
-
-  const pricesOn = async (wanted) => {
-    const file = await loadMonth(monthOf(wanted));
-    const hours = file.hours.filter((code) => dayOf(code) === wanted);
-    return { hours, prices: hours.map((code) => file.real[ZONE][file.hours.indexOf(code)]) };
-  };
-  const [earlier, later, bot] = await Promise.all([pricesOn(before), pricesOn(day), loadForecasts(monthOf(day))]);
-  const forecast = later.hours.map((code) => bot?.zones[ZONE].forecast[bot.hours.indexOf(code)] ?? null);
-  const all = [...earlier.prices, ...later.prices, ...forecast];
-  if (all.includes(null) || all.includes(undefined)) throw new Error('This day has gaps.');
-  return { before, day, earlier, later, forecast, mode: bot.days[day].mode, low: Math.min(0, ...all), high: Math.max(...all) };
-}
 
 export async function showSteps(section, signal) {
   const story = await loadStory();

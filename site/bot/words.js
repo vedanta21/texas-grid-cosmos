@@ -3,9 +3,8 @@
 // Numbers go in and words come out. Nothing is loaded or drawn, so the tests can
 // hold every sentence up against the numbers behind it.
 
-import { clockHour, formatClock, formatDay, readTime } from '../js/data.js';
+import { addDays, clockHour, formatClock, formatDay, readTime } from '../js/data.js';
 import { formatPrice } from '../js/scale.js';
-import { addDays } from './day.js';
 
 const WEEKDAY = { weekday: 'long', month: 'long', day: 'numeric' };
 const MONTH_DAY = { month: 'long', day: 'numeric' };

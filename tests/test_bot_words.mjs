@@ -5,12 +5,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { pricesToFit } from '../site/bot/chart.js';
-import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
+import { averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
   describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeGapAverages, describeGapHour,
   describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
   describeRanges, describeScore, describeSpike, describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
 } from '../site/bot/words.js';
+import { addDays } from '../site/js/data.js';
 
 // In the order the files use.
 const GROUPS = ['recent prices', 'temperature', 'sunshine', 'wind', 'day of the week', 'time of year'];

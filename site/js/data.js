@@ -86,6 +86,12 @@ export function monthAfter(name) {
   return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
 }
 
+// The calendar day some days later, like 2026-03-01 one day after 2026-02-28.
+export function addDays(day, count) {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date + count)).toISOString().slice(0, 10);
+}
+
 export function formatDay(day, options = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) {
   const [year, month, date] = day.split('-').map(Number);
   return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(
