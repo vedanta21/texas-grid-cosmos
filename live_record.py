@@ -1,8 +1,9 @@
 """The bot's live record: forecasts written down before the auction closed.
 
 A replay can always be run again, but a live forecast can't, so this record is
-kept in live_forecasts.csv next to the code. It can only grow. Once a line is
-written, nothing here changes or removes it.
+kept next to the code: the forecasts in live_forecasts.csv, and their likely ranges in
+live_ranges.csv. Both files can only grow. Once a line is written, nothing here changes
+or removes it.
 """
 
 import fcntl
@@ -18,6 +19,8 @@ from prices import TEXAS_TIME, read_with_times
 
 LIVE_FILE = Path(__file__).parent / "live_forecasts.csv"
 COLUMNS = ["Issued At", "Interval Start", "Location", "Forecast", "Typical", *INPUT_GROUPS]
+RANGES_FILE = Path(__file__).parent / "live_ranges.csv"
+RANGE_COLUMNS = ["Range Issued At", "Interval Start", "Location", "Low", "High"]
 
 
 def deadline_for(day):
@@ -31,10 +34,19 @@ def next_open_day(now):
     return tomorrow if now < deadline_for(tomorrow) else tomorrow + pd.DateOffset(days=1)
 
 
-def load_live(path=LIVE_FILE):
+# The file names are looked up when a function runs, so the tests can swap in others.
+def load_live(path=None):
+    return load_record(path or LIVE_FILE, COLUMNS)
+
+
+def load_ranges(path=None):
+    return load_record(path or RANGES_FILE, RANGE_COLUMNS)
+
+
+def load_record(path, columns):
     if not path.exists() or path.stat().st_size == 0:
-        return pd.DataFrame(columns=COLUMNS)
-    return read_with_times(path, ["Issued At", "Interval Start"])
+        return pd.DataFrame(columns=columns)
+    return read_with_times(path, columns[:2])  # both files start with two times
 
 
 def has_forecast(record, day):
@@ -62,7 +74,7 @@ def hours_to_forecast(day):
     return hours
 
 
-def check_complete(forecast, day):
+def check_complete(forecast, day, numbers=("Forecast", "Typical", *INPUT_GROUPS)):
     """Stop with an error unless every zone and hour has exactly one real number.
 
     A day is locked once it's written, so a forecast with holes must not get in.
@@ -78,13 +90,24 @@ def check_complete(forecast, day):
             f"{day:%Y-%m-%d} needs a forecast for every zone and hour: "
             f"{len(missing)} are missing and {len(unknown)} don't belong."
         )
-    numbers = forecast[["Forecast", "Typical", *INPUT_GROUPS]].to_numpy(dtype=float)
-    if not np.isfinite(numbers).all():
+    if not np.isfinite(forecast[list(numbers)].to_numpy(dtype=float)).all():
         raise ValueError(f"{day:%Y-%m-%d} has a blank or endless number in its forecast.")
 
 
-def add_forecast(forecast, issued_at, path=LIVE_FILE):
+def add_forecast(forecast, issued_at, path=None):
     """Add one day's forecast to the end of the record, or refuse with a reason."""
+    add_day(forecast, issued_at, path or LIVE_FILE, COLUMNS)
+
+
+def add_ranges_to_record(ranges, issued_at, path=None):
+    """Add one day's likely ranges, under the same rules as its forecast."""
+    if (ranges["Low"] > ranges["High"]).any():
+        raise ValueError("A range has its low end above its high end.")
+    add_day(ranges, issued_at, path or RANGES_FILE, RANGE_COLUMNS)
+
+
+def add_day(forecast, issued_at, path, columns):
+    """Add one day's lines to the end of a file, once, before the day's deadline."""
     # Days begin at midnight in Texas, whatever time zone the table came in.
     hours = forecast["Interval Start"].dt.tz_convert(TEXAS_TIME)
     days = hours.dt.normalize().unique()
@@ -93,14 +116,14 @@ def add_forecast(forecast, issued_at, path=LIVE_FILE):
     day = days[0]
     if issued_at >= deadline_for(day):
         raise ValueError(f"Too late: the auction for {day:%Y-%m-%d} closed at {deadline_for(day)}.")
-    rows = forecast.assign(**{"Interval Start": hours, "Issued At": issued_at.floor("s")})[COLUMNS]
-    check_complete(rows, day)
+    rows = forecast.assign(**{"Interval Start": hours, columns[0]: issued_at.floor("s")})[columns]
+    check_complete(rows, day, columns[3:])
 
     # "a" means append: it writes after what's already there.
     with open(path, "a", newline="") as file:
         # If another run is writing right now, wait for it to finish. Otherwise both
         # could see an empty day and both write to it.
         fcntl.flock(file, fcntl.LOCK_EX)
-        if has_forecast(load_live(path), day):
+        if has_forecast(load_record(path, columns), day):
             raise ValueError(f"{day:%Y-%m-%d} already has a live forecast, and those never change.")
         rows.to_csv(file, header=path.stat().st_size == 0, index=False)

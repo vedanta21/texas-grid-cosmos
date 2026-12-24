@@ -8,6 +8,7 @@ import live_record
 from bot import BOT_INPUTS, walk_forward
 from inputs import build_inputs, forecast_known_at
 from places import CITIES
+from ranges import add_ranges
 from tests import test_bot
 
 
@@ -61,22 +62,58 @@ def test_a_gap_in_the_weather_is_not_forecast_around(history):
     assert "weather" in daily.still_missing(prices, weather, day)
 
 
-def test_running_it_twice_changes_nothing_the_second_time(history, monkeypatch, tmp_path, capsys):
-    now = pd.Timestamp("2025-08-19 07:00", tz="US/Central")
-    prices, weather = as_of(*history, now)
-    record = tmp_path / "live.csv"
+NOW = pd.Timestamp("2025-08-19 07:00", tz="US/Central")
+
+
+@pytest.fixture
+def at_7_am(history, monkeypatch):
+    """The morning before Aug 20, with only what was out by then."""
+    prices, weather = as_of(*history, NOW)
     monkeypatch.setattr(daily, "load_prices", lambda: prices)
     monkeypatch.setattr(daily, "load_weather", lambda: weather)
-    monkeypatch.setattr(daily, "texas_now", lambda: now)
-    monkeypatch.setattr(daily, "load_live", lambda: live_record.load_live(record))
-    monkeypatch.setattr(daily, "add_forecast", lambda f, at: live_record.add_forecast(f, at, record))
+    monkeypatch.setattr(daily, "texas_now", lambda: NOW)
+    return prices, weather
 
-    daily.make_live_forecast(now)
-    assert "Wrote down 192 forecasts for Wednesday, August 20" in capsys.readouterr().out
-    first = record.read_bytes()
-    daily.make_live_forecast(now)
+
+def saved():
+    return live_record.LIVE_FILE.read_bytes(), live_record.RANGES_FILE.read_bytes()
+
+
+def test_running_it_twice_changes_nothing_the_second_time(at_7_am, capsys):
+    daily.make_live_forecast(NOW)
+    said = capsys.readouterr().out
+    assert "Wrote down 192 forecasts for Wednesday, August 20" in said and "likely ranges" in said
+    first = saved()
+    daily.make_live_forecast(NOW)
     assert "already has its forecast" in capsys.readouterr().out
-    assert record.read_bytes() == first
+    assert saved() == first
+
+
+def test_a_forecast_without_ranges_gets_them_and_stays_the_same(at_7_am, capsys):
+    # As on Dec 24, 2026, when the first live forecast was made before there were ranges.
+    forecast = daily.forecast_day(*at_7_am, pd.Timestamp("2025-08-20", tz="US/Central"))
+    written = forecast.assign(Forecast=forecast["Forecast"] + 1)  # so it can't be mistaken for a new one
+    live_record.add_forecast(written, NOW)
+    first = live_record.LIVE_FILE.read_bytes()
+    daily.make_live_forecast(NOW + pd.Timedelta(hours=1))
+    assert live_record.LIVE_FILE.read_bytes() == first
+    assert "forecasts for" not in capsys.readouterr().out
+    both = live_record.load_live().merge(live_record.load_ranges(), on=["Interval Start", "Location"])
+    assert len(both) == 192
+    assert (both["Low"] <= both["Forecast"]).all() and (both["Forecast"] <= both["High"]).all()
+
+
+def test_live_ranges_are_exactly_what_a_replay_says_later(history, at_7_am):
+    day = pd.Timestamp("2025-08-20", tz="US/Central")
+    live = daily.ranges_for(*at_7_am, daily.forecast_day(*at_7_am, day).drop(columns="SPP"))
+    replay = add_ranges(walk_forward(build_inputs(*history)[0], "2025-08-01", "2025-08-23"))
+    replay = replay[replay["Interval Start"].dt.normalize() == day]
+    columns = ["Interval Start", "Location", "Low", "High"]
+    order = ["Interval Start", "Location"]
+    pd.testing.assert_frame_equal(
+        live[columns].sort_values(order, ignore_index=True), replay[columns].sort_values(order, ignore_index=True)
+    )
+    assert (live["High"] - live["Low"]).min() > 1  # real ranges, not blanks or single prices
 
 
 def test_the_bot_uses_every_input_it_waits_for():

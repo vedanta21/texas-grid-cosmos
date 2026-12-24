@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from bot import INPUT_GROUPS
-from live_record import add_forecast, hours_to_forecast, load_live, next_open_day
+from live_record import add_forecast, add_ranges_to_record, hours_to_forecast, load_live, load_ranges, next_open_day
 from places import CITIES
 
 
@@ -166,3 +166,45 @@ def test_two_days_at_once_is_refused(tmp_path):
     two = pd.concat([make_forecast("2026-12-25"), make_forecast("2026-12-26")])
     with pytest.raises(ValueError, match="one day"):
         add_forecast(two, texas("2026-12-24 08:00"), tmp_path / "live.csv")
+
+
+def make_ranges(day):
+    return make_forecast(day).assign(Low=20.0, High=50.0)
+
+
+def test_ranges_follow_the_same_rules_as_forecasts():
+    on_time = texas("2026-12-24 09:59:59")
+    with pytest.raises(ValueError, match="Too late"):
+        add_ranges_to_record(make_ranges("2026-12-25"), texas("2026-12-24 10:00:00"))
+    assert len(load_ranges()) == 0
+    add_ranges_to_record(make_ranges("2026-12-25"), on_time)
+    with pytest.raises(ValueError, match="never change"):
+        add_ranges_to_record(make_ranges("2026-12-25"), on_time)
+    add_ranges_to_record(make_ranges("2026-12-26"), texas("2026-12-25 08:00"))
+    record = load_ranges()
+    assert list(record) == ["Range Issued At", "Interval Start", "Location", "Low", "High"]
+    assert record["Range Issued At"].unique().tolist() == [on_time, texas("2026-12-25 08:00")]
+    assert len(record) == 2 * 24 * len(CITIES)
+    assert len(load_live()) == 0  # the two files are separate
+
+
+@pytest.mark.parametrize(
+    "damage, complaint",
+    [
+        (lambda r: r.iloc[:-1], "1 are missing"),
+        (lambda r: r.assign(Low=r["Low"].where(r.index != 5)), "blank"),
+        (lambda r: r.assign(High=r["High"].where(r.index != 5, np.inf)), "blank or endless"),
+        (lambda r: r.assign(Low=r["Low"].where(r.index != 5, 51.0)), "low end above"),
+    ],
+)
+def test_broken_ranges_are_refused(damage, complaint):
+    with pytest.raises(ValueError, match=complaint):
+        add_ranges_to_record(damage(make_ranges("2026-12-25")), texas("2026-12-24 08:00"))
+    assert len(load_ranges()) == 0
+
+
+def test_the_tests_never_touch_the_real_record():
+    import live_record
+
+    project = live_record.Path(live_record.__file__).parent
+    assert project not in live_record.LIVE_FILE.parents and project not in live_record.RANGES_FILE.parents

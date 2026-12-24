@@ -1,4 +1,5 @@
 """Forecast the next day before its auction closes, and grade the days that are over.
+Each forecast gets a likely range too (see ranges.py).
 
 Usage: .venv/bin/python daily.py
 
@@ -16,9 +17,18 @@ import export_site_data
 from bot import walk_forward
 from bot_report import add_simple_guesses, grade, keep_shared_hours
 from inputs import add_blank_day, build_inputs, check_no_late_inputs
-from live_record import add_forecast, deadline_for, has_forecast, load_live, next_open_day
+from live_record import (
+    add_forecast,
+    add_ranges_to_record,
+    deadline_for,
+    has_forecast,
+    load_live,
+    load_ranges,
+    next_open_day,
+)
 from places import CITIES, WIND_AREAS
 from prices import TEXAS_TIME, load_prices, load_weather
+from ranges import DAYS_BACK, add_ranges
 
 
 def texas_now():
@@ -45,10 +55,21 @@ def forecast_day(prices, weather, day):
     return walk_forward(inputs, day.tz_localize(None), day.tz_localize(None))
 
 
+def ranges_for(prices, weather, forecast):
+    """The likely ranges around a day's forecast, from the bot's misses on the two weeks before it."""
+    day = forecast["Interval Start"].min().normalize()
+    inputs, known_at = build_inputs(prices[prices["Interval Start"] < day], weather)
+    check_no_late_inputs(inputs, known_at)
+    first, last = (day - pd.DateOffset(days=days) for days in (DAYS_BACK, 1))
+    past = walk_forward(inputs, first.tz_localize(None), last.tz_localize(None))
+    return add_ranges(pd.concat([past, forecast], ignore_index=True)).tail(len(forecast))
+
+
 def make_live_forecast(now):
     day = next_open_day(now)
     name = f"{day:%A, %B} {day.day}"
-    if has_forecast(load_live(), day):
+    has_ranges = has_forecast(load_ranges(), day)
+    if has_forecast(load_live(), day) and has_ranges:
         print(f"{name} already has its forecast, so there's nothing to add.")
         return
     prices, weather = load_prices(), load_weather()
@@ -57,9 +78,16 @@ def make_live_forecast(now):
         print(f"Too early to forecast {name}: {missing} aren't out yet.")
         print(f"Run this again on {deadline_for(day):%A} between 6 and 10 AM, Texas time.")
         return
-    forecast = forecast_day(prices, weather, day)
-    add_forecast(forecast, texas_now())  # checks the clock again, and refuses if it's too late
-    print(f"Wrote down {len(forecast)} forecasts for {name}. The average is ${forecast['Forecast'].mean():.2f}.")
+    # Writing something down checks the clock again, and refuses if it's too late.
+    if not has_forecast(load_live(), day):
+        forecast = forecast_day(prices, weather, day)
+        add_forecast(forecast, texas_now())
+        print(f"Wrote down {len(forecast)} forecasts for {name}. The average is ${forecast['Forecast'].mean():.2f}.")
+    if not has_ranges:
+        live = load_live()
+        ranges = ranges_for(prices, weather, live[live["Interval Start"].dt.normalize() == day])
+        add_ranges_to_record(ranges, texas_now())
+        print(f"Wrote down their likely ranges. Half are narrower than ${(ranges['High'] - ranges['Low']).median():.2f}.")
 
 
 def show_record():
