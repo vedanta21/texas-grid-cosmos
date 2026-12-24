@@ -1,0 +1,215 @@
+// Turns Polaris's numbers into plain sentences.
+//
+// Numbers go in and words come out. Nothing is loaded or drawn, so the tests can
+// hold every sentence up against the numbers behind it.
+
+import { clockHour, formatClock, formatDay } from '../js/data.js';
+import { formatPrice } from '../js/scale.js';
+import { addDays } from './day.js';
+
+const WEEKDAY = { weekday: 'long', month: 'long', day: 'numeric' };
+const MONTH_DAY = { month: 'long', day: 'numeric' };
+
+const join = (words) => new Intl.ListFormat('en-GB').format(words); // "a, b and c"
+const inCents = (dollars) => Math.round(dollars * 100);
+
+// Sentences use whole dollars, and cents only below $1.
+const rough = (dollars) => formatPrice(dollars, Math.abs(dollars) >= 1);
+
+export const signed = (dollars, format = formatPrice) => `${dollars > 0 ? '+' : ''}${format(dollars)}`;
+
+// --- Hours ---
+
+// 12 AM and 12 PM are easy to mix up, so they get names.
+const nameClock = (hour) => ({ 0: 'midnight', 12: 'noon' })[hour] ?? formatClock(hour);
+
+// codes are the day's hour codes. In fall, 1 AM happens twice, so say which one.
+export function nameHour(code, codes) {
+  const name = nameClock(clockHour(code));
+  const alike = codes.filter((other) => clockHour(other) === clockHour(code));
+  if (alike.length < 2) return name;
+  return `the ${code === alike[0] ? 'first' : 'second'} ${name}`;
+}
+
+export function describeMiss(forecast, real) {
+  if (forecast === null) return 'No forecast';
+  if (real === null) return 'Not known';
+  const cents = inCents(forecast) - inCents(real);
+  if (cents === 0) return 'Exactly right';
+  return `${formatPrice(Math.abs(cents) / 100)} too ${cents > 0 ? 'high' : 'low'}`;
+}
+
+// --- Why it said that ---
+
+// What each group of inputs is called in a sentence. An effect says how far a group
+// moved the forecast, not what the weather was: cold and heat can both raise a
+// price. So these words don't claim to know.
+const CAUSES = {
+  'recent prices': 'recent prices',
+  temperature: 'the temperature forecast',
+  wind: 'the wind forecast',
+  'day of the week': 'the day of the week',
+  'time of year': 'the time of year',
+};
+
+const size = (cause) => Math.abs(cause.dollars);
+const withAmount = ({ name, dollars }) => `${name} (${signed(dollars, rough)})`;
+
+// One sentence for one hour. A forecast is the typical price for that hour plus
+// what each group of inputs added or took away.
+export function explainHour({ code, forecast, typical, effects }, codes) {
+  if (forecast === null) return `Polaris has no forecast at ${nameHour(code, codes)}, so there's nothing to explain.`;
+
+  const start = `At ${nameHour(code, codes)} Polaris said ${rough(forecast)}`;
+  const usual = `a typical ${nameClock(clockHour(code))}`;
+  const gap = (inCents(forecast) - inCents(typical)) / 100;
+  const enough = Math.max(1, Math.abs(typical) / 20); // dollars; a smaller move doesn't matter much
+
+  const causes = Object.entries(effects)
+    .map(([group, dollars]) => ({ name: CAUSES[group], dollars }))
+    .sort((a, b) => size(b) - size(a));
+  const up = causes.filter(({ dollars }) => dollars > 0);
+  const down = causes.filter(({ dollars }) => dollars < 0);
+
+  if (Math.abs(gap) < enough) {
+    if (size(causes[0]) < enough || !up.length || !down.length) {
+      return `${start}, close to ${usual}, because nothing pushed it far either way.`;
+    }
+    return (
+      `${start}, close to ${usual}, because its reasons nearly canceled out: ` +
+      `${withAmount(up[0])} pushed up the most, and ${withAmount(down[0])} pulled down the most.`
+    );
+  }
+
+  const [agreeing, opposing] = gap > 0 ? [up, down] : [down, up];
+  const against = opposing[0];
+  const twist =
+    against && size(against) >= Math.max(enough, size(agreeing[0]) / 4)
+      ? `, while ${against.name} ${gap > 0 ? 'pulled it down' : 'pushed it up'} (${signed(against.dollars, rough)})`
+      : '';
+  return (
+    `${start}, ${rough(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'} ${usual}, ` +
+    `mostly because of ${join(mainReasons(agreeing).map(withAmount))}${twist}.`
+  );
+}
+
+// Take the biggest reasons until they cover half of the whole push, so "mostly" is
+// true. The second one also counts if it's at least a quarter as big as the first.
+function mainReasons(causes) {
+  const whole = causes.reduce((total, cause) => total + size(cause), 0);
+  const chosen = [];
+  let covered = 0;
+  for (const cause of causes) {
+    const secondCounts = chosen.length === 1 && size(cause) >= size(chosen[0]) / 4;
+    if (covered >= whole / 2 && !secondCounts) break;
+    chosen.push(cause);
+    covered += size(cause);
+  }
+  return chosen;
+}
+
+// --- One day ---
+
+// Say whether a forecast is a replay or live, in words nobody can mix up. label is
+// shown in bold in front of the rest.
+export function describeMode(day, about) {
+  if (!about) return { label: 'No forecast.', words: 'Polaris has none for this day.' };
+  const dayBefore = addDays(day, -1);
+  if (about.mode === 'replay') {
+    return {
+      label: 'Replay.',
+      words: `Polaris made this forecast later, using only what was known by 10 AM on ${formatDay(dayBefore, WEEKDAY)}.`,
+    };
+  }
+  // issued_at is Texas time already, like 2026-12-24T06:04:31-06:00.
+  const [, writtenDay, hour, minute] = about.issued_at.match(/^([\d-]+)T(\d\d):(\d\d)/);
+  const time = `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`;
+  const closing = writtenDay === dayBefore ? '10 AM that day' : `10 AM on ${formatDay(dayBefore, WEEKDAY)}`;
+  return {
+    label: 'Live.',
+    words:
+      `Polaris wrote this down at ${time} on ${formatDay(writtenDay, WEEKDAY)}, ` +
+      `before the auction that sets the real prices closed at ${closing}.`,
+  };
+}
+
+// The day's average misses, from averageMisses. color is "up" for better and
+// "down" for worse, and verdict always says which in a word.
+export function describeDay({ polaris, yesterday }) {
+  const words =
+    `It missed by ${formatPrice(polaris)} on average that day. ` +
+    `Yesterday's price would have missed by ${formatPrice(yesterday)}`;
+  // Compare what's on the screen, so the verdict always matches it.
+  const saved = inCents(yesterday) - inCents(polaris);
+  if (saved > 0) return { words: `${words}, so Polaris did`, verdict: 'better', color: 'up' };
+  if (saved < 0) return { words: `${words}, so Polaris did`, verdict: 'worse', color: 'down' };
+  return { words: `${words}, so it's`, verdict: 'a tie', color: '' };
+}
+
+export function describeWait(day) {
+  return (
+    "The real prices aren't in yet. ERCOT, the Texas grid operator, posts them by about 1:30 PM on " +
+    `${formatDay(addDays(day, -1), WEEKDAY)}.`
+  );
+}
+
+// Explain whatever looks odd in the chart: a short or long day, or a gap. findSkipped
+// takes an hour code and gives the day whose clocks skipped that hour, or null.
+export function describeGaps(rows, findSkipped) {
+  const codes = rows.map((row) => row.code);
+  const notes = [];
+  if (rows.length === 23) notes.push('The clocks jump ahead at 2 AM, so this day has 23 hours.');
+  if (rows.length === 25) notes.push('The clocks go back at 2 AM, so 1 AM happens twice and this day has 25 hours.');
+
+  const listHours = (some) => join(some.map((row) => nameHour(row.code, codes)));
+  const blank = rows.filter((row) => row.forecast === null);
+  if (blank.length > 0 && blank.length < rows.length) {
+    const skipped = findSkipped(blank[0].code);
+    notes.push(
+      blank.length === 1 && skipped
+        ? `There's no forecast at ${listHours(blank)}, because the clocks skipped that hour on ${formatDay(skipped, MONTH_DAY)} and Polaris needs its price.`
+        : `There's no forecast at ${listHours(blank)}, because something Polaris needs was missing.`,
+    );
+  }
+  const unpriced = rows.filter((row) => row.real === null);
+  if (unpriced.length > 0 && unpriced.length < rows.length) notes.push(`There's no real price at ${listHours(unpriced)}.`);
+  return notes.join(' ');
+}
+
+// --- The record ---
+
+// A score holds average misses: { bot, yesterday, last_week }.
+export function describeScore({ bot, yesterday, last_week: lastWeek }) {
+  const [rival, name] = yesterday <= lastWeek ? [yesterday, "yesterday's price"] : [lastWeek, "last week's price"];
+  const percent = Math.round((1 - bot / rival) * 100);
+  if (percent > 0) return `Polaris came closest. Its misses were ${percent}% smaller than with ${name}.`;
+  if (percent < 0) return `Polaris wasn't the closest. Its misses were ${-percent}% bigger than with ${name}.`;
+  return `Polaris did about as well as ${name}.`;
+}
+
+const count = new Intl.NumberFormat('en-US');
+
+// zones is the score of each zone. Every zone was graded on its own hours.
+export function describeTest({ first, last, scores, zones }) {
+  const each = Object.values(zones).map((zone) => zone.hours);
+  const even = each.every((hours) => hours === each[0]);
+  const long = { month: 'long', day: 'numeric', year: 'numeric' };
+  return (
+    `These are replays, not live forecasts. From ${formatDay(first, long)} to ${formatDay(last, long)}, ` +
+    `all three were graded on the same ${count.format(scores.all.hours)} prices` +
+    (even ? `: ${count.format(each[0])} hours in each of ${each.length} zones.` : '.')
+  );
+}
+
+export function describeLive({ days, scores }) {
+  if (days.length === 0) return '';
+  if (!scores) {
+    const forecasts = days.length === 1 ? '1 live forecast' : `${days.length} live forecasts`;
+    return `Polaris has also written down ${forecasts}. ${days.length === 1 ? 'It gets' : 'They get'} a separate grade once the real prices are out.`;
+  }
+  return `Written down before each auction closed, and graded on ${count.format(scores.hours)} prices so far.`;
+}
+
+export function describeWorst({ hour, forecast, real }, zoneName) {
+  return `At ${nameHour(hour, [])} in the ${zoneName} zone, it said ${rough(forecast)}. The real price was ${rough(real)}.`;
+}

@@ -1,0 +1,385 @@
+// Checks what the Bot tab says about its numbers. Run with: node --test "tests/*.mjs"
+
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { addDays, averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
+import {
+  describeDay, describeGaps, describeLive, describeMiss, describeMode, describeScore, describeTest, describeWait,
+  describeWorst, explainHour, nameHour,
+} from '../site/bot/words.js';
+
+// Effects in the order the files use: recent prices, temperature, wind, day of the
+// week, time of year.
+const GROUPS = ['recent prices', 'temperature', 'wind', 'day of the week', 'time of year'];
+
+function explain(typical, dollars, code = '2026-01-26T07-06') {
+  const effects = Object.fromEntries(GROUPS.map((group, i) => [group, dollars[i]]));
+  const forecast = dollars.reduce((total, amount) => total + amount, typical);
+  return explainHour({ code, forecast, typical, effects }, [code]);
+}
+
+// --- Why it said that ---
+
+test('it names the biggest reasons, biggest first', () => {
+  assert.equal(
+    explain(32, [6, 4, -0.5, 0, -0.5]),
+    'At 7 AM Polaris said $41, $9 above a typical 7 AM, mostly because of recent prices (+$6) and the temperature forecast (+$4).',
+  );
+  assert.equal(
+    explain(32, [-2, 0, -5, 0, 0]),
+    'At 7 AM Polaris said $25, $7 below a typical 7 AM, mostly because of the wind forecast (−$5) and recent prices (−$2).',
+  );
+});
+
+test('a small reason is left out when one reason explains nearly everything', () => {
+  assert.equal(
+    explain(30, [0.4, 20, 1, 0, 0.6]),
+    'At 7 AM Polaris said $52, $22 above a typical 7 AM, mostly because of the temperature forecast (+$20).',
+  );
+});
+
+test('a reason that pulled the other way is mentioned, with the right direction', () => {
+  assert.equal(
+    explain(30, [12, 0, -5, 0, 0]),
+    'At 7 AM Polaris said $37, $7 above a typical 7 AM, mostly because of recent prices (+$12), while the wind forecast pulled it down (−$5).',
+  );
+  assert.equal(
+    explain(50, [-11, 0, 0, 0, 5]),
+    'At 7 AM Polaris said $44, $6 below a typical 7 AM, mostly because of recent prices (−$11), while the time of year pushed it up (+$5).',
+  );
+});
+
+test('when nothing matters much, it says so', () => {
+  assert.equal(
+    explain(25, [0.3, -0.2, 0.4, 0, 0.1]),
+    'At 7 AM Polaris said $26, close to a typical 7 AM, because nothing pushed it far either way.',
+  );
+});
+
+test('when big reasons cancel out, it says that instead', () => {
+  assert.equal(
+    explain(24, [0, 0, 3.4, -3.7, 0]),
+    'At 7 AM Polaris said $24, close to a typical 7 AM, because its reasons nearly canceled out: the wind forecast (+$3) pushed up the most, and the day of the week (−$4) pulled down the most.',
+  );
+});
+
+test('"mostly" stays true when five reasons are equally big', () => {
+  const sentence = explain(20, [2, 2, 2, 2, 2]);
+  assert.equal(sentence.match(/\(\+\$2\)/g).length, 3); // two would be only 40% of the push
+});
+
+test('small and negative prices keep their cents and their sign', () => {
+  assert.equal(
+    explain(5, [-3, 0, -2.6, 0, 0]),
+    'At 7 AM Polaris said −$0.60, $6 below a typical 7 AM, mostly because of recent prices (−$3) and the wind forecast (−$3).',
+  );
+  assert.match(explain(4, [-9, 0, -3, 0, 0]), /said −\$8, \$12 below/);
+});
+
+test('an hour with no forecast has nothing to explain', () => {
+  const row = { code: '2026-03-09T02-05', forecast: null, typical: null, effects: {} };
+  assert.equal(explainHour(row, [row.code]), "Polaris has no forecast at 2 AM, so there's nothing to explain.");
+});
+
+// --- Hours and misses ---
+
+// A day's hour codes, like the ones in the files.
+const makeDay = (day, clocks) => clocks.map(([hour, offset]) => `${day}T${String(hour).padStart(2, '0')}-0${offset}`);
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const springDay = makeDay('2026-03-08', HOURS.filter((hour) => hour !== 2).map((hour) => [hour, hour < 2 ? 6 : 5]));
+const fallDay = makeDay('2026-11-01', [[0, 5], [1, 5], ...HOURS.slice(1).map((hour) => [hour, 6])]);
+
+test('midnight and noon get names, and a repeated hour says which one it is', () => {
+  const [midnight, first, second, two] = fallDay;
+  assert.deepEqual(
+    [midnight, first, second, two, fallDay[13]].map((code) => nameHour(code, fallDay)),
+    ['midnight', 'the first 1 AM', 'the second 1 AM', '2 AM', 'noon'],
+  );
+  const row = { code: second, forecast: 40, typical: 30, effects: { wind: 10 } };
+  assert.match(explainHour(row, fallDay), /^At the second 1 AM Polaris said \$40, \$10 above a typical 1 AM,/);
+});
+
+test('a miss says how far, and which way', () => {
+  assert.equal(describeMiss(51.24, 57.89), '$6.65 too low');
+  assert.equal(describeMiss(6860.02, 2001.65), '$4,858.37 too high');
+  assert.equal(describeMiss(2, -3.5), '$5.50 too high');
+  assert.equal(describeMiss(0.3, 0.1), '$0.20 too high'); // not 0.19999999999999998
+  assert.equal(describeMiss(20, 20), 'Exactly right');
+  assert.equal(describeMiss(null, 20), 'No forecast');
+  assert.equal(describeMiss(20, null), 'Not known');
+});
+
+// --- One day ---
+
+const ZONE = 'LZ_WEST';
+const makeForecasts = (hours, forecast, yesterday = forecast) => ({
+  hours,
+  zones: {
+    [ZONE]: {
+      forecast,
+      yesterday,
+      typical: forecast,
+      effects: Object.fromEntries(GROUPS.map((group) => [group, hours.map(() => 0)])),
+    },
+  },
+});
+
+test('the two files are lined up by hour, and whatever is missing is null', () => {
+  const codes = makeDay('2026-05-01', [[0, 5], [1, 5], [2, 5]]);
+  const nextDay = '2026-05-02T00-05';
+  const forecasts = makeForecasts([codes[0], codes[2], nextDay], [10, 30, 99], [11, null, 99]);
+  const prices = { hours: [...codes, nextDay], real: { [ZONE]: [12, 22, 32, 99] } };
+
+  const rows = readDay('2026-05-01', ZONE, forecasts, prices);
+  assert.deepEqual(rows.map((row) => row.code), codes);
+  assert.deepEqual(rows.map((row) => row.forecast), [10, null, 30]);
+  assert.deepEqual(rows.map((row) => row.real), [12, 22, 32]);
+  assert.deepEqual(rows.map((row) => row.yesterday), [11, null, null]);
+
+  // Tomorrow has a forecast but no real prices, and its month may have no file.
+  assert.deepEqual(readDay('2026-05-01', ZONE, forecasts, null).map((row) => row.real), [null, null]);
+  assert.deepEqual(readDay('2026-05-01', ZONE, null, prices).map((row) => row.forecast), [null, null, null]);
+  assert.deepEqual(readDay('2026-05-03', ZONE, forecasts, prices), []);
+});
+
+test('the two repeated hours in fall stay in order', () => {
+  const rows = readDay('2026-11-01', ZONE, null, { hours: fallDay, real: { [ZONE]: fallDay.map((_, i) => i) } });
+  assert.deepEqual(rows.map((row) => row.real), fallDay.map((_, i) => i));
+});
+
+test('both averages use only the hours that all three prices share', () => {
+  const rows = [
+    { real: 10, forecast: 14, yesterday: 13 }, // off by 4 and by 3
+    { real: 20, forecast: 18, yesterday: 29 }, // off by 2 and by 9
+    { real: 500, forecast: null, yesterday: 0 },
+    { real: 500, forecast: 0, yesterday: null },
+    { real: null, forecast: 0, yesterday: 0 },
+  ];
+  assert.deepEqual(averageMisses(rows), { hours: 2, polaris: 3, yesterday: 6 });
+  assert.equal(averageMisses(rows.slice(2)), null);
+});
+
+test("a day's result says better or worse, and matches the numbers on the screen", () => {
+  const { words, verdict, color } = describeDay({ polaris: 4.1, yesterday: 6.9 });
+  assert.equal(words, "It missed by $4.10 on average that day. Yesterday's price would have missed by $6.90, so Polaris did");
+  assert.deepEqual([verdict, color], ['better', 'up']);
+  assert.deepEqual(Object.values(describeDay({ polaris: 7, yesterday: 6.9 })).slice(1), ['worse', 'down']);
+  // $4.104 and $4.096 both show as $4.10, so neither can be called better.
+  assert.equal(describeDay({ polaris: 4.104, yesterday: 4.096 }).verdict, 'a tie');
+});
+
+test('a replay and a live forecast can never be mixed up', () => {
+  assert.deepEqual(describeMode('2026-03-01', { mode: 'replay', issued_at: null }), {
+    label: 'Replay.',
+    words: 'Polaris made this forecast later, using only what was known by 10 AM on Saturday, February 28.',
+  });
+  assert.deepEqual(describeMode('2026-12-25', { mode: 'live', issued_at: '2026-12-24T06:04:31-06:00' }), {
+    label: 'Live.',
+    words:
+      'Polaris wrote this down at 6:04 AM on Thursday, December 24, before the auction that sets the real prices closed at 10 AM that day.',
+  });
+  // After 10 AM, the next open day is the day after tomorrow.
+  assert.match(
+    describeMode('2026-12-26', { mode: 'live', issued_at: '2026-12-24T12:30:00-06:00' }).words,
+    /at 12:30 PM on Thursday, December 24, before .* closed at 10 AM on Friday, December 25\.$/,
+  );
+  assert.equal(describeMode('2026-12-26', undefined).label, 'No forecast.');
+});
+
+test('a day with no real prices yet says when they are due', () => {
+  assert.equal(
+    describeWait('2026-12-25'),
+    "The real prices aren't in yet. ERCOT, the Texas grid operator, posts them by about 1:30 PM on Thursday, December 24.",
+  );
+});
+
+test('gaps and odd days are explained', () => {
+  const full = (codes, change = {}) => codes.map((code) => ({ code, forecast: 1, real: 1, ...change }));
+  const never = () => null;
+  assert.equal(describeGaps(full(makeDay('2026-05-01', HOURS.map((hour) => [hour, 5]))), never), '');
+  assert.match(describeGaps(full(springDay), never), /this day has 23 hours\.$/);
+  assert.match(describeGaps(full(fallDay), never), /1 AM happens twice and this day has 25 hours\.$/);
+
+  const dayAfter = full(makeDay('2026-03-09', HOURS.map((hour) => [hour, 5])));
+  dayAfter[2].forecast = null;
+  const priceHours = [...springDay, ...dayAfter.map((row) => row.code)];
+  assert.equal(
+    describeGaps(dayAfter, (code) => dayThatSkipped(code, priceHours)),
+    "There's no forecast at 2 AM, because the clocks skipped that hour on March 8 and Polaris needs its price.",
+  );
+  assert.match(describeGaps(dayAfter, never), /because something Polaris needs was missing\.$/); // don't guess why
+
+  dayAfter[5].real = null;
+  assert.match(describeGaps(dayAfter, never), /There's no real price at 5 AM\.$/);
+  // A whole day without prices, or without forecasts, is explained elsewhere.
+  assert.equal(describeGaps(full(springDay.concat('2026-03-08T02-05'), { real: null, forecast: null }), never), '');
+});
+
+test('days are counted on the calendar', () => {
+  assert.equal(addDays('2026-02-28', 1), '2026-03-01');
+  assert.equal(addDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(addDays('2026-01-01', -1), '2025-12-31');
+});
+
+// --- The record ---
+
+test('a score is compared with the better of the two simple guesses', () => {
+  assert.equal(
+    describeScore({ bot: 11.86, yesterday: 15.42, last_week: 22.02 }),
+    "Polaris came closest. Its misses were 23% smaller than with yesterday's price.",
+  );
+  assert.equal(
+    describeScore({ bot: 125.02, yesterday: 140.9, last_week: 137.67 }),
+    "Polaris came closest. Its misses were 9% smaller than with last week's price.",
+  );
+  assert.match(describeScore({ bot: 11, yesterday: 10, last_week: 12 }), /wasn't the closest.* 10% bigger than with yesterday/);
+  assert.match(describeScore({ bot: 10, yesterday: 10, last_week: 12 }), /about as well as yesterday/);
+});
+
+test('the live record is never described as part of the replays', () => {
+  assert.equal(describeLive({ days: [], scores: null }), '');
+  assert.match(describeLive({ days: ['2026-12-25'], scores: null }), /1 live forecast\. It gets a separate grade/);
+  assert.match(describeLive({ days: ['2026-12-25'], scores: { hours: 192 } }), /graded on 192 prices so far/);
+});
+
+test('a worst miss says what it said and what happened', () => {
+  const worst = { hour: '2026-01-26T07-06', forecast: 6860.02, real: 2001.65 };
+  assert.equal(describeWorst(worst, 'LCRA'), 'At 7 AM in the LCRA zone, it said $6,860. The real price was $2,002.');
+});
+
+// --- Every sentence, against every number the site has ---
+
+const DATA = new URL('../site/data/', import.meta.url);
+const files = existsSync(DATA) ? readdirSync(DATA).filter((name) => /^bot-\d{4}-\d{2}\.json$/.test(name)) : [];
+const load = (name) => JSON.parse(readFileSync(new URL(name, DATA)));
+const missingData = files.length === 0 && 'site/data is empty. Run export_site_data.py first.';
+
+const NAMES = {
+  'recent prices': 'recent prices',
+  'the temperature forecast': 'temperature',
+  'the wind forecast': 'wind',
+  'the day of the week': 'day of the week',
+  'the time of year': 'time of year',
+};
+
+// Read an amount like "$6,860", "+$6" or "−$0.60" back into dollars.
+const toDollars = (text) => Number(text.replace(/[$,+]/g, '').replace('−', '-'));
+const isClose = (text, dollars) => Math.abs(toDollars(text) - dollars) <= (text.includes('.') ? 0.0051 : 0.5001);
+
+// Read a sentence back, and return what's wrong with it, or nothing. This starts
+// from the words, and shares no code with the function that wrote them.
+function findLie(sentence, { forecast, typical, effects }) {
+  const parts = sentence.match(
+    /^At (?:the (?:first|second) )?(\d+ [AP]M|noon|midnight) Polaris said (−?\$[\d,.]+), (?:(\$[\d,.]+) (above|below)|close to) a typical (\d+ [AP]M|noon|midnight), (.*)\.$/,
+  );
+  if (!parts) return 'it has an unknown shape';
+  const [, hour, said, gapText, side, typicalHour, because] = parts;
+  if (hour !== typicalHour) return 'it compares two different hours';
+  if (!isClose(said, forecast)) return 'the forecast is wrong';
+
+  const gap = forecast - typical;
+  const named = [...because.matchAll(/(recent prices|the [a-z ]+?) (?:(pulled|pushed) it (?:down|up) )?\(([+−]\$[\d,.]+)\)/g)].map(
+    ([, name, verb, amount]) => ({ dollars: effects[NAMES[name]], amount, verb }),
+  );
+  if (named.length > 3) return 'it names more than three reasons';
+  for (const { dollars, amount } of named) {
+    if (dollars === undefined) return 'it names an unknown reason';
+    if (!isClose(amount, dollars) || amount.startsWith('+') !== dollars > 0) return `${amount} should be ${dollars}`;
+  }
+
+  const all = Object.values(effects);
+  const small = Math.max(1, typical / 20);
+  if (!side) {
+    if (Math.abs(gap) > small + 0.005) return `it isn't close to typical, it's ${gap} away`;
+    if (because.includes('nothing pushed it far')) {
+      return all.some((dollars) => Math.abs(dollars) > small + 0.05) && 'something did push it far';
+    }
+    if (!because.includes('canceled out') || named.length !== 2) return 'it gives no reason';
+    if (named[0].dollars !== Math.max(...all)) return "that isn't what pushed up the most";
+    return named[1].dollars !== Math.min(...all) && "that isn't what pulled down the most";
+  }
+
+  if (!isClose(gapText, Math.abs(gap)) || (side === 'above') !== gap > 0) return `it's ${gap} away from typical`;
+  if (!because.startsWith('mostly because of ')) return 'it gives no reason';
+  const agreeing = named.filter((reason) => !reason.verb);
+  const opposing = named.filter((reason) => reason.verb);
+  if (agreeing.length === 0 || agreeing.some(({ dollars }) => dollars > 0 !== gap > 0)) return 'a reason points the wrong way';
+  const sizes = agreeing.map(({ dollars }) => Math.abs(dollars));
+  const sameWay = all.filter((dollars) => dollars * gap > 0).map(Math.abs).sort((a, b) => b - a);
+  if (sizes.some((amount, i) => amount !== sameWay[i])) return 'it skips a bigger reason';
+  const total = (numbers) => numbers.reduce((so_far, number) => so_far + number, 0);
+  if (total(sizes) < total(sameWay) / 2 - 0.01) return "the reasons it names aren't most of it";
+
+  const strongest = Math.max(0, ...all.filter((dollars) => dollars * gap < 0).map(Math.abs));
+  if (opposing.some(({ dollars, verb }) => dollars * gap > 0 || (verb === 'pulled') !== dollars < 0)) return 'it opposes nothing';
+  if (opposing.length && Math.abs(opposing[0].dollars) !== strongest) return 'it skips a stronger opposing reason';
+  return !opposing.length && strongest > Math.max(small, sizes[0] / 2) && "it hides what pulled the other way";
+}
+
+test('the checker itself notices lies', () => {
+  const row = { forecast: 41, typical: 32, effects: { 'recent prices': 6, temperature: 4, wind: -1, 'day of the week': 0, 'time of year': 0 } };
+  const truth = 'At 7 AM Polaris said $41, $9 above a typical 7 AM, mostly because of recent prices (+$6) and the temperature forecast (+$4).';
+  assert.equal(Boolean(findLie(truth, row)), false);
+  for (const [from, to] of [
+    ['$41', '$42'], ['above', 'below'], ['$9', '$8'], ['+$6', '−$6'], ['+$6', '+$7'], ['recent prices', 'the wind forecast'],
+    ['recent prices (+$6) and ', ''], ['typical 7 AM', 'typical 8 AM'], ['$9 above', 'close to'],
+  ]) {
+    assert.ok(findLie(truth.replace(from, to), row), `"${from}" changed to "${to}" went unnoticed`);
+  }
+});
+
+test('no sentence contradicts its numbers, for any forecast on the site', { skip: missingData }, () => {
+  let checked = 0;
+  for (const name of files) {
+    const month = load(name);
+    const days = Map.groupBy(month.hours, (code) => code.slice(0, 10));
+    for (const zone of Object.keys(month.zones)) {
+      for (const [day, codes] of days) {
+        for (const row of readDay(day, zone, month, null)) {
+          if (row.forecast === null) continue;
+          const sentence = explainHour(row, codes);
+          const lie = findLie(sentence, row);
+          assert.ok(!lie, `${zone} ${row.code}: ${lie}\n${sentence}\n${JSON.stringify(row)}`);
+          assert.doesNotMatch(sentence, /NaN|undefined|null|\$0[^.]/);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked > 70000, `only ${checked} forecasts were checked`);
+});
+
+test('what the page says about the record is true', { skip: missingData }, () => {
+  const { test: graded, live } = load('bot.json');
+  const { all, normal, expensive } = graded.scores;
+  assert.equal(all.hours, normal.hours + expensive.hours);
+  // The page calls expensive hours hard for everyone. Each average miss there is
+  // several times any average miss in normal hours.
+  const misses = ({ bot, yesterday, last_week }) => [bot, yesterday, last_week];
+  assert.ok(Math.min(...misses(expensive)) > 5 * Math.max(...misses(normal)));
+  for (const score of [all, normal, expensive]) {
+    assert.match(describeScore(score), /^Polaris came closest/);
+    assert.equal(score.bot, Math.min(...misses(score)));
+  }
+  const zoneHours = Object.values(graded.zones).map((zone) => zone.hours);
+  assert.equal(zoneHours.reduce((total, hours) => total + hours), all.hours);
+  assert.match(describeTest(graded), /replays, not live forecasts/);
+  assert.equal(describeLive(live) === '', live.days.length === 0);
+});
+
+test('every blank forecast in March is explained by the clocks', { skip: missingData }, () => {
+  const forecasts = load('bot-2026-03.json');
+  const prices = load('2026-03.json');
+  const explained = [];
+  for (const day of new Set(prices.hours.map((code) => code.slice(0, 10)))) {
+    const rows = readDay(day, 'LZ_NORTH', forecasts, prices);
+    const note = describeGaps(rows, (code) => dayThatSkipped(code, prices.hours));
+    if (note.includes('no forecast')) {
+      assert.match(note, /at 2 AM, because the clocks skipped that hour on March 8/);
+      explained.push(day);
+    }
+  }
+  assert.deepEqual(explained, ['2026-03-09', '2026-03-10', '2026-03-15']);
+});
