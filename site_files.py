@@ -21,4 +21,7 @@ def numbers(column):
 
 
 def save(contents, path):
-    path.write_text(json.dumps(contents, separators=(",", ":"), allow_nan=False))
+    """Write a JSON file next to the old one, then swap it in. So nobody ever loads half a file."""
+    fresh = path.with_name(path.name + ".new")
+    fresh.write_text(json.dumps(contents, separators=(",", ":"), allow_nan=False))
+    fresh.replace(path)
