@@ -1,16 +1,56 @@
-/* The About section */
+/* The About section: one row for each question, its name on the left. */
 
 .about {
-  max-width: calc(40rem + 2 * var(--side));
+  max-width: calc(62rem + 2 * var(--side));
   font-size: 1.0625rem;
   line-height: 1.6;
 }
 
-.about h2 {
-  margin-top: 2.5rem;
+.about section {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 41rem);
+  gap: 0.75rem 2.5rem;
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--hairline);
 }
 
-.about h2 ~ p,
-.about h1 + p {
+.about .lede {
+  margin-bottom: 2.5rem;
+}
+
+.about h2 {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.about :is(p + p, li + li) {
   margin-top: 0.75rem;
+}
+
+.about p,
+.about li {
+  text-wrap: pretty;
+}
+
+/* The market, in 4 sentences */
+.about ol {
+  counter-reset: sentence;
+}
+
+.about ol li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  counter-increment: sentence;
+}
+
+.about ol li::before {
+  color: var(--muted);
+  content: counter(sentence);
+}
+
+@media (max-width: 859px) {
+  .about section {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.5rem 0;
+  }
 }

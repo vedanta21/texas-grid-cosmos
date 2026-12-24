@@ -1,42 +1,155 @@
-// The About section. It's only words, so there's nothing to stop when you leave.
+// The About section: what this is, who it helps, how the market works, and its limits.
+// It's words, plus a few numbers read from the data so they can't go out of date.
+
+import { dayOf, formatDay, loadBot, loadIndex } from '../js/data.js';
+import { loadNow } from '../js/now.js';
+import { POLARIS } from '../js/polaris.js';
+import { formatPrice, GAP_AT_REST, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
 
 const PAGE = /* html */ `
   <h1>About this site</h1>
-
-  <h2>What the map shows</h2>
-  <p>
-    Each star stands in for a wide region. It sits at one city, but its price is for a whole load
-    zone, one of 8 areas of the Texas power market.
-  </p>
-  <p>
-    A higher price makes a star taller, brighter and warmer. Below zero, it sinks under the map. The
-    scale is squeezed, so each step up is a bigger jump in price.
-  </p>
-  <p>
-    A green line lights up when two zones' prices split apart. It shows a price gap, not a real power
-    line.
-  </p>
-  <p>
-    Prices come from the day-ahead market, which sets each hour's price the day before. They're in
-    dollars per megawatt-hour, written $/MWh. The simple guess is the price at the same hour one week
-    earlier.
+  <p class="lede">
+    Texas Grid Cosmos follows the price of electricity in Texas, hour by hour. A bot called Polaris
+    predicts tomorrow's prices, every miss is on show, and you can try to beat it.
   </p>
 
-  <h2>Not a safety tool</h2>
-  <p>For real grid alerts, follow <a href="https://www.ercot.com">ERCOT</a>.</p>
+  <section>
+    <h2>Who it helps</h2>
+    <div>
+      <p>
+        Anyone who has wondered why the price of power jumps. Students who want to see a forecast tested
+        fairly. People who run big machines on hourly prices and can choose their hours.
+      </p>
+      <p>
+        <strong>Most homes don't pay these prices.</strong> On a fixed-rate plan, electricity costs the
+        same at any time of day.
+      </p>
+    </div>
+  </section>
 
-  <h2>Where the data comes from</h2>
-  <p>
-    Prices are from ERCOT, through <a href="https://github.com/gridstatus/gridstatus">gridstatus</a>.
-    Map lines are from the
-    <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">US Census Bureau</a>.
-    The small background stars are decoration.
-  </p>
+  <section>
+    <h2>How the market works</h2>
+    <ol>
+      <li>
+        By 10&nbsp;AM each morning, companies tell ERCOT, which runs most of the Texas grid, how much power
+        they want to sell or buy in each hour of the next day, and at what price.
+      </li>
+      <li>
+        ERCOT matches them in one auction, and by about 1:30&nbsp;PM it posts a price for every hour of that
+        day.
+      </li>
+      <li>
+        Prices climb when cheap power runs short, as on freezing mornings and hot, still evenings, and
+        they can fall below zero when there's more wind and sun than anyone needs.
+      </li>
+      <li>
+        Each of the 8 zones gets its own price, because power lines can only carry so much from where
+        power is cheap to where it's needed.
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>${POLARIS}How Polaris predicts</h2>
+    <div>
+      <p>
+        It adds up recent prices, weather forecasts and the calendar, each with a weight it learned from
+        the year before. It only ever uses what was known by 10&nbsp;AM the day before.
+      </p>
+      <p>
+        A replay is made later, under that same rule. A live forecast is written down before 10&nbsp;AM and
+        never changed. The two are always labeled, and their scores are kept apart.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Reading the sky and the map</h2>
+    <div>
+      <p class="sky-words"></p>
+      <p>
+        Each bright star stands at one city but speaks for a whole zone. The more power costs there, the
+        higher and warmer the star. Below zero, it sinks under the glass.
+      </p>
+      <p>
+        A green arc marks a gap of ${formatPrice(GAP_AT_REST, true)} or more between two zones' prices. It
+        isn't a power line. The small stars in the background are decoration.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Limits</h2>
+    <ul>
+      <li class="misses" hidden></li>
+      <li>These are day-ahead prices. The real-time market, which settles what's really used, isn't here.</li>
+      <li>Each zone's temperature is forecast at just one city, a rough stand-in for a wide area.</li>
+      <li>The games use play money and days that are over. Nothing here is advice about real money.</li>
+      <li>
+        This isn't a safety tool. For real grid alerts, follow <a href="https://www.ercot.com">ERCOT</a>.
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Where it comes from</h2>
+    <ul>
+      <li>
+        Prices: <a href="https://www.ercot.com">ERCOT</a>, through
+        <a href="https://github.com/gridstatus/gridstatus">gridstatus</a>.
+        <span class="newest"></span>
+      </li>
+      <li>
+        Weather forecasts: <a href="https://open-meteo.com">Open-Meteo</a>, under
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, converted to Texas time.
+      </li>
+      <li>
+        Map lines:
+        <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">US Census Bureau</a>.
+      </li>
+      <li>
+        Drawn with <a href="https://threejs.org">Three.js</a> and set in
+        <a href="https://github.com/RedHatOfficial/Overpass">Overpass</a> and
+        <a href="https://github.com/impallari/Libre-Caslon-Display">Libre Caslon Display</a>.
+      </li>
+    </ul>
+  </section>
 `;
 
-export function mount(root) {
+let visit = null; // set while the page is on screen
+
+export async function mount(root) {
+  visit = new AbortController();
+  const { signal } = visit;
   root.className = 'page about';
   root.innerHTML = PAGE;
+
+  const sky = (rest = '') =>
+    `The sky's color follows the average price of the 8 zones. It's emerald at ${formatPrice(TYPICAL_PRICE, true)} ` +
+    `or less, which is typical, and fully crimson at ${formatPrice(STORM_PRICE, true)} or more.${rest}`;
+  root.querySelector('.sky-words').textContent = sky();
+
+  // The page reads fine without these, so a file that won't load only leaves out its number.
+  const attempt = (part) => part.catch((error) => signal.aborted || console.error(error));
+  await Promise.all([
+    attempt(loadNow().then(({ average, current }) => {
+      if (current) root.querySelector('.sky-words').textContent = sky(` Right now it's ${formatPrice(average)}.`);
+    })),
+    attempt(loadBot().then(({ test }) => {
+      const { normal, expensive } = test.scores;
+      const line = root.querySelector('.misses');
+      line.textContent =
+        `Polaris misses most when it matters most: by ${formatPrice(expensive.bot)} on average in the most ` +
+        `expensive 5% of hours, against ${formatPrice(normal.bot)} in the rest.`;
+      line.hidden = false;
+    })),
+    attempt(loadIndex().then(({ newest }) => {
+      root.querySelector('.newest').textContent =
+        `They run through ${formatDay(dayOf(newest.hour), { month: 'long', day: 'numeric', year: 'numeric' })}.`;
+    })),
+  ]);
 }
 
-export function unmount() {}
+export function unmount() {
+  visit.abort();
+}
