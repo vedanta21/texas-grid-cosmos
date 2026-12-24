@@ -24,6 +24,17 @@ def load_weather():
     return read_with_times(WEATHER_FILE, ["Interval Start"])
 
 
+def save_table(table, path):
+    """Write a CSV to a second file, then swap it in.
+
+    If the script is interrupted halfway, the old file is still there in one piece.
+    """
+    path.parent.mkdir(exist_ok=True)
+    fresh = path.with_name(path.name + ".new")
+    table.to_csv(fresh, index=False)
+    fresh.replace(path)
+
+
 def read_with_times(path, time_columns):
     table = pd.read_csv(path)
 

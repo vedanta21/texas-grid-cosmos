@@ -34,6 +34,11 @@ CALENDAR_INPUTS = [
 ]
 
 
+def forecast_known_at(hours):
+    """When the forecast we use for each hour was out: 48 hours before, plus publishing."""
+    return hours - FORECAST_LEAD + PUBLISHING_TIME
+
+
 def day_before_at(hours, clock):
     """For each hour, give a clock time (like "10:00") on the day before, in Texas."""
     day = hours.dt.tz_localize(None).dt.normalize()
@@ -91,7 +96,7 @@ def build_inputs(prices, weather):
 
     # Weather is matched on the exact moment, offset included, so the clock
     # changes can't mix up two hours.
-    forecast_known = hours - FORECAST_LEAD + PUBLISHING_TIME
+    forecast_known = forecast_known_at(hours)
     city = zones["Location"].map({zone: place[0] for zone, place in CITIES.items()})
     by_place = weather.set_index(["Place", "Interval Start"])[["Temperature", "Wind Speed"]]
 

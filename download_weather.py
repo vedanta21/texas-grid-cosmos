@@ -12,8 +12,9 @@ import time
 import pandas as pd
 import requests
 
+from inputs import forecast_known_at
 from places import CITIES, WIND_AREAS
-from prices import DATA_DIR, FIRST_YEAR, TEXAS_TIME, WEATHER_FILE
+from prices import DATA_DIR, FIRST_YEAR, TEXAS_TIME, WEATHER_FILE, save_table
 
 API = "https://previous-runs-api.open-meteo.com/v1/forecast"
 MODEL = "gfs_seamless"  # the US weather service's forecast
@@ -77,8 +78,12 @@ def find_gaps(weather):
 
 def main():
     start = pd.Timestamp(f"{FIRST_YEAR}-01-01", tz=TEXAS_TIME)
-    end = pd.Timestamp.now(tz=TEXAS_TIME).normalize() + pd.DateOffset(days=1)
+    now = pd.Timestamp.now(tz=TEXAS_TIME)
+    end = now.normalize() + pd.DateOffset(days=2)  # through tomorrow, which the bot forecasts next
     expected = pd.date_range(start, end, freq="h", inclusive="left")
+    # Before the 48-hour-old forecast for an hour is out, the service quietly gives
+    # an older one. The bot never learned from those, so leave such hours out.
+    expected = expected[forecast_known_at(expected) <= now]
 
     # Texas is behind UTC, so its last evening falls on the next UTC day.
     last_day = end.tz_convert("UTC").tz_localize(None).normalize()
@@ -105,7 +110,7 @@ def main():
     weather["Interval Start"] = weather["Interval Start"].dt.tz_convert(TEXAS_TIME)
     weather = weather[weather["Interval Start"].isin(expected)]
     weather = weather.sort_values(["Interval Start", "Place"])
-    weather[["Interval Start", "Place", *VARIABLES.values()]].to_csv(WEATHER_FILE, index=False)
+    save_table(weather[["Interval Start", "Place", *VARIABLES.values()]], WEATHER_FILE)
     print(f"Saved {len(weather):,} rows to {WEATHER_FILE}")
 
     places = weather["Place"].nunique()

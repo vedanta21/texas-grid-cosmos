@@ -1,4 +1,4 @@
-"""Open the 3D map in your browser.
+"""Open the site in your browser.
 
 Usage: .venv/bin/python start_site.py
        .venv/bin/python start_site.py --phone   (also open it on your phone)
@@ -15,11 +15,13 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import download_texas_map
 import export_site_data
-from prices import PRICES_FILE, URI_FILE
+from live_record import LIVE_FILE
+from prices import PRICES_FILE, URI_FILE, WEATHER_FILE
 
 SITE = export_site_data.SITE_DATA.parent
 SOURCES = {
     PRICES_FILE: "download_prices.py",
+    WEATHER_FILE: "download_weather.py",
     URI_FILE: "download_uri_prices.py",
     download_texas_map.MAP_DIR / f"{download_texas_map.STATE_FILE}.zip": "download_texas_map.py",
     download_texas_map.MAP_DIR / f"{download_texas_map.COUNTY_FILE}.zip": "download_texas_map.py",
@@ -66,15 +68,16 @@ def main():
 
 
 def refresh_site_data():
-    """Export again if the prices or the export code changed since last time."""
+    """Export again if the data or any of the code changed since last time."""
     missing = {script for path, script in SOURCES.items() if not path.exists()}
     if missing:
         raise SystemExit("Run these first:\n" + "\n".join(f"  .venv/bin/python {name}" for name in sorted(missing)))
 
-    finished = export_site_data.SITE_DATA / "texas.json"  # the last file written
-    newest_source = max(path.stat().st_mtime for path in [*SOURCES, SITE.parent / "export_site_data.py"])
+    finished = export_site_data.SITE_DATA / "questions.json"  # the last file written
+    watched = [*SOURCES, *SITE.parent.glob("*.py"), LIVE_FILE]
+    newest_source = max(path.stat().st_mtime for path in watched if path.exists())
     if not finished.exists() or finished.stat().st_mtime < newest_source:
-        print("Getting the prices ready for the page...")
+        print("Getting the prices and forecasts ready. This takes about 10 seconds.")
         export_site_data.main()
 
 

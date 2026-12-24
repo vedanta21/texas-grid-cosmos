@@ -7,8 +7,8 @@ Each forecast uses only what was known before 10:00 AM the day before, when
 bids for the day-ahead auction close. It is scored against a simple guess: the
 price at the same hour one week earlier.
 
-This is an early work in progress. The site shows real prices next to the simple
-guess. The model's own forecast isn't ready yet.
+The bot is called Polaris. It's ridge regression, a weighted sum of recent prices,
+weather forecasts and the calendar, with one small model for each zone and hour.
 
 ## Run it
 
@@ -22,8 +22,23 @@ python3 -m venv .venv
 .venv/bin/python score_report.py
 .venv/bin/python download_weather.py
 .venv/bin/python inputs.py
+.venv/bin/python choose_settings.py
+.venv/bin/python bot_report.py
 .venv/bin/python -m pytest
 ```
+
+## Forecast tomorrow
+
+Run this once a day, between 6 and 10 AM Texas time:
+
+```
+.venv/bin/python daily.py
+```
+
+It downloads what's new, forecasts the next day before its auction closes, and
+grades the days that are over. Forecasts go in `live_forecasts.csv`, which only ever
+grows: a late forecast or a second one for the same day is refused. Running it again
+changes nothing.
 
 ## Open the site
 
@@ -66,7 +81,23 @@ The map is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
 
 ## Results
 
-_None yet._
+Average miss in $/MWh from December 24, 2025 to December 23, 2026, on the same 70,056
+hours for all three. Expensive hours are the top 5% in each zone.
+
+|                 | Polaris | Yesterday's price | Last week's price |
+| --------------- | ------: | ----------------: | ----------------: |
+| All hours       |   11.86 |             15.42 |             22.02 |
+| Normal hours    |    5.91 |              8.81 |             15.93 |
+| Expensive hours |  125.02 |            140.90 |            137.67 |
+
+- This is a replay: Polaris forecast these days later, retrained every Monday, using
+  only what was known by 10 AM the day before.
+- Its settings were chosen on the year before (`choose_settings.py`), and nothing was
+  changed after seeing these results.
+- Trained on shuffled prices, it misses by 17.49, and guessing their average misses by
+  16.94. With nothing to learn it's no better than the average, as it should be.
+- Expensive hours are still hard. Its worst was 7 AM on January 26, 2026, in a winter
+  storm: it said $6,860 in the LCRA zone, and the price was $2,002.
 
 ## Not a safety tool
 
