@@ -505,7 +505,12 @@ test('every price clue gets a short name for the scale', needsDays, () => {
 
 test('typed prices are read as cents', () => {
   assert.deepEqual(['27', '$27.50', ' 1,250.5 ', '-5', '\u2212$5.25', '0'].map(readPrice), [2700, 2750, 125050, -500, -525, 0]);
-  for (const nonsense of ['', '  ', '$', 'abc', '12abc', '1.2.3']) assert.ok(Number.isNaN(readPrice(nonsense)));
+  for (const nonsense of ['', '  ', '$', 'abc', '12abc', '1.2.3', '1,250,50']) assert.ok(Number.isNaN(readPrice(nonsense)));
+});
+
+test('cents after a comma are cents, and a comma before three digits marks thousands', () => {
+  assert.deepEqual(['20,50', '20,5', '-3,25', '1.250,50', '$0,99'].map(readPrice), [2050, 2050, -325, 125050, 99]);
+  assert.deepEqual(['1,250', '12,250.5', '1,250,000'].map(readPrice), [125000, 1225050, 125000000]);
 });
 
 // --- Reloading the page ---

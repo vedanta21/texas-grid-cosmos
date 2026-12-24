@@ -85,9 +85,11 @@ export function nameClue(text) {
   return SHORT_NAMES[when] ?? when;
 }
 
-// Read a typed price as cents. "$1,250.50", "-5" and "−$5" all work, and
-// anything that isn't a number comes back as NaN.
+// Read a typed price as cents. "$1,250.50", "-5" and "−$5" all work. So does "20,50",
+// because many countries write cents after a comma, and phones there only offer a comma.
+// Anything that isn't a number comes back as NaN.
 export function readPrice(text) {
-  const plain = text.replace(/[$,\s]/g, '').replace('\u2212', '-');
+  const typed = text.replace(/[$\s]/g, '').replace('\u2212', '-');
+  const plain = /,\d{1,2}$/.test(typed) ? typed.replaceAll('.', '').replace(',', '.') : typed.replaceAll(',', '');
   return plain === '' ? NaN : Math.round(Number(plain) * 100);
 }
