@@ -180,5 +180,20 @@ def test_a_problem_with_ercots_own_forecasts_is_shown_but_stops_nothing(monkeypa
     assert "ConnectionError: the real error" in capsys.readouterr().err  # the exact error, not a summary of it
 
 
+def test_ercots_own_forecasts_are_saved_even_when_the_rest_fails(monkeypatch):
+    # ERCOT takes them down after a week, and they can't be downloaded again.
+    done = []
+
+    def fail():
+        raise ConnectionError("the real error")
+
+    monkeypatch.setattr(daily.download_prices, "add_new_days", fail)
+    monkeypatch.setattr(daily.download_grid, "main", lambda: done.append("ERCOT's forecasts"))
+    monkeypatch.setattr(daily.export_site_data, "main", lambda: done.append("the site's files"))
+    with pytest.raises(ConnectionError, match="the real error"):
+        daily.main()
+    assert done == ["ERCOT's forecasts"]
+
+
 def test_the_bot_uses_every_input_it_waits_for():
     assert {"city_temperature", "panhandle_wind", "price_1_days_ago"} <= set(BOT_INPUTS)

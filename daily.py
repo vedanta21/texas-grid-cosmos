@@ -136,12 +136,14 @@ def save_grid_forecasts():
 
 
 def main():
-    download_prices.add_new_days()
-    download_weather.main()
-    print()
-    make_live_forecast(texas_now())
-    show_record()
-    save_grid_forecasts()
+    try:
+        download_prices.add_new_days()
+        download_weather.main()
+        print()
+        make_live_forecast(texas_now())
+        show_record()
+    finally:
+        save_grid_forecasts()  # ERCOT takes these down, so save them even if something above failed
     export_site_data.main()
 
 

@@ -10,7 +10,7 @@ It's always the newest set published by 6 AM Texas time the day before. That's w
 bot can first run, and it's 4 hours before the deadline, so these are numbers the bot
 would really have had. The file also says when each forecast was published.
 
-If a download fails, the script stops with the real error. Finished days are kept.
+If a day goes wrong, the script saves the others and then stops with the real error.
 """
 
 import pandas as pd
@@ -127,17 +127,23 @@ def main(now=None):
     saved = load_grid()
     days = days_to_save(now or pd.Timestamp.now(tz=TEXAS_TIME), saved)
     ercot = connect() if len(days) else None
+    problems = []
     for day in days:
         try:
             table = read_day(ercot, day)
         except NoDataFoundException as error:
             print(f"Left out {day:%Y-%m-%d}, because ERCOT has no report for it: {error}")
             continue
+        except ValueError as error:  # ERCOT takes the other days down too, so don't let this one hold them back
+            problems.append(str(error))
+            continue
         saved = pd.concat([saved, table]).sort_values("Interval Start")
         save_table(saved, GRID_FILE)  # after every day, so an error later on can't lose this one
         print(f"Saved ERCOT's demand, wind and solar forecasts for {day:%Y-%m-%d}")
     if saved is not None:
         print(f"{GRID_FILE.name} has {saved['Interval Start'].dt.normalize().nunique()} days")
+    if problems:
+        raise ValueError(". ".join(problems))
 
 
 if __name__ == "__main__":

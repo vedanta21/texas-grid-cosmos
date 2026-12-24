@@ -167,6 +167,19 @@ def test_a_failed_download_shows_its_error_and_keeps_the_finished_days(run):
     assert list(saved) == [texas("2026-12-18"), texas("2026-12-19")]
 
 
+def test_one_bad_day_does_not_hold_back_the_others(run):
+    # ERCOT takes these down after a week, so a day held back that long would be lost.
+    def blank_on_the_20th(kind, report):
+        if kind == "Wind" and report["Interval Start"].min() == texas("2026-12-19"):
+            report["STWPF WEST"] = float("nan")
+        return report
+
+    with pytest.raises(ValueError, match="2026-12-20 has blanks in: Wind West"):
+        run("2026-12-24 07:00", FakeErcot(spoil=blank_on_the_20th))
+    saved = download_grid.load_grid()["Interval Start"].dt.normalize().unique()
+    assert list(saved) == [texas(f"2026-12-{day}") for day in (18, 19, 21, 22, 23, 24, 25)]
+
+
 def test_a_day_with_no_report_is_left_out_and_never_filled_in(run, capsys):
     def nothing_on_the_20th(kind, report):
         if kind == "Solar" and report["Interval Start"].min() == texas("2026-12-19"):
