@@ -7,8 +7,8 @@ Each forecast uses only what was known before 10:00 AM the day before, when
 bids for the day-ahead auction close. It is scored against a simple guess: the
 price at the same hour one week earlier.
 
-This is an early work in progress. The map below shows real prices next to the
-simple guess. The model's own forecast isn't ready yet.
+This is an early work in progress. The site shows real prices next to the simple
+guess. The model's own forecast isn't ready yet.
 
 ## Run it
 
@@ -25,11 +25,12 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-## See the map
+## Open the site
 
 A 3D night map of Texas where each load zone is a star that grows taller,
-brighter and warmer as its power gets more expensive. Get its two extra
-downloads once, then start it:
+brighter and warmer as its power gets more expensive. Point at a star to see its
+price, or click it for the whole day. Get the map's two extra downloads once, then
+start it:
 
 ```
 .venv/bin/python download_uri_prices.py
@@ -38,7 +39,15 @@ downloads once, then start it:
 ```
 
 `start_site.py` runs `export_site_data.py` by itself whenever the prices are
-newer than the page. Add `--phone` to open the map on a phone on the same Wi-Fi.
+newer than the page. Add `--phone` to open the site on a phone on the same Wi-Fi.
+
+The site is plain HTML, CSS and JavaScript in `site/`, with nothing to build. Each
+section has its own folder, and its code loads only when you open it. Its tests need
+[Node](https://nodejs.org):
+
+```
+node --test "tests/*.mjs"
+```
 
 ## Data
 
