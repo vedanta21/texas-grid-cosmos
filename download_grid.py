@@ -10,7 +10,7 @@ It's always the newest set published by 6 AM Texas time the day before. That's w
 bot can first run, and it's 4 hours before the deadline, so these are numbers the bot
 would really have had. The file also says when each forecast was published.
 
-If a day goes wrong, the script saves the others and then stops with the real error.
+If a day goes wrong, the script says why, saves the others, and then stops with the real error.
 """
 
 import pandas as pd
@@ -134,8 +134,9 @@ def main(now=None):
         except NoDataFoundException as error:
             print(f"Left out {day:%Y-%m-%d}, because ERCOT has no report for it: {error}")
             continue
-        except ValueError as error:  # ERCOT takes the other days down too, so don't let this one hold them back
-            problems.append(str(error))
+        except Exception as error:  # ERCOT takes the other days down too, so don't let this one hold them back
+            print(f"Couldn't save {day:%Y-%m-%d}. {type(error).__name__}: {error}")
+            problems.append(error)
             continue
         saved = pd.concat([saved, table]).sort_values("Interval Start")
         save_table(saved, GRID_FILE)  # after every day, so an error later on can't lose this one
@@ -143,7 +144,7 @@ def main(now=None):
     if saved is not None:
         print(f"{GRID_FILE.name} has {saved['Interval Start'].dt.normalize().nunique()} days")
     if problems:
-        raise ValueError(". ".join(problems))
+        raise problems[0]
 
 
 if __name__ == "__main__":

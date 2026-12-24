@@ -1,5 +1,7 @@
 """Tests for saving ERCOT's own forecasts, using made-up reports and no internet."""
 
+import json
+
 import pandas as pd
 import pytest
 from gridstatus import NoDataFoundException
@@ -155,29 +157,50 @@ def test_a_saved_day_is_never_downloaded_again(run):
     assert (both.tail(24)["Demand Coast"] == 400).all()
 
 
-def test_a_failed_download_shows_its_error_and_keeps_the_finished_days(run):
-    def fail_on_the_20th(kind, report):
-        if report["Interval Start"].min() == texas("2026-12-19"):
-            raise ConnectionError("the real error")
-        return report
-
-    with pytest.raises(ConnectionError, match="the real error"):
-        run("2026-12-24 07:00", FakeErcot(spoil=fail_on_the_20th))
-    saved = download_grid.load_grid()["Interval Start"].dt.normalize().unique()
-    assert list(saved) == [texas("2026-12-18"), texas("2026-12-19")]
+def lose_the_connection(report):
+    raise ConnectionError("the real error")
 
 
-def test_one_bad_day_does_not_hold_back_the_others(run):
+def get_a_web_page(report):
+    return json.loads("<html>We'll be back soon</html>")  # what ERCOT sends when it's down isn't data
+
+
+def leave_a_blank(report):
+    return report.assign(**{"STWPF WEST": float("nan")})
+
+
+@pytest.mark.parametrize(
+    "go_wrong, error, message",
+    [
+        (lose_the_connection, ConnectionError, "the real error"),
+        (get_a_web_page, json.JSONDecodeError, "Expecting value"),
+        (leave_a_blank, ValueError, "2026-12-20 has blanks in: Wind West"),
+    ],
+)
+def test_one_bad_day_shows_its_error_and_does_not_hold_back_the_others(run, capsys, go_wrong, error, message):
     # ERCOT takes these down after a week, so a day held back that long would be lost.
-    def blank_on_the_20th(kind, report):
-        if kind == "Wind" and report["Interval Start"].min() == texas("2026-12-19"):
-            report["STWPF WEST"] = float("nan")
-        return report
+    def spoil(kind, report):
+        return go_wrong(report) if kind == "Wind" and report["Interval Start"].min() == texas("2026-12-19") else report
 
-    with pytest.raises(ValueError, match="2026-12-20 has blanks in: Wind West"):
-        run("2026-12-24 07:00", FakeErcot(spoil=blank_on_the_20th))
+    with pytest.raises(error, match=message):
+        run("2026-12-24 07:00", FakeErcot(spoil=spoil))
+    said = capsys.readouterr().out
+    assert f"Couldn't save 2026-12-20. {error.__name__}: " in said and message in said
     saved = download_grid.load_grid()["Interval Start"].dt.normalize().unique()
     assert list(saved) == [texas(f"2026-12-{day}") for day in (18, 19, 21, 22, 23, 24, 25)]
+
+
+def test_every_bad_day_is_named(run, capsys):
+    def spoil(kind, report):
+        first = report["Interval Start"].min()
+        if first == texas("2026-12-19"):
+            return leave_a_blank(report) if kind == "Wind" else report
+        return lose_the_connection(report) if first >= texas("2026-12-23") else report
+
+    with pytest.raises(ValueError, match="2026-12-20 has blanks"):  # the first one stops it
+        run("2026-12-24 07:00", FakeErcot(spoil=spoil))
+    said = capsys.readouterr().out
+    assert [line[14:24] for line in said.splitlines() if line.startswith("Couldn't save")] == ["2026-12-20", "2026-12-24", "2026-12-25"]
 
 
 def test_a_day_with_no_report_is_left_out_and_never_filled_in(run, capsys):
