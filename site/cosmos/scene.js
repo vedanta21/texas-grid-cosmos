@@ -1,18 +1,16 @@
 // Draws the 3D scene: the sky, Texas, and a star for each load zone.
 
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
 import { brightnessAt, colorAt, gapGlow, heightAt, hexToRgb, squeeze } from '../js/scale.js';
 import * as shaders from './shaders.js';
+import { createView } from './view.js';
 
 const BORDER_COLOR = '#64759f'; // dim on purpose: the stars should be the brightest things here
 const GAP_COLOR = '#5fe8b8'; // green, which no star ever is
-const VIEW_ANGLE = 34; // degrees the camera sees from top to bottom
-const START_DIRECTION = new THREE.Vector3(0.04, 0.74, 1).normalize();
 
 // Things that glow add their light to what's behind them, in any order.
 const GLOWING = { blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true };
@@ -20,19 +18,11 @@ const GLOWING = { blending: THREE.AdditiveBlending, depthTest: false, depthWrite
 export function createScene(canvas, zones, texas, motion, signal) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(VIEW_ANGLE, 1, 0.1, 200);
-  const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
-  controls.screenSpacePanning = false; // panning slides along the ground
-  controls.minDistance = 4;
-  controls.maxDistance = 80;
-  controls.minPolarAngle = 0.12;
-  controls.maxPolarAngle = 1.4; // stop just above the ground
-  controls.zoomToCursor = true;
+  const view = createView(canvas, motion, signal);
 
   const time = { value: 0 };
   const pixelRatio = { value: 1 };
+  const shrink = { value: 1 }; // zooming in spreads the stars apart more than it swells them
   const light = {
     starPlace: { value: zones.map((zone) => new THREE.Vector2(zone.x, -zone.y)) },
     starColor: { value: zones.map(() => new THREE.Vector3()) },
@@ -42,25 +32,13 @@ export function createScene(canvas, zones, texas, motion, signal) {
   const skyPicture = addSky(renderer, scene, time, pixelRatio);
   addGround(scene, texas, light);
   const outline = addOutline(scene, texas);
-  const stars = zones.map((zone) => addStar(scene, zone));
+  const stars = zones.map((zone) => addStar(scene, zone, shrink));
   const gaps = addGapLines(scene, stars);
 
   let glide = 6; // how quickly stars move to a new price
   let changed = true; // does anything need drawing again?
-  let insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  const shift = { x: 0, y: 0 };
   let size = { width: 1, height: 1 };
-  let touched = false; // has the viewer moved the camera?
   let afterDraw = () => {};
-
-  // A plain click also starts and ends a "move", so wait for a real change.
-  let holding = false;
-  controls.addEventListener('start', () => (holding = true));
-  controls.addEventListener('end', () => (holding = false));
-  controls.addEventListener('change', () => {
-    changed = true;
-    if (holding) touched = true;
-  });
 
   function resize() {
     size = { width: canvas.clientWidth, height: canvas.clientHeight };
@@ -69,29 +47,7 @@ export function createScene(canvas, zones, texas, motion, signal) {
     renderer.setSize(size.width, size.height, false);
     outline.material.resolution.set(size.width, size.height);
     gaps.screen.set(size.width, size.height);
-    camera.aspect = size.width / size.height;
-    changed = true;
-  }
-
-  // How far back to stand so all of Texas fits in the free part of the screen.
-  function fittingDistance() {
-    const freeWidth = Math.max(200, size.width - insets.left - insets.right);
-    const freeHeight = Math.max(200, size.height - insets.top - insets.bottom);
-    const perUnit = Math.min(freeWidth / 12.4, freeHeight / 9.2); // pixels for each map unit
-    return size.height / perUnit / (2 * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2)));
-  }
-
-  function resetView() {
-    touched = false;
-    controls.target.set(0, 0.9, 0); // halfway from the tallest star to the southern tip
-    camera.position.copy(START_DIRECTION).multiplyScalar(fittingDistance()).add(controls.target);
-    controls.update();
-    changed = true;
-  }
-
-  // Tell the scene which edges are covered by words and buttons.
-  function setInsets(next) {
-    insets = { ...insets, ...next };
+    view.resize(size.width, size.height);
     changed = true;
   }
 
@@ -124,44 +80,26 @@ export function createScene(canvas, zones, texas, motion, signal) {
     light.starGlow.value[i] = glow;
   }
 
-  // Keep Texas centered in the free space. Until you move the camera yourself,
-  // also keep it at a distance where everything fits.
-  function moveView(seconds) {
-    const step = motion.reduced ? 1 : 1 - Math.exp(-seconds * 7);
-    const goal = { x: (insets.right - insets.left) / 2, y: (insets.bottom - insets.top) / 2 };
-    const moving = Math.abs(goal.x - shift.x) + Math.abs(goal.y - shift.y) > 0.2;
-    shift.x = moving ? shift.x + (goal.x - shift.x) * step : goal.x;
-    shift.y = moving ? shift.y + (goal.y - shift.y) * step : goal.y;
-    camera.setViewOffset(size.width, size.height, shift.x, shift.y, size.width, size.height);
-
-    if (touched) return moving;
-    const distance = camera.position.distanceTo(controls.target);
-    const left = fittingDistance() - distance;
-    if (Math.abs(left) < 0.01) return moving;
-    camera.position.sub(controls.target).setLength(distance + left * step).add(controls.target);
-    return true;
-  }
-
   let last = performance.now();
   function frame(now) {
     const seconds = Math.min(0.1, (now - last) / 1000);
     last = now;
-    controls.enableDamping = !motion.reduced;
-    controls.update();
-    const busy = [moveStars(seconds), moveView(seconds)].some(Boolean);
+    const busy = [moveStars(seconds), view.update(seconds)].some(Boolean);
 
     // With reduced motion the sky holds still, so only draw when something changed.
     if (busy || changed || !motion.reduced) {
       changed = false;
       if (!motion.reduced) time.value += seconds;
-      renderer.render(scene, camera);
+      shrink.value = Math.sqrt(view.closeness());
+      for (const { ring } of stars) ring.scale.setScalar(shrink.value);
+      renderer.render(scene, view.camera);
       afterDraw(stars.map((item) => onScreen(item.sprite.position)));
     }
   }
 
   const point = new THREE.Vector3();
   function onScreen(position) {
-    point.copy(position).project(camera);
+    point.copy(position).project(view.camera);
     return {
       x: ((point.x + 1) / 2) * size.width,
       y: ((1 - point.y) / 2) * size.height,
@@ -190,13 +128,11 @@ export function createScene(canvas, zones, texas, motion, signal) {
 
   watchSize(canvas, resize, signal);
   resize();
-  resetView();
   renderer.setAnimationLoop(frame);
 
   // The graphics card keeps everything we send it until we say to let go.
   whenLeaving(signal, () => {
     renderer.setAnimationLoop(null);
-    controls.dispose();
     scene.traverse((item) => {
       item.geometry?.dispose();
       item.material?.dispose();
@@ -207,9 +143,8 @@ export function createScene(canvas, zones, texas, motion, signal) {
   });
 
   return {
-    canvas,
-    setInsets,
-    resetView,
+    setInsets: view.setInsets,
+    goHome: view.goHome,
     starNear,
     setPrices(prices, quick) {
       glide = quick ? 16 : 5;
@@ -353,13 +288,14 @@ function addOutline(scene, texas) {
   return outline;
 }
 
-function addStar(scene, zone) {
+function addStar(scene, zone, shrink) {
   const beam = new THREE.ShaderMaterial({
     vertexShader: shaders.beam.vertex,
     fragmentShader: shaders.beam.fragment,
     uniforms: {
       height: { value: 0 },
       width: { value: 0.16 },
+      shrink,
       color: { value: new THREE.Vector3() },
       glow: { value: 0 },
     },
@@ -371,6 +307,7 @@ function addStar(scene, zone) {
     fragmentShader: shaders.star.fragment,
     uniforms: {
       size: { value: 0 },
+      shrink,
       color: { value: new THREE.Vector3() },
       glow: { value: 0 },
       chosen: { value: 0 },

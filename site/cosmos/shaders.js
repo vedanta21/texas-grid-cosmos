@@ -147,6 +147,7 @@ export const beam = {
   vertex: /* glsl */ `
     uniform float height;
     uniform float width;
+    uniform float shrink;
     varying float across;
     varying float up;
     void main() {
@@ -155,7 +156,7 @@ export const beam = {
       vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), cameraPosition - point));
       across = position.x * 2.0;
       up = uv.y;
-      gl_Position = projectionMatrix * viewMatrix * vec4(point + side * across * width, 1.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(point + side * across * width * shrink, 1.0);
     }`,
   fragment: /* glsl */ `
     uniform vec3 color;
@@ -175,11 +176,12 @@ export const beam = {
 export const star = {
   vertex: /* glsl */ `
     uniform float size;
+    uniform float shrink;
     varying vec2 spot;
     void main() {
       spot = position.xy;
       vec4 middle = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-      middle.xy += position.xy * size;
+      middle.xy += position.xy * size * shrink;
       gl_Position = projectionMatrix * middle;
     }`,
   fragment: /* glsl */ `

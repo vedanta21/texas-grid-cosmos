@@ -8,9 +8,10 @@ import { createPanel } from './panel.js';
 import { formatPrice } from '../js/scale.js';
 import { createScene } from './scene.js';
 import { createTimeline } from './timeline.js';
+import { TAP_WOBBLE } from './view.js';
 
 const PAGE = /* html */ `
-  <canvas id="sky" aria-label="A 3D map of Texas at night with a star for each of the 8 load zones"></canvas>
+  <canvas id="sky" tabindex="0" role="application" aria-label="Map of Texas. Arrow keys move it, plus and minus zoom."></canvas>
   <div id="labels" role="group" aria-label="Load zones"></div>
 
   <header id="top">
@@ -305,19 +306,19 @@ export async function mount(root) {
 
   // A tap picks a star. A drag moves the camera, so ignore those.
   let pressed = null;
-  on(scene.canvas, 'pointerdown', (event) => (pressed = event.isPrimary ? event : null));
-  on(scene.canvas, 'pointerup', (event) => {
-    if (!pressed || Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > 6) return;
+  on(find('sky'), 'pointerdown', (event) => (pressed = event.isPrimary ? event : null));
+  on(find('sky'), 'pointerup', (event) => {
+    if (!pressed || Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > TAP_WOBBLE) return;
     choose(scene.starNear(event.clientX, event.clientY));
   });
-  on(scene.canvas, 'pointermove', (event) => {
+  on(find('sky'), 'pointermove', (event) => {
     if (event.buttons) return;
-    scene.canvas.classList.toggle('over-star', scene.starNear(event.clientX, event.clientY) !== null);
+    find('sky').classList.toggle('over-star', scene.starNear(event.clientX, event.clientY) !== null);
   });
 
   // --- The view ---
 
-  on(find('reset'), 'click', scene.resetView);
+  on(find('reset'), 'click', scene.goHome);
 
   function measureEdges() {
     const width = window.innerWidth;
