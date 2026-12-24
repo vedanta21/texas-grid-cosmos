@@ -160,7 +160,12 @@ a {
   position: fixed;
   bottom: calc(var(--controls, 14rem) + 0.5rem);
   left: var(--side);
-  width: 20.5rem;
+  width: 21.5rem;
+  max-height: calc(100vh - var(--controls, 14rem) - var(--top, 9rem) - 1.25rem);
+  padding-right: 1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-faint) transparent;
   color: var(--ink-soft);
   font-size: 0.8125rem;
   text-shadow: 0 0 0.6rem var(--night), 0 0 1rem var(--night);
@@ -664,6 +669,144 @@ input[type="date"]:hover {
   background: var(--night);
   color: var(--ink-soft);
   font-size: 0.75rem;
+}
+
+/* Phones and small tablets: the key opens over the map, and a star's panel
+   slides over the controls. */
+@media (max-width: 899px) {
+  #top {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
+
+  .unit {
+    font-size: 0.875rem;
+  }
+
+  #key[open] {
+    right: 0;
+    left: 0;
+    z-index: 1;
+    width: auto;
+    max-height: calc(100vh - var(--controls, 14rem) - 1rem);
+    padding: 0.8rem var(--side) 1rem;
+    background: var(--night);
+  }
+
+  #key svg {
+    max-width: 24rem;
+  }
+
+  .row {
+    gap: 0.5rem 0.8rem;
+  }
+
+  #jumps {
+    width: calc(100% + 2 * var(--side));
+    margin: 0 calc(-1 * var(--side));
+    padding: 0 var(--side);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #horizon {
+    height: 4.6rem;
+  }
+
+  #panel {
+    top: auto;
+    bottom: 0;
+    z-index: 2;
+    width: 100%;
+    max-height: 60vh;
+    padding: 1rem var(--side) max(1rem, env(safe-area-inset-bottom));
+    border-top: 1px solid rgb(185 211 255 / 0.35);
+    background: var(--night);
+  }
+
+  #panel h2 {
+    font-size: 1.4rem;
+  }
+
+  #panel h3 {
+    margin-top: 0.8rem;
+  }
+
+  #close {
+    top: 0.5rem;
+  }
+
+  #readings {
+    margin-top: 0.4rem;
+  }
+
+  #readings div {
+    padding: 0.2rem 0;
+  }
+}
+
+/* The date and speed explain themselves when there's no room for their names. */
+@media (max-width: 1399px) {
+  .row label span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .row label select,
+  .row label input {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  .label {
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 359px) {
+  #day,
+  #clock {
+    font-size: 1.2rem;
+  }
+
+  .row {
+    gap: 0.4rem;
+  }
+
+  .row input[type="date"] {
+    padding: 0 0.3rem;
+  }
+}
+
+/* A phone on its side: keep one row of controls and let it scroll. */
+@media (max-height: 520px) {
+  .row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .row > * {
+    flex: none;
+  }
+
+  #jumps {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  #horizon {
+    height: 3.4rem;
+  }
+
+  #panel {
+    max-height: 85vh;
+  }
 }
 
 noscript {

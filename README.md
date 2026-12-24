@@ -7,8 +7,8 @@ Each forecast uses only what was known before 10:00 AM the day before, when
 bids for the day-ahead auction close. It is scored against a simple guess: the
 price at the same hour one week earlier.
 
-This is an early work in progress. The planned end result is a live 3D map
-where each region glows brighter as its power gets more expensive.
+This is an early work in progress. The map below shows real prices next to the
+simple guess. The model's own forecast isn't ready yet.
 
 ## Run it
 
@@ -25,12 +25,35 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
+## See the map
+
+A 3D night map of Texas where each load zone is a star that grows taller,
+brighter and warmer as its power gets more expensive. Get its two extra
+downloads once, then start it:
+
+```
+.venv/bin/python download_uri_prices.py
+.venv/bin/python download_texas_map.py
+.venv/bin/python start_site.py
+```
+
+`start_site.py` runs `export_site_data.py` by itself whenever the prices are
+newer than the page. Add `--phone` to open the map on a phone on the same Wi-Fi.
+
+## Data
+
 Prices from 2024 through today come from ERCOT through [gridstatus](https://github.com/gridstatus/gridstatus)
-and are saved in `data/`, which isn't committed.
+and are saved in `data/`, which isn't committed. February 2021, the month of
+Winter Storm Uri, has its own file that only the map uses. The model never sees it.
 
 Weather forecasts come from [Open-Meteo](https://open-meteo.com) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to Texas time.
 They are the values forecast 48 hours ahead, so they were known before the deadline.
+
+Map lines come from the US Census Bureau's 2025
+[cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html).
+The map is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
+[Overpass](https://github.com/RedHatOfficial/Overpass) (OFL). Both are saved in `site/`.
 
 ## Results
 

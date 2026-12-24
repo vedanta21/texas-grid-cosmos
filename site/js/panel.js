@@ -14,7 +14,7 @@ const SERIES = [
 ];
 
 const HEIGHT = 190;
-const EDGE = { top: 12, right: 10, bottom: 24, left: 50 };
+const EDGE = { top: 12, right: 10, bottom: 24, left: 56 };
 
 export function createPanel(find, { onClose, onPickHour }) {
   const panel = find('panel');
@@ -71,9 +71,9 @@ export function createPanel(find, { onClose, onPickHour }) {
 
     const width = chart.clientWidth || 300;
     const known = lines.flatMap((line) => line.prices).filter((price) => price !== null);
-    const ticks = niceTicks(Math.min(0, ...known), Math.max(...known));
+    const low = Math.min(0, ...known);
+    const ticks = niceTicks(low, Math.max(...known));
     const x = (i) => EDGE.left + (i / (hours.length - 1)) * (width - EDGE.left - EDGE.right);
-    const low = ticks[0];
     const high = ticks.at(-1);
     const y = (price) => EDGE.top + ((high - price) / (high - low)) * (HEIGHT - EDGE.top - EDGE.bottom);
 
@@ -153,7 +153,7 @@ export function createPanel(find, { onClose, onPickHour }) {
   });
   chart.addEventListener('pointerleave', () => {
     tip.hidden = true;
-    markHour();
+    if (now) markHour(); // closing the panel also counts as leaving the chart
   });
   chart.addEventListener('click', (event) => onPickHour(drawing.first + hourUnder(event)));
 
@@ -211,7 +211,7 @@ function niceTicks(low, high) {
   const size = 10 ** Math.floor(Math.log10(rough));
   const gap = [1, 2, 5, 10].map((times) => times * size).find((step) => step >= rough);
   const ticks = [];
-  for (let tick = Math.floor(low / gap) * gap; ; tick += gap) {
+  for (let tick = Math.ceil(low / gap) * gap; ; tick += gap) {
     ticks.push(Number(tick.toFixed(6)));
     if (tick >= high) return ticks;
   }

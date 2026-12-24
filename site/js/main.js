@@ -36,6 +36,7 @@ async function start() {
   const labels = createLabels(find('labels'), zones, (i) => choose(i === chosen ? null : i));
   scene.onDraw(labels.place);
   drawLegend(find('magnitudes'));
+  find('key').open = window.innerWidth >= 900 && window.innerHeight >= 700;
 
   // --- The hour on show ---
 
@@ -228,22 +229,37 @@ async function start() {
   find('reset').addEventListener('click', scene.resetView);
 
   function measureEdges() {
-    const controls = find('controls').getBoundingClientRect();
-    document.body.style.setProperty('--controls', `${controls.height}px`);
-    const wide = window.innerWidth >= 900;
-    const key = wide && find('key').open ? find('key').getBoundingClientRect().right : 0;
-    const right = wide && chosen !== null ? find('panel').offsetWidth : 0;
-    labels.setEdges({ left: 0, right: window.innerWidth - right });
-    scene.setInsets({
-      // With the panel closed there's room for the key to sit beside Texas.
-      left: chosen === null ? key * 0.6 : key,
-      right,
-      top: find('top').getBoundingClientRect().bottom,
-      bottom: controls.height + (wide || chosen === null ? 0 : find('panel').offsetHeight),
-    });
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const box = (id) => find(id).getBoundingClientRect();
+    const controls = box('controls').height;
+    document.body.style.setProperty('--controls', `${controls}px`);
+    document.body.style.setProperty('--top', `${box('top').bottom}px`);
+
+    // On a wide window the date and the key sit beside Texas, not above it. A
+    // star's panel comes in from the side there, and from the bottom on a phone.
+    const beside = width > height;
+    const open = chosen !== null;
+    const side = width >= 900;
+    const key = side && find('key').open ? box('key').right : 0;
+    const words = Math.max(key, beside && !side ? box('top').right : 0);
+
+    const free = {
+      // On a big window with no panel, the key can share the empty sky.
+      left: open || width < 1200 ? words : words * 0.6,
+      right: open && side ? find('panel').offsetWidth : 0,
+      top: beside ? 12 : box('top').bottom,
+      bottom: Math.max(controls, open && !side ? find('panel').offsetHeight : 0) + 18,
+    };
+    scene.setInsets(free);
+    labels.setSpace(
+      { left: 4, top: 4, right: width - free.right - 4, bottom: height - free.bottom },
+      key ? [box('top'), box('key')] : [box('top')],
+    );
   }
   new ResizeObserver(measureEdges).observe(find('controls'));
   new ResizeObserver(measureEdges).observe(find('top'));
+  new ResizeObserver(measureEdges).observe(find('panel'));
   find('key').addEventListener('toggle', measureEdges);
 
   reduceMotion.addEventListener('change', () => {

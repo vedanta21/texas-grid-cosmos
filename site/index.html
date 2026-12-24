@@ -29,7 +29,7 @@
       <p id="hour"><span id="clock"></span> <span class="unit">Day-ahead power prices in $/MWh</span></p>
     </header>
 
-    <details id="key" open>
+    <details id="key">
       <summary>How to read the stars</summary>
       <div id="magnitudes"></div>
       <p>
@@ -87,8 +87,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
           </button>
         </div>
-        <label>Speed <select id="speed"></select></label>
-        <label>Date <input id="date" type="date" required></label>
+        <label><span>Date</span> <input id="date" type="date" required></label>
+        <label><span>Speed</span> <select id="speed"></select></label>
         <button id="reset" type="button">Reset view</button>
         <div id="jumps" role="group" aria-label="Jump to a day with very high prices"></div>
       </div>

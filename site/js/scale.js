@@ -28,7 +28,7 @@ const COLORS = [
   [150, '#ffa640'],
   [500, '#ff7430'],
   [2000, '#ff4433'],
-  [9000, '#ff2448'],
+  [9000, '#ff1c28'],
 ].map(([price, hex]) => [squeeze(price), hexToRgb(hex)]);
 
 export function hexToRgb(hex) {
@@ -54,8 +54,16 @@ const dollars = new Intl.NumberFormat('en-US', {
   currency: 'USD',
 });
 
-export function formatPrice(price) {
-  return price === null ? 'No price' : dollars.format(price).replace('-', '\u2212');
+const wholeDollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
+
+export function formatPrice(price, whole = false) {
+  if (price === null) return 'No price';
+  const text = (whole ? wholeDollars : dollars).format(price);
+  return text === '-$0' ? '$0' : text.replace('-', '\u2212');
 }
 
 // How brightly the line between two stars glows, from 0 to 1. It starts at a

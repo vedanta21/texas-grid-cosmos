@@ -40,14 +40,14 @@ export const paintSky = {
       vec3 d = normalize(direction);
       float drift = cloud(d * 2.2) - 0.5;
       float across = dot(d, band) + drift * 0.34;
-      float milky = exp(-across * across / 0.045);
-      float dust = smoothstep(0.42, 0.72, cloud(d * 5.5 + 3.0)) * exp(-across * across / 0.012);
-      float wisps = cloud(d * 7.0 + 11.0);
+      float milky = exp(-across * across / 0.034);
+      float dust = smoothstep(0.40, 0.66, cloud(d * 8.0 + 3.0)) * exp(-across * across / 0.016);
+      float wisps = cloud(d * 14.0 + 11.0);
 
       vec3 sky = mix(vec3(0.018, 0.028, 0.082), vec3(0.030, 0.050, 0.135), cloud(d * 1.3 + 5.0));
-      sky += milky * wisps * wisps * vec3(0.27, 0.33, 0.66);
-      sky += pow(milky, 5.0) * wisps * wisps * vec3(0.44, 0.27, 0.32);
-      sky *= 1.0 - dust * 0.75;
+      sky += milky * wisps * wisps * vec3(0.20, 0.29, 0.54);
+      sky += pow(milky, 4.0) * wisps * wisps * vec3(0.42, 0.33, 0.34);
+      sky *= 1.0 - dust * 0.8;
       gl_FragColor = vec4(sky, 1.0);
     }`,
 };

@@ -25,9 +25,9 @@ export function createScene(canvas, zones, texas, motion) {
   controls.dampingFactor = 0.08;
   controls.screenSpacePanning = false; // panning slides along the ground
   controls.minDistance = 4;
-  controls.maxDistance = 45;
+  controls.maxDistance = 80;
   controls.minPolarAngle = 0.12;
-  controls.maxPolarAngle = 1.5;
+  controls.maxPolarAngle = 1.4; // stop just above the ground
   controls.zoomToCursor = true;
 
   const time = { value: 0 };
@@ -76,13 +76,13 @@ export function createScene(canvas, zones, texas, motion) {
   function fittingDistance() {
     const freeWidth = Math.max(200, size.width - insets.left - insets.right);
     const freeHeight = Math.max(200, size.height - insets.top - insets.bottom);
-    const perUnit = Math.min(freeWidth / 12.4, freeHeight / 7.6); // pixels for each map unit
+    const perUnit = Math.min(freeWidth / 12.4, freeHeight / 9.2); // pixels for each map unit
     return size.height / perUnit / (2 * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2)));
   }
 
   function resetView() {
     touched = false;
-    controls.target.set(0, 0.5, 0);
+    controls.target.set(0, 0.9, 0); // halfway from the tallest star to the southern tip
     camera.position.copy(START_DIRECTION).multiplyScalar(fittingDistance()).add(controls.target);
     controls.update();
     changed = true;
@@ -444,6 +444,10 @@ function addGapLines(scene, stars) {
       uniforms: { screen: { value: screen }, color: { value: new THREE.Vector3(...hexToRgb(GAP_COLOR)) } },
       side: THREE.DoubleSide,
       ...GLOWING,
+      // Where lines cross, keep the brighter one. Adding up 28 lines would
+      // turn them white when you look from the side.
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.MaxEquation,
     }),
   );
   lines.frustumCulled = false;
