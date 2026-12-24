@@ -32,6 +32,7 @@ const tabs = document.querySelector('nav');
 const links = [...tabs.querySelectorAll('a')];
 
 let running = null; // the section on screen
+let first = true; // until a section has opened
 
 async function openSection() {
   const link = links.find((other) => other.hash === window.location.hash);
@@ -51,11 +52,15 @@ async function openSection() {
 
   const name = link.hash.slice(2);
   setSky(name);
+  const arriving = !first;
+  const focused = document.activeElement; // the link you used, or the page itself if the link is gone
+  first = false;
   try {
     const section = await import(`../${name}/${name}.js`);
     if (!root.isConnected) return; // you left while it was loading
     running = section;
     await section.mount(root);
+    if (arriving && document.activeElement === focused) goToTitle(root);
   } catch (error) {
     if (!root.isConnected) return;
     console.error(error);
@@ -65,6 +70,15 @@ async function openSection() {
     problem.className = 'problem';
     problem.textContent = `This section didn't open. ${error.message}`;
     main.replaceChildren(problem);
+  }
+}
+
+// Bring the keyboard and screen readers along to the new section. They'd stay behind on the
+// menu otherwise. A hidden title can't take focus, so the one on screen gets it.
+function goToTitle(root) {
+  for (const title of root.querySelectorAll('h1')) {
+    title.tabIndex = -1; // it can take focus now, but the Tab key still skips it
+    title.focus({ preventScroll: true });
   }
 }
 

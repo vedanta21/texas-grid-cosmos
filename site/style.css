@@ -96,6 +96,20 @@ a:hover {
   outline-offset: 3px;
 }
 
+:is(h1, h2):focus {
+  outline: none; /* a title only takes focus so that it's read out */
+}
+
+/* Words for screen readers only */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 button,
 select,
 input {

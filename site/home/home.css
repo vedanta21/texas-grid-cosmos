@@ -88,10 +88,6 @@
     font: 400 clamp(2.5rem, 2rem + 1.6vw, 3.25rem)/1.1 var(--titles);
   }
 
-  .how h2:focus {
-    outline: none;
-  }
-
   .steps {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

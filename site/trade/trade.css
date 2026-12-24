@@ -28,7 +28,6 @@
 
 .trade h1 {
   max-width: none;
-  outline: none; /* it only takes focus so its words are read out */
 }
 
 .trade .do {

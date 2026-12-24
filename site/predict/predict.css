@@ -7,16 +7,6 @@
   padding-bottom: 1.25rem;
 }
 
-/* Words for screen readers only */
-.predict .spoken {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Reading on the left, the moon on the right, and the day under the words once
    it's revealed. Nothing moves when that happens. */
 .predict .play {
@@ -496,7 +486,6 @@
 
 .predict .over h1 {
   max-width: none;
-  outline: none;
   font-size: clamp(2.5rem, 1.6rem + 2.6vw, 4.5rem);
 }
 

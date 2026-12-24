@@ -1,6 +1,7 @@
 // The map section's HTML.
 
 export const PAGE = /* html */ `
+  <h1 class="spoken">Power prices across Texas, hour by hour</h1>
   <div class="surface" tabindex="0" role="application" aria-label="Map of Texas. Arrow keys move it, plus and minus zoom."></div>
   <div class="labels" role="group" aria-label="Load zones"></div>
   <div class="chooser" role="group" aria-label="Which star?" hidden></div>
