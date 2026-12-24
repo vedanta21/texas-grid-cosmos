@@ -19,6 +19,7 @@ python3 -m venv .venv
 .venv/bin/python check_prices.py
 .venv/bin/python plot_week.py 2025-08-04
 .venv/bin/python simple_guess.py
+.venv/bin/python score_report.py
 .venv/bin/python -m pytest
 ```
 
