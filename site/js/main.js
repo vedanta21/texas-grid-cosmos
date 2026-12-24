@@ -5,6 +5,7 @@
 // the page and starts the section. unmount() stops everything mount started.
 // Only one section runs at a time, and its files load when you first open it.
 
+import { forgetFiles } from './data.js';
 import { loadNow } from './now.js';
 import { closePopover } from './popovers.js';
 import { moodAt } from './scale.js';
@@ -19,13 +20,15 @@ try {
   sky = false;
 }
 
-// Behind most tabs the sky shows what power costs in Texas right now. Cosmos sets it
-// from the hour on its map, and Home brings it up out of the dark by itself.
+// Behind most tabs the sky shows what power costs in Texas right now.
+const showMood = () => loadNow().then(({ average }) => setMood(moodAt(average))).catch(() => {}); // the tab says what's wrong
+
+// Cosmos sets the sky from the hour on its map, and Home brings it up out of the dark by itself.
 function setSky(name) {
   if (!sky) return;
   setPlace(['home', 'cosmos'].includes(name) ? name : 'pages');
   if (name !== 'home') showSky();
-  if (name !== 'cosmos') loadNow().then(({ average }) => setMood(moodAt(average))).catch(() => {}); // the tab says what's wrong
+  if (name !== 'cosmos') showMood();
 }
 
 const main = document.querySelector('main');
@@ -85,6 +88,22 @@ function goToTitle(root) {
 
 // The Tab key's first stop. It jumps over the menu to the page itself.
 document.querySelector('.past-menu').addEventListener('click', () => main.focus({ preventScroll: true }));
+
+// The page can stay open all day. When a new hour begins, "right now" means another price, and
+// there may be newer files. So forget the old ones and tell the tab on screen. Browsers let
+// timers sleep while a page is hidden, so look at the clock when you come back too.
+const thisHour = () => Math.floor(Date.now() / 3600_000);
+let hour = thisHour();
+
+function checkHour() {
+  if (document.hidden || hour === thisHour()) return;
+  hour = thisHour();
+  forgetFiles();
+  if (sky && window.location.hash !== '#/cosmos') showMood();
+  window.dispatchEvent(new Event('newhour'));
+}
+setInterval(checkHour, 60_000);
+document.addEventListener('visibilitychange', checkHour);
 
 window.addEventListener('hashchange', openSection);
 openSection();

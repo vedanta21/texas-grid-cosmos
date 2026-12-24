@@ -151,14 +151,19 @@ export async function mount(root) {
   const sky = (rest = '') =>
     `The sky's color follows the average price of the 8 zones. It's emerald at ${formatPrice(TYPICAL_PRICE, true)} ` +
     `or less, which is typical, and fully crimson at ${formatPrice(STORM_PRICE, true)} or more.${rest}`;
-  root.querySelector('.sky-words').textContent = sky();
-
   // The page reads fine without these, so a file that won't load only leaves out its number.
   const attempt = (part) => part.catch((error) => signal.aborted || console.error(error));
+
+  async function showSkyWords() {
+    const words = root.querySelector('.sky-words');
+    words.textContent = sky();
+    const { average, current } = await loadNow();
+    if (current && !signal.aborted) words.textContent = sky(` Right now it's ${formatPrice(average)}.`);
+  }
+  window.addEventListener('newhour', () => attempt(showSkyWords()), { signal });
+
   await Promise.all([
-    attempt(loadNow().then(({ average, current }) => {
-      if (current) root.querySelector('.sky-words').textContent = sky(` Right now it's ${formatPrice(average)}.`);
-    })),
+    attempt(showSkyWords()),
     attempt(loadBot().then(({ test }) => {
       const { normal, expensive } = test.scores;
       const line = root.querySelector('.misses');

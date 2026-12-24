@@ -26,6 +26,9 @@ function loadJson(name) {
   return files.get(name);
 }
 
+// Load every file again the next time it's needed, in case there's a newer one.
+export const forgetFiles = () => files.clear();
+
 // For a file the page can do without. If it won't load, the browser's console says why.
 export const orElse = (loading, instead) =>
   loading.catch((error) => {

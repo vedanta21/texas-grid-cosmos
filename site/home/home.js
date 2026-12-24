@@ -60,7 +60,7 @@ async function showScore(find) {
 async function showTexas(root, signal) {
   const hero = root.querySelector('.hero');
   const words = root.querySelector('.words');
-  const [texas, now] = await Promise.all([openTexas(), loadNow()]).catch((error) => {
+  const [texas, first] = await Promise.all([openTexas(), loadNow()]).catch((error) => {
     showSky(); // the sky can still come up without Texas
     throw error;
   });
@@ -68,8 +68,18 @@ async function showTexas(root, signal) {
   const { view } = texas;
   texas.show('constellation', signal);
   view.useHome();
-  texas.setPrices(now.prices);
-  root.querySelector('.caption').textContent = describeSky(now);
+  let now = first; // what power costs right now
+  function showNow() {
+    texas.setPrices(now.prices);
+    root.querySelector('.caption').textContent = describeSky(now);
+  }
+  showNow();
+  window.addEventListener('newhour', async () => {
+    const newer = await loadNow().catch(() => null);
+    if (signal.aborted) return;
+    now = newer ?? { ...now, current: false }; // without a newer price, say which hour this one is from
+    showNow();
+  }, { signal });
 
   // Texas goes beside the words, or above them on a narrow screen.
   function measure() {
