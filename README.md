@@ -42,10 +42,18 @@ refused. Running it again changes nothing.
 
 ## Open the site
 
-A 3D night map of Texas where each load zone is a star that grows taller,
-brighter and warmer as its power gets more expensive. Point at a star to see its
-price, or click it for the whole day. Get the map's two extra downloads once, then
-start it:
+- **Home** says what this is and how the bot is doing.
+- **Cosmos** is a 3D map of Texas. Each load zone is a star that grows taller, brighter
+  and warmer as its power gets more expensive. Click one to see its whole day.
+- **Bot** puts Polaris's forecast next to the real price for any day, says why it
+  predicted that, and lists its worst misses.
+- **Trading Floor** is a market-making game on a hidden past day, against Polaris.
+- **Prediction Market** is play-money betting on hidden past days, against Polaris.
+- **Planner** finds the cheapest hours of a day to run something.
+- **About** covers how the market works, the sources and the limits.
+
+Behind every tab is one sky. It's emerald when power is cheap and turns crimson as the
+statewide average price climbs. Get the map's two extra downloads once, then start it:
 
 ```
 .venv/bin/python download_uri_prices.py
@@ -56,9 +64,10 @@ start it:
 `start_site.py` runs `export_site_data.py` by itself whenever the prices are
 newer than the page. Add `--phone` to open the site on a phone on the same Wi-Fi.
 
-The site is plain HTML, CSS and JavaScript in `site/`, with nothing to build. Each
-section has its own folder, and its code loads only when you open it. Its tests need
-[Node](https://nodejs.org):
+The site is plain HTML, CSS and JavaScript in `site/`, with nothing to build. Each tab
+has its own folder, and its code loads only when you open it. `site/sky/` draws the sky,
+`site/texas/` draws the 3D Texas that Home and Cosmos share, and `site/tokens.css` holds
+every color, size and sky setting. Its tests need [Node](https://nodejs.org):
 
 ```
 node --test "tests/*.mjs"
@@ -76,8 +85,10 @@ They are the values forecast 48 hours ahead, so they were known before the deadl
 
 Map lines come from the US Census Bureau's 2025
 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html).
-The map is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
-[Overpass](https://github.com/RedHatOfficial/Overpass) (OFL). Both are saved in `site/`.
+The site is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
+[Overpass](https://github.com/RedHatOfficial/Overpass) and
+[Libre Caslon Display](https://github.com/impallari/Libre-Caslon-Display) (both OFL). All
+three are saved in `site/` with their licenses.
 
 ## Results
 
