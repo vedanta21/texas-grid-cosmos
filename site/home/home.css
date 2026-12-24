@@ -43,6 +43,7 @@
   .figures dt {
     max-width: 11rem;
     line-height: 1.35;
+    text-wrap: balance;
   }
 
   .figures div {

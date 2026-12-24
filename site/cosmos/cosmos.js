@@ -27,6 +27,7 @@ const CALM_SPEEDS = { '½×': 1, '1×': 2, '2×': 4 };
 
 let visit = null; // set while the map is on screen
 let lastHour = null; // so coming back from another section keeps your place
+let foundStars = false; // set once you've looked at a star, so the hint stays away
 
 export function unmount() {
   visit.abort();
@@ -227,9 +228,17 @@ export async function mount(root) {
   let focused = null; // the keyboard is on it
 
   function lightStars() {
+    const star = pointed ?? focused ?? chosen;
     labels.show(new Set([chosen, pointed, focused]), chosen);
-    texas.pointAt(pointed ?? focused ?? chosen);
+    texas.pointAt(star);
+    if (star !== null) hideHint();
   }
+
+  function hideHint() {
+    foundStars = true;
+    find('.hint').classList.add('gone');
+  }
+  if (foundStars) hideHint();
 
   const panel = createPanel(find('.panel'), {
     onClose: closePanel,

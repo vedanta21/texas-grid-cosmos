@@ -341,6 +341,23 @@
     font-size: 0.9375rem;
   }
 
+  /* What to do first. It leaves once you've looked at a star. */
+  .hint {
+    position: absolute;
+    top: 4.75rem;
+    left: var(--side);
+    max-width: calc(100% - 2 * var(--side));
+    pointer-events: none;
+    transition:
+      opacity var(--quick),
+      visibility var(--quick);
+  }
+
+  .hint.gone {
+    visibility: hidden;
+    opacity: 0;
+  }
+
   /* The two boxes that open above the controls */
 
   [popover] {

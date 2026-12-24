@@ -26,6 +26,10 @@ export const PAGE = /* html */ `
   </aside>
 
   <p class="message" role="status"></p>
+  <p class="hint">
+    Each star is a price zone.
+    <span class="for-mouse">Point at one to see its price.</span><span class="for-touch">Tap one to see its price.</span>
+  </p>
 
   <div class="bar">
     <button class="play" type="button" aria-label="Play">
