@@ -83,14 +83,14 @@ export function formatPrice(price, whole = false) {
   return text === '-$0' ? '$0' : text.replace('-', '\u2212');
 }
 
-// How a price compares with the simple guess, in words. Prices are whole cents,
-// so compare them as cents: 28.53 - 28.52 isn't exactly 0.01 on a computer.
-export function describeGap(price, guess) {
+// How a price compares with the same hour one week earlier, in words. Prices are whole
+// cents, so compare them as cents: 28.53 - 28.52 isn't exactly 0.01 on a computer.
+export function describeGap(price, lastWeek) {
   if (price === null) return '';
-  if (guess === null) return 'No simple guess for this hour';
-  const cents = Math.round(price * 100) - Math.round(guess * 100);
-  if (cents === 0) return 'Same as the simple guess';
-  return `${formatPrice(Math.abs(cents) / 100)} ${cents > 0 ? 'above' : 'below'} the simple guess`;
+  if (lastWeek === null) return 'No price a week earlier';
+  const cents = Math.round(price * 100) - Math.round(lastWeek * 100);
+  if (cents === 0) return "Same as last week's price";
+  return `${formatPrice(Math.abs(cents) / 100)} ${cents > 0 ? 'above' : 'below'} last week's price`;
 }
 
 // How brightly the arc between two stars glows, from 0 to 1. Any gap at all shows

@@ -1,5 +1,5 @@
-// The panel for the star you picked: its price, the simple guess, and a chart
-// of the whole day.
+// The panel for the star you picked: its price, Polaris's forecast, last week's price,
+// and a chart of the whole day.
 
 import { clockHour, dayOf, formatClock, formatDay, formatHour, monthOf } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
@@ -11,9 +11,9 @@ import { makeSvg as make } from '../js/svg.js';
 const SERIES = [
   { key: 'real', name: 'Real price' },
   { key: 'forecast', name: "Polaris's forecast", star: STAR },
-  { key: 'guess', name: 'Simple guess' },
+  { key: 'guess', name: "Last week's price" },
 ];
-const GUESS_NOTE = 'The simple guess is the price at the same hour one week earlier.';
+const LAST_WEEK_NOTE = "Last week's price is from the same hour, 7 days earlier.";
 
 const HEIGHT = 190;
 const EDGE = { top: 12, right: 10, bottom: 24, left: 62 };
@@ -91,9 +91,9 @@ export function createPanel(panel, { onClose, onPickHour, loadForecasts, weather
       : made.mode === 'live'
         ? ' Polaris wrote this forecast down before the auction closed.'
         : " Polaris's forecast is a replay: made later, using only what was known by 10 AM the day before.";
-    const guess = month.guess[zone.id][at] === null ? "There's no price one week earlier, so there's no simple guess." : GUESS_NOTE;
+    const lastWeek = month.guess[zone.id][at] === null ? "There's no price from the same hour, 7 days earlier." : LAST_WEEK_NOTE;
     find('.weather').textContent = weatherFor(zone, code);
-    find('.note').textContent = `Prices are in $/MWh. ${guess}${origin}`;
+    find('.note').textContent = `Prices are in $/MWh. ${lastWeek}${origin}`;
   }
 
   // With fresh, the lines draw themselves from midnight onward.

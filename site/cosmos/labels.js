@@ -1,4 +1,4 @@
-// Each star's name, price and gap from the simple guess, written like a label in an
+// Each star's name, price and gap from last week's price, written like a label in an
 // atlas: a fine line draws out from the star to its words. They stay hidden until you
 // point at a star, reach it with the keyboard, or pick it. They're real buttons, so
 // keyboards and screen readers can use every star.
