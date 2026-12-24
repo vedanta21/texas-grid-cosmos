@@ -34,20 +34,42 @@
       <div id="magnitudes"></div>
       <p>
         A higher price makes a star taller, brighter and warmer. Below zero, it sinks under the map.
-        Heights are squeezed so normal days still show: each step up is a bigger jump in price.
+        The scale is squeezed, so each step up is a bigger jump in price.
       </p>
       <p>
         Each star stands in for a wide region. It sits at one city, but its price is for a whole load
-        zone, one of the areas the power market is split into.
+        zone, one of 8 areas of the power market.
       </p>
       <div id="gap-key">
         <span>$10 gap</span><i></i><span>$200 or more</span>
       </div>
       <p>
-        A green line lights up when two zones' prices split apart. It shows a price gap, not a real
-        power line.
+        A line lights up when two zones' prices split apart. It shows a price gap, not a real power
+        line.
       </p>
     </details>
+
+    <aside id="panel" aria-labelledby="zone" hidden>
+      <button id="close" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <h2 id="zone"></h2>
+      <p id="stands-for"></p>
+      <dl id="readings"></dl>
+      <p id="no-guess">There's no price at this hour one week earlier, so there's no simple guess.</p>
+      <h3 id="chart-title"></h3>
+      <div id="plot">
+        <div id="chart"></div>
+        <div id="tip" hidden></div>
+      </div>
+      <p class="note">
+        Prices are in $/MWh. The simple guess is the price at the same hour one week earlier.
+      </p>
+      <details>
+        <summary>Show the numbers</summary>
+        <table id="numbers"></table>
+      </details>
+    </aside>
 
     <footer id="controls">
       <p id="message" role="status"></p>
@@ -68,6 +90,7 @@
         <label>Speed <select id="speed"></select></label>
         <label>Date <input id="date" type="date" required></label>
         <button id="reset" type="button">Reset view</button>
+        <div id="jumps" role="group" aria-label="Jump to a day with very high prices"></div>
       </div>
 
       <div id="horizon">

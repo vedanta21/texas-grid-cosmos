@@ -26,6 +26,8 @@ export function createLabels(holder, zones, onChoose) {
     }
   }
   document.fonts.ready.then(measure);
+
+  let edges = { left: 0, right: Infinity }; // the part of the screen that's free
   new ResizeObserver(measure).observe(holder);
 
   return {
@@ -38,6 +40,10 @@ export function createLabels(holder, zones, onChoose) {
       labels.forEach((label, i) => label.button.setAttribute('aria-pressed', i === chosen));
     },
 
+    setEdges(next) {
+      edges = next;
+    },
+
     // Put each label next to its star, then nudge apart any that overlap.
     place(points) {
       const boxes = labels.map((label, i) => {
@@ -46,7 +52,10 @@ export function createLabels(holder, zones, onChoose) {
         const crowded = points.some(
           (other, j) => j !== i && other.x > x && other.x - x < label.width && Math.abs(other.y - y) < 34,
         );
-        const left = crowded ? x - GAP - label.width : x + GAP;
+        const onRight = x + GAP;
+        const onLeft = x - GAP - label.width;
+        const goLeft = onLeft > edges.left && (crowded || onRight + label.width > edges.right);
+        const left = goLeft ? onLeft : onRight;
         return { label, visible, left, top: y - label.height / 2 };
       });
 

@@ -266,6 +266,6 @@ export const gapLine = {
       float middle = exp(-across * across * (40.0 + 60.0 * strength));
       float halo = exp(-across * across * 5.0) - 0.0067;
       float ends = smoothstep(0.02, 0.14, along) * smoothstep(0.02, 0.14, 1.0 - along);
-      gl_FragColor = vec4(color * (middle * 0.85 + halo * 0.35 * strength) * strength * ends, 1.0);
+      gl_FragColor = vec4(color * (middle * 0.62 + halo * 0.2 * strength) * strength * ends, 1.0);
     }`,
 };

@@ -3,6 +3,8 @@
 import { clockHour, dayOf, formatDay, formatHour, loadIndex, loadMonth, loadTexas, monthAfter, monthOf } from './data.js';
 import { createLabels } from './labels.js';
 import { drawLegend } from './legend.js';
+import { createPanel } from './panel.js';
+import { formatPrice } from './scale.js';
 import { createScene } from './scene.js';
 import { createTimeline } from './timeline.js';
 
@@ -31,7 +33,7 @@ async function start() {
   const { zones } = index;
 
   const scene = createScene(find('sky'), zones, texas, motion);
-  const labels = createLabels(find('labels'), zones, () => {});
+  const labels = createLabels(find('labels'), zones, (i) => choose(i === chosen ? null : i));
   scene.onDraw(labels.place);
   drawLegend(find('magnitudes'));
 
@@ -61,6 +63,7 @@ async function start() {
     scene.setPrices(prices, playing !== null);
     labels.setPrices(prices);
     timeline.show(month, at);
+    if (chosen !== null) panel.show(zones[chosen], month, at);
   }
 
   // Load a month and show one of its hours. If someone asks for another month
@@ -103,10 +106,8 @@ async function start() {
 
   function speeds() {
     const choices = motion.reduced ? CALM_SPEEDS : SPEEDS;
-    const names = ['Slow', 'Normal', 'Fast'];
-    find('speed').replaceChildren(
-      ...choices.map((hours, i) => new Option(`${names[i]}, ${hours === 24 ? '1 day' : `${hours} hour${hours > 1 ? 's' : ''}`} a second`, hours)),
-    );
+    const name = (hours) => (hours === 24 ? '1 day' : hours === 1 ? '1 hour' : `${hours} hours`);
+    find('speed').replaceChildren(...choices.map((hours) => new Option(`${name(hours)} a second`, hours)));
     find('speed').value = choices[1];
   }
 
@@ -157,6 +158,71 @@ async function start() {
     goTo(monthOf(day), (hours) => hours.findIndex((code) => dayOf(code) === day && clockHour(code) >= wanted));
   });
 
+  // --- Jump buttons ---
+
+  const jumps = [
+    { name: 'Winter Storm Uri', ...index.uri },
+    ...index.jumps.map((jump) => ({
+      name: formatDay(dayOf(jump.hour), { month: 'short', day: 'numeric', year: 'numeric' }),
+      ...jump,
+    })),
+  ];
+  for (const { name, hour, price } of jumps) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const peak = document.createElement('span');
+    peak.textContent = `peak ${formatPrice(price)}`;
+    button.append(name, ' ', peak);
+    button.addEventListener('click', () => {
+      pause();
+      goToHour(hour);
+    });
+    find('jumps').append(button);
+  }
+
+  // --- Picking a star ---
+
+  let chosen = null; // which star's panel is open
+
+  const panel = createPanel(find, {
+    onClose: closePanel,
+    onPickHour(i) {
+      pause();
+      show(month, i);
+    },
+  });
+
+  function choose(i) {
+    chosen = i;
+    labels.choose(i);
+    scene.choose(i);
+    if (i === null) panel.hide();
+    else panel.show(zones[i], month, at);
+    measureEdges();
+  }
+
+  function closePanel() {
+    const label = find('labels').children[chosen];
+    choose(null);
+    label.focus(); // so keyboard users keep their place
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && chosen !== null) closePanel();
+  });
+
+  // A tap picks a star. A drag moves the camera, so ignore those.
+  let pressed = null;
+  scene.canvas.addEventListener('pointerdown', (event) => (pressed = event.isPrimary ? event : null));
+  scene.canvas.addEventListener('pointerup', (event) => {
+    if (!pressed || Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > 6) return;
+    choose(scene.starNear(event.clientX, event.clientY));
+  });
+  scene.canvas.addEventListener('pointermove', (event) => {
+    if (event.buttons) return;
+    scene.canvas.classList.toggle('over-star', scene.starNear(event.clientX, event.clientY) !== null);
+  });
+
   // --- The view ---
 
   find('reset').addEventListener('click', scene.resetView);
@@ -165,14 +231,20 @@ async function start() {
     const controls = find('controls').getBoundingClientRect();
     document.body.style.setProperty('--controls', `${controls.height}px`);
     const wide = window.innerWidth >= 900;
+    const key = wide && find('key').open ? find('key').getBoundingClientRect().right : 0;
+    const right = wide && chosen !== null ? find('panel').offsetWidth : 0;
+    labels.setEdges({ left: 0, right: window.innerWidth - right });
     scene.setInsets({
-      left: wide ? find('key').getBoundingClientRect().right * 0.6 : 0,
+      // With the panel closed there's room for the key to sit beside Texas.
+      left: chosen === null ? key * 0.6 : key,
+      right,
       top: find('top').getBoundingClientRect().bottom,
-      bottom: controls.height,
+      bottom: controls.height + (wide || chosen === null ? 0 : find('panel').offsetHeight),
     });
   }
   new ResizeObserver(measureEdges).observe(find('controls'));
   new ResizeObserver(measureEdges).observe(find('top'));
+  find('key').addEventListener('toggle', measureEdges);
 
   reduceMotion.addEventListener('change', () => {
     motion.reduced = reduceMotion.matches;

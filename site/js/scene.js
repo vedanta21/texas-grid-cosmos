@@ -52,8 +52,14 @@ export function createScene(canvas, zones, texas, motion) {
   let touched = false; // has the viewer moved the camera?
   let afterDraw = () => {};
 
-  controls.addEventListener('change', () => (changed = true));
-  controls.addEventListener('start', () => (touched = true));
+  // A plain click also starts and ends a "move", so wait for a real change.
+  let holding = false;
+  controls.addEventListener('start', () => (holding = true));
+  controls.addEventListener('end', () => (holding = false));
+  controls.addEventListener('change', () => {
+    changed = true;
+    if (holding) touched = true;
+  });
 
   function resize() {
     size = { width: canvas.clientWidth, height: canvas.clientHeight };
@@ -63,19 +69,21 @@ export function createScene(canvas, zones, texas, motion) {
     outline.material.resolution.set(size.width, size.height);
     gaps.screen.set(size.width, size.height);
     camera.aspect = size.width / size.height;
-    if (!touched) resetView();
     changed = true;
   }
 
-  // Step back until all of Texas fits in the part of the screen that's free.
-  function resetView() {
-    touched = false;
+  // How far back to stand so all of Texas fits in the free part of the screen.
+  function fittingDistance() {
     const freeWidth = Math.max(200, size.width - insets.left - insets.right);
     const freeHeight = Math.max(200, size.height - insets.top - insets.bottom);
     const perUnit = Math.min(freeWidth / 12.4, freeHeight / 7.6); // pixels for each map unit
-    const distance = size.height / perUnit / (2 * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2)));
+    return size.height / perUnit / (2 * Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2)));
+  }
+
+  function resetView() {
+    touched = false;
     controls.target.set(0, 0.5, 0);
-    camera.position.copy(START_DIRECTION).multiplyScalar(distance).add(controls.target);
+    camera.position.copy(START_DIRECTION).multiplyScalar(fittingDistance()).add(controls.target);
     controls.update();
     changed = true;
   }
@@ -83,7 +91,6 @@ export function createScene(canvas, zones, texas, motion) {
   // Tell the scene which edges are covered by words and buttons.
   function setInsets(next) {
     insets = { ...insets, ...next };
-    if (!touched) resetView();
     changed = true;
   }
 
@@ -115,7 +122,8 @@ export function createScene(canvas, zones, texas, motion) {
     light.starGlow.value[i] = glow;
   }
 
-  // Slide the picture sideways so Texas stays centered in the free space.
+  // Keep Texas centered in the free space. Until you move the camera yourself,
+  // also keep it at a distance where everything fits.
   function moveView(seconds) {
     const step = motion.reduced ? 1 : 1 - Math.exp(-seconds * 7);
     const goal = { x: (insets.right - insets.left) / 2, y: (insets.bottom - insets.top) / 2 };
@@ -123,7 +131,13 @@ export function createScene(canvas, zones, texas, motion) {
     shift.x = moving ? shift.x + (goal.x - shift.x) * step : goal.x;
     shift.y = moving ? shift.y + (goal.y - shift.y) * step : goal.y;
     camera.setViewOffset(size.width, size.height, shift.x, shift.y, size.width, size.height);
-    return moving;
+
+    if (touched) return moving;
+    const distance = camera.position.distanceTo(controls.target);
+    const left = fittingDistance() - distance;
+    if (Math.abs(left) < 0.01) return moving;
+    camera.position.sub(controls.target).setLength(distance + left * step).add(controls.target);
+    return true;
   }
 
   let last = performance.now();
@@ -174,6 +188,7 @@ export function createScene(canvas, zones, texas, motion) {
 
   new ResizeObserver(resize).observe(canvas);
   resize();
+  resetView();
   renderer.setAnimationLoop(frame);
 
   return {

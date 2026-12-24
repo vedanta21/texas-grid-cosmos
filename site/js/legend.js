@@ -1,12 +1,12 @@
 // The key: a row of small stars, drawn with the same scale as the map.
 
 import { brightnessAt, cssColor, formatPrice, heightAt, squeeze } from './scale.js';
+import { makeSvg as make } from './svg.js';
 
 const PRICES = [-20, 0, 25, 50, 100, 500, 2000, 9000];
 const STEP = 41; // space between stars
 const GROUND = 86; // where $0 sits
 const TALL = 14; // pixels for each map unit of height
-const SVG = 'http://www.w3.org/2000/svg';
 
 export function drawLegend(holder) {
   const width = STEP * PRICES.length;
@@ -40,10 +40,4 @@ function fivePoints(x, y, size) {
     corners.push(`${(x + Math.sin(angle) * reach).toFixed(1)} ${(y - Math.cos(angle) * reach).toFixed(1)}`);
   }
   return `M${corners.join('L')}Z`;
-}
-
-function make(name, attributes) {
-  const element = document.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-  return element;
 }
