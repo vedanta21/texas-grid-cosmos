@@ -6,6 +6,7 @@
 // Only one section runs at a time, and its files load when you first open it.
 
 import { loadNow } from './now.js';
+import { closePopover } from './popovers.js';
 import { moodAt } from './scale.js';
 import { setMood, setPlace, showSky, startSky } from '../sky/sky.js';
 
@@ -46,7 +47,7 @@ async function openSection() {
   const root = document.createElement('div');
   main.replaceChildren(root);
   window.scrollTo(0, 0);
-  if (tabs.matches(':popover-open')) tabs.hidePopover(); // the phone's menu
+  closePopover(tabs); // the phone's menu
   document.title = `${link.textContent} | Texas Grid Cosmos`;
   for (const other of links) other.setAttribute('aria-current', other === link ? 'page' : 'false');
 

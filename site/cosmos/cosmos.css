@@ -361,6 +361,7 @@
   /* The two boxes that open above the controls */
 
   [popover] {
+    position: fixed;
     inset: auto var(--side) var(--bar) auto;
     width: min(25.5rem, 100vw - 2 * var(--side));
     max-height: calc(100dvh - var(--bar) - 4rem);

@@ -6,6 +6,7 @@ import {
 } from '../js/data.js';
 import { watchSize, whenLeaving } from '../js/leaving.js';
 import { loadNow } from '../js/now.js';
+import { closePopover, openPopover } from '../js/popovers.js';
 import { averageOf, formatPrice, moodAt } from '../js/scale.js';
 import { describeWeather, weatherAt } from '../js/weather.js';
 import { setMood, stage } from '../sky/sky.js';
@@ -219,7 +220,7 @@ export async function mount(root) {
     button.append(name, ' ', peak);
     on(button, 'click', () => {
       pause();
-      find('#spikes').hidePopover();
+      closePopover(find('#spikes'));
       goToHour(hour);
     });
     find('#spikes').append(button);
@@ -275,7 +276,7 @@ export async function mount(root) {
 
   on(document, 'keydown', (event) => {
     if (event.key !== 'Escape' || chosen === null) return;
-    if (find(':popover-open')) return; // Escape closes that first
+    if (openPopover(root)) return; // Escape closes that first
     closePanel();
   });
 

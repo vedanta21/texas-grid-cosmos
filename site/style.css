@@ -440,7 +440,7 @@ nav a[aria-current="page"] {
     display: none;
   }
 
-  nav:popover-open {
+  nav:is(:popover-open, .open) {
     position: fixed;
     inset: 3.25rem var(--side) auto auto;
     display: grid;
@@ -460,6 +460,11 @@ nav a[aria-current="page"] {
   nav a[aria-current="page"] {
     box-shadow: none;
   }
+}
+
+/* Browsers from before 2024 have no pop-ups. popovers.js opens and closes them there. */
+.no-popovers [popover]:not(nav, .open) {
+  display: none;
 }
 
 /* On Home and Cosmos the menu floats on the sky. The nebula fades out behind it. */
