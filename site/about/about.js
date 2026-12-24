@@ -98,7 +98,8 @@ const PAGE = /* html */ `
       <li>Polaris's weather forecasts cover just 11 places, a rough stand-in for a state this big.</li>
       <li>The games use play money and days that are over. Nothing here is advice about real money.</li>
       <li>
-        This isn't a safety tool. For real grid alerts, follow <a href="https://www.ercot.com">ERCOT</a>.
+        This isn't a safety tool, and ERCOT doesn't run, check or endorse it. For real grid alerts, follow
+        <a href="https://www.ercot.com">ERCOT</a>.
       </li>
     </ul>
   </section>

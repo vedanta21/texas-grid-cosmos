@@ -11,8 +11,8 @@ import { cssColor, formatPrice } from '../js/scale.js';
 import { createDayChart } from './chart.js';
 import { addDays, averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeGapAverages, describeGapHour,
-  describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeDownload, describeGapAverages,
+  describeGapHour, describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
   describeRanges, describeScore, describeSpike, describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
   signed,
 } from './words.js';
@@ -81,6 +81,10 @@ const PAGE = /* html */ `
           and one week earlier.
         </p>
         <p class="graded"></p>
+        <p class="download">
+          Check it yourself: <a href="data/polaris.csv" download="polaris-forecasts.csv">download every forecast next to its
+          real price</a>. <span></span>
+        </p>
       </div>
       <div class="scores"></div>
     </section>
@@ -442,8 +446,9 @@ function createSteps(list) {
 
 // Average misses as thin lines from $0. Every line on the page has the same scale,
 // so you can compare across groups too.
-function showRecord(section, { test, live }) {
+function showRecord(section, { test, live, download }) {
   section.querySelector('.graded').textContent = describeTest(test);
+  section.querySelector('.download span').textContent = describeDownload(download);
   const { all, normal, expensive } = test.scores;
   const groups = [
     ['All hours', '', all],

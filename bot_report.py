@@ -22,11 +22,13 @@ def add_simple_guesses(forecasts, prices):
     Both were public by the deadline. Yesterday's prices, for example, were posted
     the afternoon before yesterday.
     """
-    zones = load_zones_only(prices)
+    hour = ["Interval Start", "Location"]
+    zones = load_zones_only(prices)[[*hour, "SPP"]]
+    # Tomorrow has no prices of its own yet, but its guesses are known. So add its hours too.
+    zones = zones.merge(forecasts[hour], on=hour, how="outer")
     zones["Last Week"] = same_hour_earlier(zones, 7, ["SPP"])["SPP"]
     zones["Yesterday"] = same_hour_earlier(zones, 1, ["SPP"])["SPP"]
-    columns = ["Interval Start", "Location", "Last Week", "Yesterday"]
-    return forecasts.merge(zones[columns], on=["Interval Start", "Location"], how="left")
+    return forecasts.merge(zones[[*hour, "Last Week", "Yesterday"]], on=hour, how="left")
 
 
 def keep_shared_hours(table):

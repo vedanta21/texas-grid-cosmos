@@ -120,6 +120,27 @@ The site is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
 [Libre Caslon Display](https://github.com/impallari/Libre-Caslon-Display) (both OFL). All
 three are saved in `site/` with their licenses.
 
+### Take the numbers
+
+The Bot tab links to `polaris.csv`, a spreadsheet of every forecast next to its real price.
+Average the distance between `forecast` and `real_price`, and you get the scores below.
+
+| Column | What it holds |
+| --- | --- |
+| `day`, `hour` | The hour the price is for, in Texas time. Hour 0 is midnight to 1 AM. |
+| `utc_offset` | -6 in winter and -5 in summer. It keeps the fall's two 1 AMs apart. |
+| `zone` | ERCOT's name for the load zone, like `LZ_WEST`. |
+| `forecast` | What Polaris said, in $/MWh. |
+| `likely_low`, `likely_high` | The range that should hold the real price 80% of the time. |
+| `spike_chance` | The chance that some hour of that day tops $100, from 0 to 1. |
+| `real_price` | ERCOT's day-ahead price, blank until it's posted. |
+| `day_before`, `week_before` | The simple guesses: that hour's price 1 and 7 days earlier. |
+| `kind` | `live` if it was written down before the auction closed, otherwise `replay`. |
+| `written_at` | When a live forecast was written down. |
+
+ERCOT's [terms](https://www.ercot.com/help/terms) let its raw public data be shared in
+compilations, charts and analyses, and say ERCOT doesn't guarantee their accuracy.
+
 ## Results
 
 Average miss in $/MWh from December 24, 2025 to December 23, 2026, on the same 70,056

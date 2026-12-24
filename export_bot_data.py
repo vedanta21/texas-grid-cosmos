@@ -4,6 +4,7 @@ export_site_data.py runs this. It writes to site/data/:
   bot.json           how the bot scored, and which months have forecasts
   bot-2026-01.json   one file per month: every forecast, its likely range, what pushed it,
                      and each day's chance of a price spike
+  polaris.csv        every forecast next to its real price, for people to download
   trading.json       the hidden days for the Trading Floor
   questions.json     the questions for the Prediction Market
 
@@ -29,8 +30,9 @@ from score import mean_absolute_error
 from score_report import mark_expensive
 from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
+from spreadsheet import make_spreadsheet
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -345,10 +347,14 @@ def check_games(trading, questions):
 
 
 def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, questions, folder):
-    months = month_files(choose_shown(replays, live), choose_chances(replays, live, live_chances), prices)
+    shown, chances = choose_shown(replays, live), choose_chances(replays, live, live_chances)
+    months = month_files(shown, chances, prices)
     check_games(trading, questions)
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")
-    save(summary(replays, live, gaps, real_time, prices, months), folder / "bot.json")
+    table = make_spreadsheet(shown, chances, prices)
+    table.to_csv(folder / "polaris.csv", index=False)
+    download = {"rows": len(table), "megabytes": round((folder / "polaris.csv").stat().st_size / 1e6, 1)}
+    save({**summary(replays, live, gaps, real_time, prices, months), "download": download}, folder / "bot.json")
     save({"schema_version": SCHEMA_VERSION, "days": trading}, folder / "trading.json")
     save({"schema_version": SCHEMA_VERSION, "questions": questions}, folder / "questions.json")

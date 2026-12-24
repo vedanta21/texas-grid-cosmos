@@ -49,6 +49,18 @@ def test_simple_guesses_come_from_1_and_7_days_earlier():
     assert table["Last Week"].tolist() == [13, 13]
 
 
+def test_a_day_without_prices_already_has_its_simple_guesses():
+    prices, _ = make_history("2025-08-20", days=20)
+    prices["SPP"] = prices["Interval Start"].dt.day.astype(float)
+    hour = pd.Timestamp("2025-08-20 17:00", tz="US/Central")
+    tomorrow = prices[prices["Interval Start"] == hour][["Interval Start", "Location"]].assign(Forecast=30.0)
+    posted = prices[prices["Interval Start"] < pd.Timestamp("2025-08-20", tz="US/Central")]
+    table = add_simple_guesses(tomorrow, posted)
+    assert table["Yesterday"].tolist() == [19, 19]
+    assert table["Last Week"].tolist() == [13, 13]
+    assert len(table) == 2 and "SPP" not in table  # its own price stays unknown
+
+
 def test_worst_days_finds_the_day_and_its_worst_hour():
     # Day 1 misses by 1 everywhere. Day 2 misses by 10, and by 90 at 5 AM.
     real = [50.0] * 48

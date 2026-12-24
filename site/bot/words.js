@@ -329,6 +329,8 @@ export function describeBatteryZones({ zones }, nameOf) {
   );
 }
 
+export const describeDownload = ({ rows, megabytes }) => `It's a spreadsheet with ${count.format(rows)} rows (${megabytes}\u00a0MB).`;
+
 export function describeLive({ days, scores, range }) {
   if (days.length === 0) return '';
   if (!scores) {
