@@ -6,10 +6,11 @@ import { whenLeaving } from '../js/leaving.js';
 
 const VIEW_ANGLE = 34; // degrees the camera sees from top to bottom
 
-// Home looks at the middle of Texas from the south and above. The tilt is in
-// radians from straight down. A tall phone screen gets a steeper view, which
-// makes Texas fill more of it.
-const HOME = new THREE.Vector3(0, 0, 0);
+// Home looks at the ground just north of the middle of Texas, from the south
+// and above. That leaves room at the top for tall stars. The tilt is in radians
+// from straight down. A tall phone screen gets a steeper view, which makes Texas
+// fill more of it.
+const HOME = new THREE.Vector3(0, 0, -0.4);
 const HOME_TILT = 0.93;
 const HOME_TILT_TALL = 0.62;
 const HOME_TURN = 0.04;

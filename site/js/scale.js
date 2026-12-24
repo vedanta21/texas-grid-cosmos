@@ -7,7 +7,7 @@
 // Unlike a logarithm, it also works for zero and for negative prices.
 
 const NEAR_ZERO = 25; // dollars; below this the scale is close to ordinary
-const HEIGHT_PER_STEP = 0.72;
+const HEIGHT_PER_STEP = 0.64; // tall enough to see, short enough that $9,000 stays on screen
 const TOP_PRICE = 9000;
 
 export const squeeze = (price) => Math.asinh(price / NEAR_ZERO);
