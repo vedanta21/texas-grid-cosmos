@@ -1,10 +1,13 @@
 """Tests for the live record. It must never take a late forecast or change an old one."""
 
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
 import pandas as pd
 import pytest
 
 from bot import INPUT_GROUPS
-from live_record import add_forecast, load_live, next_open_day
+from live_record import add_forecast, hours_to_forecast, load_live, next_open_day
 from places import CITIES
 
 
@@ -77,6 +80,86 @@ def test_what_comes_back_is_what_went_in(tmp_path, day, before, hours):
     saved = load_live(record)
     assert len(saved) == hours * len(CITIES)
     pd.testing.assert_frame_equal(saved[list(forecast)], forecast, check_dtype=False)
+
+
+def test_a_late_forecast_cannot_hide_behind_another_time_zone(tmp_path):
+    # In UTC, the evening of Dec 25 is already Dec 26, whose auction is still open.
+    record = tmp_path / "live.csv"
+    forecast = make_forecast("2026-12-25")
+    evening = forecast[forecast["Interval Start"].dt.hour >= 18]
+    for hours in [forecast, evening]:
+        in_utc = hours.assign(**{"Interval Start": hours["Interval Start"].dt.tz_convert("UTC")})
+        with pytest.raises(ValueError, match="Too late"):
+            add_forecast(in_utc, texas("2026-12-24 12:00"), record)
+    assert not record.exists()
+
+    # On time, it's saved under its Texas day, and that day is then taken.
+    in_utc = forecast.assign(**{"Interval Start": forecast["Interval Start"].dt.tz_convert("UTC")})
+    add_forecast(in_utc, texas("2026-12-24 08:00"), record)
+    pd.testing.assert_frame_equal(load_live(record)[list(forecast)], forecast, check_dtype=False)
+    with pytest.raises(ValueError, match="never change"):
+        add_forecast(in_utc, texas("2026-12-24 08:30"), record)
+
+
+@pytest.mark.parametrize(
+    "damage, complaint",
+    [
+        (lambda f: f[f["Location"] != "LZ_WEST"], "24 are missing"),
+        (lambda f: f.iloc[:-1], "1 are missing"),
+        (lambda f: f[f["Interval Start"].dt.hour != 2], "8 are missing"),
+        (lambda f: f.replace({"Location": {"LZ_WEST": "LZ_MOON"}}), "24 are missing and 24 don't belong"),
+        (lambda f: pd.concat([f, f.iloc[:1]]), "two forecasts"),
+        (lambda f: f.assign(Forecast=f["Forecast"].where(f.index != 5)), "blank"),
+        (lambda f: f.assign(Forecast=f["Forecast"].where(f.index != 5, np.inf)), "blank or endless"),
+        (lambda f: f.assign(Typical=np.nan), "blank"),
+    ],
+)
+def test_a_forecast_with_holes_is_refused_and_the_day_stays_open(tmp_path, damage, complaint):
+    record = tmp_path / "live.csv"
+    forecast = make_forecast("2026-12-25")
+    with pytest.raises(ValueError, match=complaint):
+        add_forecast(damage(forecast), texas("2026-12-24 08:00"), record)
+    assert not record.exists()
+    add_forecast(forecast, texas("2026-12-24 08:05"), record)
+    assert len(load_live(record)) == 24 * len(CITIES)
+
+
+@pytest.mark.parametrize(
+    "day, count, has_2_am",
+    [
+        ("2026-03-07", 24, True),
+        ("2026-03-08", 23, False),  # the clocks skip 2 AM
+        ("2026-03-09", 23, False),  # so it can't be looked up 1 day later,
+        ("2026-03-10", 23, False),  # 2 days later,
+        ("2026-03-11", 24, True),
+        ("2026-03-15", 23, False),  # or 7 days later
+        ("2026-03-16", 24, True),
+        ("2026-11-01", 25, True),  # 1 AM happens twice
+        ("2026-11-02", 24, True),
+        ("2026-11-08", 24, True),
+    ],
+)
+def test_a_forecast_covers_every_hour_that_can_be_looked_up(day, count, has_2_am):
+    hours = hours_to_forecast(texas(day))
+    assert len(hours) == count
+    assert (2 in hours.hour) == has_2_am
+
+
+def test_two_runs_at_once_write_one_forecast(tmp_path):
+    record = tmp_path / "live.csv"
+    forecast = make_forecast("2026-12-25")
+
+    def run(_):
+        try:
+            add_forecast(forecast, texas("2026-12-24 08:00"), record)
+            return "written"
+        except ValueError:
+            return "refused"
+
+    with ThreadPoolExecutor(8) as pool:
+        answers = sorted(pool.map(run, range(8)))
+    assert answers == ["refused"] * 7 + ["written"]
+    assert len(load_live(record)) == 24 * len(CITIES)
 
 
 def test_two_days_at_once_is_refused(tmp_path):

@@ -50,6 +50,8 @@ def month_files(shown, prices):
         hours = pd.DatetimeIndex(rows["Interval Start"].unique())
         days = {}
         for day, group in rows.groupby(rows["Interval Start"].dt.strftime("%Y-%m-%d")):
+            if len(group[["Mode", "Issued At"]].drop_duplicates()) != 1:
+                raise ValueError(f"{day} mixes forecasts that were made at different times.")
             issued = group["Issued At"].iloc[0]
             days[day] = {
                 "mode": group["Mode"].iloc[0],

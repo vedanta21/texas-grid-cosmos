@@ -37,8 +37,8 @@ Run this once a day, between 6 and 10 AM Texas time:
 
 It downloads what's new, forecasts the next day before its auction closes, and
 grades the days that are over. Forecasts go in `live_forecasts.csv`, which only ever
-grows: a late forecast or a second one for the same day is refused. Running it again
-changes nothing.
+grows: a late forecast, one with missing hours, or a second one for the same day is
+refused. Running it again changes nothing.
 
 ## Open the site
 
@@ -92,6 +92,9 @@ hours for all three. Expensive hours are the top 5% in each zone.
 
 - This is a replay: Polaris forecast these days later, retrained every Monday, using
   only what was known by 10 AM the day before.
+- A year has 8,760 hours, and 8 zones make that 70,080. The other 24 have no forecast: on
+  March 8 the clocks skipped 2 AM, so there was no 2 AM price to look back at 1, 2 and 7
+  days later. Nothing was filled in.
 - Its settings were chosen on the year before (`choose_settings.py`), and nothing was
   changed after seeing these results.
 - Trained on shuffled prices, it misses by 17.49, and guessing their average misses by

@@ -5,12 +5,15 @@ kept in live_forecasts.csv next to the code. It can only grow. Once a line is
 written, nothing here changes or removes it.
 """
 
+import fcntl
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from bot import INPUT_GROUPS
-from inputs import deadline
+from inputs import PRICE_DAYS, deadline
+from places import CITIES
 from prices import TEXAS_TIME, read_with_times
 
 LIVE_FILE = Path(__file__).parent / "live_forecasts.csv"
@@ -29,7 +32,7 @@ def next_open_day(now):
 
 
 def load_live(path=LIVE_FILE):
-    if not path.exists():
+    if not path.exists() or path.stat().st_size == 0:
         return pd.DataFrame(columns=COLUMNS)
     return read_with_times(path, ["Issued At", "Interval Start"])
 
@@ -38,17 +41,66 @@ def has_forecast(record, day):
     return len(record) > 0 and (record["Interval Start"].dt.normalize() == day).any()
 
 
+def hours_in(day):
+    """The day's hours: 24, or 23 and 25 when the clocks change."""
+    return pd.date_range(day, day + pd.DateOffset(days=1), freq="h", inclusive="left")
+
+
+def hours_to_forecast(day):
+    """The hours a day's forecast must cover.
+
+    That's all of them, except after the spring clock change. The bot looks up the
+    same hour 1, 2 and 7 days earlier, and there's no 2 AM on the day that skips it.
+    """
+    hours = hours_in(day)
+    clock = hours.tz_localize(None)
+    for days in PRICE_DAYS:
+        earlier = (clock - pd.DateOffset(days=days)).tz_localize(
+            TEXAS_TIME, nonexistent="NaT", ambiguous=np.ones(len(clock), dtype=bool)
+        )
+        hours, clock = hours[earlier.notna()], clock[earlier.notna()]
+    return hours
+
+
+def check_complete(forecast, day):
+    """Stop with an error unless every zone and hour has exactly one real number.
+
+    A day is locked once it's written, so a forecast with holes must not get in.
+    """
+    needed = pd.MultiIndex.from_product([hours_to_forecast(day), CITIES])
+    allowed = pd.MultiIndex.from_product([hours_in(day), CITIES])
+    found = pd.MultiIndex.from_frame(forecast[["Interval Start", "Location"]])
+    if found.has_duplicates:
+        raise ValueError(f"{day:%Y-%m-%d} has two forecasts for the same zone and hour.")
+    missing, unknown = needed.difference(found), found.difference(allowed)
+    if len(missing) or len(unknown):
+        raise ValueError(
+            f"{day:%Y-%m-%d} needs a forecast for every zone and hour: "
+            f"{len(missing)} are missing and {len(unknown)} don't belong."
+        )
+    numbers = forecast[["Forecast", "Typical", *INPUT_GROUPS]].to_numpy(dtype=float)
+    if not np.isfinite(numbers).all():
+        raise ValueError(f"{day:%Y-%m-%d} has a blank or endless number in its forecast.")
+
+
 def add_forecast(forecast, issued_at, path=LIVE_FILE):
     """Add one day's forecast to the end of the record, or refuse with a reason."""
-    days = forecast["Interval Start"].dt.normalize().unique()
+    # Days begin at midnight in Texas, whatever time zone the table came in.
+    hours = forecast["Interval Start"].dt.tz_convert(TEXAS_TIME)
+    days = hours.dt.normalize().unique()
     if len(days) != 1:
         raise ValueError(f"Expected one day's forecast, not {len(days)}.")
     day = days[0]
     if issued_at >= deadline_for(day):
         raise ValueError(f"Too late: the auction for {day:%Y-%m-%d} closed at {deadline_for(day)}.")
-    if has_forecast(load_live(path), day):
-        raise ValueError(f"{day:%Y-%m-%d} already has a live forecast, and those never change.")
+    rows = forecast.assign(**{"Interval Start": hours, "Issued At": issued_at.floor("s")})[COLUMNS]
+    check_complete(rows, day)
 
-    rows = forecast.assign(**{"Issued At": issued_at.floor("s")})[COLUMNS]
     # "a" means append: it writes after what's already there.
-    rows.to_csv(path, mode="a", header=not path.exists(), index=False)
+    with open(path, "a", newline="") as file:
+        # If another run is writing right now, wait for it to finish. Otherwise both
+        # could see an empty day and both write to it.
+        fcntl.flock(file, fcntl.LOCK_EX)
+        if has_forecast(load_live(path), day):
+            raise ValueError(f"{day:%Y-%m-%d} already has a live forecast, and those never change.")
+        rows.to_csv(file, header=path.stat().st_size == 0, index=False)

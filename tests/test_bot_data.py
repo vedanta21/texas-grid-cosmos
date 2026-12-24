@@ -56,6 +56,15 @@ def test_a_live_forecast_replaces_the_replay_of_that_day():
     assert len(month["hours"]) == len(set(month["hours"])) == 72
 
 
+def test_a_day_cannot_mix_forecasts_made_at_different_times():
+    live = make_forecasts("2025-12-25", "2025-12-25", forecast=99.0).drop(columns="SPP")
+    live["Issued At"] = texas("2025-12-24 08:15")
+    live.loc[live.index[-1], "Issued At"] = texas("2025-12-24 13:00")  # one line, after the deadline
+    shown = choose_shown(make_forecasts("2025-12-24", "2025-12-26"), live)
+    with pytest.raises(ValueError, match="2025-12-25 mixes"):
+        month_files(shown, make_prices("2025-12-01", "2025-12-26"))
+
+
 def test_a_blank_forecast_stays_blank():
     forecasts = make_forecasts("2025-12-24", "2025-12-24")
     forecasts = forecasts[forecasts["Interval Start"] != texas("2025-12-24 02:00")]
