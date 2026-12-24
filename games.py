@@ -82,17 +82,20 @@ def check_clues(day, clues):
 
 # Words
 
+MINUS = "\u2212"  # a real minus sign, like the rest of the site uses
+NO_BREAK = "\u00a0"  # a space that a line can't end at, so "7 AM" stays in one piece
+
 
 def dollars(price):
-    return f"-${-price:,.2f}" if price < 0 else f"${price:,.2f}"
+    return f"{MINUS}${-price:,.2f}" if price < 0 else f"${price:,.2f}"
 
 
 def round_dollars(price):
-    return f"-${-price:,.0f}" if price < 0 else f"${price:,.0f}"
+    return f"{MINUS}${-price:,.0f}" if price < 0 else f"${price:,.0f}"
 
 
 def clock(hour):
-    return {0: "midnight", 12: "noon"}.get(hour, f"{hour % 12} {'AM' if hour < 12 else 'PM'}")
+    return {0: "midnight", 12: "noon"}.get(hour, f"{hour % 12}{NO_BREAK}{'AM' if hour < 12 else 'PM'}")
 
 
 def season_clue(day):
@@ -262,7 +265,7 @@ def ask(days, zone, day, kind, random):
         )
     if kind == "evening":
         return (
-            f"Will the priciest hour in {name} be 5 PM or later?",
+            f"Will the priciest hour in {name} be {clock(17)} or later?",
             lambda prices: prices.idxmax(axis=1) >= 17,
             [highest_clue(days, zone, day), season_clue(day), weather],
             f"The priciest hour was {clock(real.idxmax())}, at {dollars(real.max())}.",

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from games import KINDS, Clue, Days, chance_of, check_clues, friendly, make_games, possible_days, question
+from games import KINDS, Clue, Days, chance_of, check_clues, clock, dollars, friendly, make_games, possible_days, question, round_dollars
 from inputs import build_inputs
 from places import CITIES, WIND_AREAS
 
@@ -95,6 +95,16 @@ def test_possible_days_replays_past_misses_on_top_of_the_forecast():
     # arcsinh(1) = 0.88137, so 20 x sinh(1.44364 + 1.44364 - 0.88137) = 72.98.
     bigger = possible_days(days, "LZ_WEST", pd.Timestamp("2026-01-04"))
     assert bigger[12].iloc[0] == pytest.approx(72.98, abs=0.01)
+
+
+def test_prices_below_zero_get_a_real_minus_sign():
+    assert [dollars(price) for price in (-6.74, 0, 1234.5)] == ["\u2212$6.74", "$0.00", "$1,234.50"]
+    assert [round_dollars(price) for price in (-1, 0, 1250)] == ["\u2212$1", "$0", "$1,250"]
+
+
+def test_a_time_never_splits_over_two_lines():
+    # "\u00a0" is a space that lines can't break at.
+    assert [clock(hour) for hour in (0, 7, 12, 19)] == ["midnight", "7\u00a0AM", "noon", "7\u00a0PM"]
 
 
 def test_marks_are_easy_to_say():
