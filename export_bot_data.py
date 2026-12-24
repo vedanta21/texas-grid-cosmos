@@ -189,6 +189,14 @@ def scores(table):
     }
 
 
+def share(part):
+    """A share between 0 and 1, exact enough that rounding it for the page is the only rounding.
+
+    Rounding twice can go wrong: 53.497% becomes 53.5%, and then 54%.
+    """
+    return round(float(part), 6)
+
+
 BATTERY_NAMES = {
     "SPP": "perfect",
     "Forecast": "bot",
@@ -225,7 +233,7 @@ def range_record(test, around_yesterday):
 
     def judge(table):
         return {
-            "held": round(float(held(table).mean()), 3),
+            "held": share(held(table).mean()),
             "typical_width": round(float((table["High"] - table["Low"]).median()), 2),
         }
 
@@ -248,10 +256,10 @@ def spike_record(replays, prices):
     return {
         "mark": MARK,
         "days": len(days),
-        "happened": round(float((days["Real"] > MARK).mean()), 3),
+        "happened": share((days["Real"] > MARK).mean()),
         "brier": {name: round(judge(days, column), 3) for name, column in names.items()},
         "groups": [
-            {"days": int(group["Days"]), "said": round(group["Said"], 3), "happened": round(group["Happened"], 3)}
+            {"days": int(group["Days"]), "said": share(group["Said"]), "happened": share(group["Happened"])}
             for _, group in how_they_came_true(days).iterrows()
         ],
     }
@@ -268,7 +276,7 @@ def gap_record(gaps, prices):
         "small": gap.SMALL_GAP,
         "average": {"west": round(paid[gap.WEST], 2), "houston": round(paid[gap.HOUSTON], 2)},
         "miss": {name: round(mean_absolute_error(test["Real"], test[column]), 2) for name, column in names.items()},
-        "right_side": {name: round(float(gap.right_side(test["Real"], test[column])), 3) for name, column in names.items()},
+        "right_side": {name: share(gap.right_side(test["Real"], test[column])) for name, column in names.items()},
         "real": numbers(usual["Real"]),
         "forecast": numbers(usual["Forecast"]),
     }

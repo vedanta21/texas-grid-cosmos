@@ -7,7 +7,7 @@ import pytest
 
 import spikes
 from bot import INPUT_GROUPS
-from export_bot_data import check_games, check_month, choose_chances, choose_shown, month_files, range_record
+from export_bot_data import check_games, check_month, choose_chances, choose_shown, month_files, range_record, share
 from places import CITIES
 
 
@@ -193,6 +193,13 @@ def test_hidden_days_must_come_from_the_test():
         check_games([], [entry | {"day": "2026-02-16", "chance": 1.0}])
 
 
+def test_a_share_is_only_rounded_once():
+    # The ranges held 1,874 of 3,503 expensive hours. That's 53.497%, so the page should say 53%.
+    # Rounding to 53.5% first would make it 54%.
+    assert share(1874 / 3503) == 0.53497
+    assert round(100 * share(1874 / 3503)) == 53
+
+
 def test_the_range_record_counts_what_landed_inside():
     test = make_forecasts("2026-01-31", "2026-02-01")  # every range is $31 to $52
     west = test["Location"] == "LZ_WEST"
@@ -200,6 +207,6 @@ def test_the_range_record_counts_what_landed_inside():
     test.loc[west & january, "SPP"] = 60.0  # 1 zone of 8 missed, on 1 day of 2
     result = range_record(test, test.assign(Low=0.0, High=100.0))
     assert result["promised"] == 0.8
-    assert result["all"] == {"held": 0.938, "typical_width": 21.0}  # 15 of 16
+    assert result["all"] == {"held": 0.9375, "typical_width": 21.0}  # 15 of 16
     assert result["months"]["2026-01"]["held"] == 0.875 and result["months"]["2026-02"]["held"] == 1
     assert result["yesterday"] == {"held": 1.0, "typical_width": 100.0}

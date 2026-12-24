@@ -103,7 +103,7 @@ def describe(days):
         f"  Brier score: Polaris {judge(days):.3f}, going by yesterday {judge(days, 'Like Yesterday'):.3f}, "
         f"going by how often it happens {judge(days, 'How Often'):.3f}."
     )
-    print(how_they_came_true(days).to_string(formatters={"Said": "{:.0%}".format, "Happened": "{:.0%}".format}))
+    print(how_they_came_true(days).to_string(formatters={"Said": "{:.1%}".format, "Happened": "{:.1%}".format}))
 
 
 def main():

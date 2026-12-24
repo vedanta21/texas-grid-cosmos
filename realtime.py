@@ -39,7 +39,7 @@ def grade_real_time(graded, real_time):
         "misses": {name: round(mean_absolute_error(real, rows[column]), 2) for name, column in GUESSES.items()},
         "auction_average": round(auction.mean(), 2),
         "real_average": round(real.mean(), 2),
-        "auction_higher": round(float((auction > real).mean()), 3),
+        "auction_higher": round(float((auction > real).mean()), 6),
         # The day when the two markets were furthest apart, averaged over its hours and all zones.
         "widest": {
             "day": widest,

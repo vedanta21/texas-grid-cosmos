@@ -163,9 +163,9 @@ hours for all three. Expensive hours are the top 5% in each zone.
   temperature across all of Texas and the three memories came later, and each is here because
   it helped on the year before, where the miss went from 8.30 to 7.94.
 - Most of what they gained on this year is one winter storm. Without January 23 to 31, the
-  miss went from 6.90 to 6.54, or 5%.
+  miss went from 6.90 to 6.53, or 5%.
 - Each forecast has a likely range that should hold the real price 80% of the time. It held
-  79% of them: 80% in normal hours, 54% in expensive ones, and 70% in January, its worst
+  79% of them: 80% in normal hours, 53% in expensive ones, and 70% in January, its worst
   month. A typical range is $16 wide. Built the same way around yesterday's price, it would
   have to be $28 wide to do as well (`ranges.py`).
 - Each day also gets a chance that some hour tops $100, from the 100 past forecasts most like

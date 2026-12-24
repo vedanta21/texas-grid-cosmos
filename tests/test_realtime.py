@@ -69,7 +69,7 @@ def test_each_guess_is_graded_on_the_same_hours():
     assert grade_real_time(graded, real) == {
         "first": "2026-01-05", "last": "2026-01-06", "hours": 3,  # the 7th has no real-time price yet
         "misses": {"auction": 26.67, "bot": 13.33, "yesterday": 40.0},
-        "auction_average": 60.0, "real_average": 40.0, "auction_higher": 0.667,
+        "auction_average": 60.0, "real_average": 40.0, "auction_higher": 0.666667,
         "widest": {"day": "2026-01-06", "auction": 100.0, "real": 40.0},
     }
 
