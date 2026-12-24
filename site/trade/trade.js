@@ -7,10 +7,14 @@ import { formatDay, loadIndex, loadTradingDays } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { POLARIS } from '../js/polaris.js';
 import { breathe, hushSky } from '../sky/sky.js';
-import { explainProfit, nextVisitor, openForTrading, playPolaris, reveal, ROUNDS, startGame, startingPrices, toCents } from './market.js';
+import {
+  explainProfit, lookBack, nextVisitor, openForTrading, playPolaris, reveal, ROUNDS, startGame, startingPrices, toCents,
+} from './market.js';
 import { createMarks } from './marks.js';
 import { createRuler } from './ruler.js';
-import { colorOf, describePosition, describeRound, describeSettlement, describeWinner, money, nameClue, signed } from './words.js';
+import {
+  colorOf, describeAdvice, describePosition, describeRound, describeSettlement, describeWinner, money, nameClue, signed,
+} from './words.js';
 
 // data-in says which parts of the game show each piece.
 const PAGE = /* html */ `
@@ -78,6 +82,7 @@ const PAGE = /* html */ `
     <p>Better-informed traders nearly know the real price, so they only trade when yours is wrong.</p>
   </div>
   <p class="strategy" data-in="end"></p>
+  <p class="advice" data-in="end"></p>
 
   <p class="fine-print small" data-in="start">
     Prices are wholesale, in dollars per megawatt-hour (MWh). Most homes don't pay them.
@@ -334,6 +339,7 @@ export async function mount(root) {
     find('.strategy').innerHTML =
       `${POLARIS} priced around its own forecast of ${money(toCents(game.day.forecast))}, with a wider gap after ` +
       'bigger misses, and moved both prices down as it bought and up as it sold.';
+    find('.advice').textContent = describeAdvice(lookBack(game, seed));
   }
 
   function showGain(element, gain) {

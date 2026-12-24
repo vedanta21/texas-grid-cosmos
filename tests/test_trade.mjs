@@ -10,7 +10,10 @@ import { seededRandom } from '../site/js/random.js';
 import { acrossView, fitView, markRuler, placeLabels, priceAt } from '../site/trade/layout.js';
 import {
   explainProfit,
+  HIGHEST,
   LIMIT,
+  lookBack,
+  LOWEST,
   nextVisitor,
   openForTrading,
   playOut,
@@ -23,7 +26,9 @@ import {
   toCents,
   VISITORS,
 } from '../site/trade/market.js';
-import { describePosition, describeRound, describeSettlement, describeWinner, nameClue, readPrice, signed } from '../site/trade/words.js';
+import {
+  describeAdvice, describePosition, describeRound, describeSettlement, describeWinner, nameClue, readPrice, signed,
+} from '../site/trade/words.js';
 
 const DAY = { real: 30, public: 28, forecast: 31, usual_miss: 5 };
 const WIDE = { buy: 0, sell: 9000 }; // nobody trades at these
@@ -383,6 +388,64 @@ test('good play pays: Polaris is beatable, and careless or timid play does worse
   assert.ok(middle('timid') < middle('sensible') / 2);
 });
 
+// --- Looking back ---
+
+const around = (center, half) => ({ buy: center - half, sell: center + half });
+
+test('looking back finds the habit that would have paid, with the same visitors', () => {
+  const day = { ...DAY, public: 30, real: 30 };
+  const advise = (prices, seed = 7) => lookBack(playOut(startGame(day, seed), () => prices), seed);
+  // Replay it here too, with prices 20% either side of $30.
+  const replayed = playOut(startGame(day, 7), () => around(3000, 600)).profit;
+  assert.deepEqual(advise(around(3000, 50)), { habit: 'wider', profit: replayed });
+  assert.deepEqual(advise(around(3000, 1700)), { habit: 'narrower', profit: replayed });
+});
+
+test('with a good gap already, it may say to lean, or nothing', () => {
+  const day = { ...DAY, public: 30, real: 45 }; // better-informed visitors keep buying
+  const found = Array.from({ length: 30 }, (_, seed) => lookBack(playOut(startGame(day, seed), () => around(3000, 600)), seed));
+  assert.ok(found.every((advice) => advice === null || advice.habit === 'lean'));
+  assert.ok(found.filter((advice) => advice !== null).length > 20);
+  const lean = ({ you }) => around(3000 - Math.round(0.2 * 600 * you.contracts), 600);
+  found.forEach((advice, seed) => {
+    if (advice) assert.equal(advice.profit, playOut(startGame(day, seed), lean).profit);
+  });
+});
+
+test('looking back works at the edges of what you can type, and only after the reveal', () => {
+  for (const prices of [
+    { buy: HIGHEST - 1, sell: HIGHEST }, { buy: LOWEST, sell: LOWEST + 1 }, { buy: LOWEST, sell: HIGHEST }, { buy: -1, sell: 0 },
+  ]) {
+    const game = playOut(startGame(DAY, 3), () => prices);
+    const before = structuredClone(game);
+    const advice = lookBack(game, 3);
+    assert.ok(advice === null || advice.profit >= game.profit + 500);
+    assert.deepEqual(game, before);
+  }
+  assert.throws(() => lookBack(startGame(DAY, 3), 3), /can't look back while the game is pricing/);
+});
+
+test('advice from one day helps on another', needsDays, () => {
+  const random = seededRandom(12);
+  const pick = () => [days[Math.floor(random() * days.length)], Math.floor(random() * 1e9)];
+  let [before, after, games] = [0, 0, 0];
+  for (let i = 0; i < 1500; i++) {
+    const [first, seed] = pick();
+    const advice = lookBack(playOut(startGame(first, seed), () => startingPrices(first)), seed);
+    if (advice?.habit !== 'wider') continue;
+    const [next, luck] = pick();
+    const polaris = playPolaris(next, luck).profit;
+    const { buy, sell } = startingPrices(next);
+    const middle = Math.round((buy + sell) / 2);
+    const wide = around(middle, Math.round(0.2 * Math.max(Math.abs(middle), 1000)));
+    games++;
+    if (playOut(startGame(next, luck), () => ({ buy, sell })).profit > polaris) before++;
+    if (playOut(startGame(next, luck), () => wide).profit > polaris) after++;
+  }
+  assert.ok(games > 500);
+  assert.ok(after / games > before / games + 0.15, `wins ${before} of ${games} games before the advice and ${after} after`);
+});
+
 // --- Words ---
 
 test('a round is told in one line', () => {
@@ -403,6 +466,16 @@ test('a position says which way you want the price to go', () => {
   assert.match(describePosition(0), /own nothing and owe nothing/);
   assert.match(describePosition(LIMIT), /most you can own/);
   assert.match(describePosition(-LIMIT), /most you can owe/);
+});
+
+test('the advice says what to do and what it would have made', () => {
+  assert.equal(describeAdvice(null), '');
+  assert.equal(
+    describeAdvice({ habit: 'wider', profit: 6410 }),
+    "Next time, try a wider gap. Buying 20% below your middle price and selling 20% above it, you'd have made $64.10 from the same visitors.",
+  );
+  assert.match(describeAdvice({ habit: 'narrower', profit: -4000 }), /^Next time, try a narrower gap\. .* you'd have lost only \$40\.00 to the same visitors\.$/);
+  assert.match(describeAdvice({ habit: 'lean', profit: 0 }), /^Next time, lean\. .* you'd have made \$0\.00 from the same visitors\.$/);
 });
 
 test('gains carry a sign, and the ending reads right', () => {

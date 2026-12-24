@@ -56,6 +56,18 @@ export function describeWinner(yours, polaris) {
   return yours > polaris ? `You win by ${money(yours - polaris)}` : `Polaris wins by ${money(polaris - yours)}`;
 }
 
+// What to try in the next game, from lookBack in market.js.
+export function describeAdvice(advice) {
+  if (advice === null) return '';
+  const { habit, profit } = advice;
+  const how =
+    habit === 'lean'
+      ? 'lean. With both prices lower while you owned contracts, and higher while you owed some,'
+      : `try a ${habit} gap. Buying 20% below your middle price and selling 20% above it,`;
+  const result = profit >= 0 ? `made ${money(profit)} from` : `lost only ${money(-profit)} to`;
+  return `Next time, ${how} you'd have ${result} the same visitors.`;
+}
+
 // The short name a clue gets on the price scale.
 const SHORT_NAMES = {
   'Over the past year': 'Past year',

@@ -416,19 +416,23 @@
   font-size: 1.375rem;
 }
 
-.trade :is(.reasons p, .strategy) {
+.trade :is(.reasons p, .strategy, .advice) {
   font-size: 0.9375rem;
   text-wrap: pretty;
 }
 
-.trade .strategy {
+.trade :is(.strategy, .advice) {
   margin-top: 0.5rem;
+}
+
+.trade .advice {
+  color: var(--starlight);
 }
 
 /* Nothing says how you did until the price has landed. Then it comes in order:
    the price, what each trade was worth, your score, and why. */
 
-.trade.hushed :is(.outcome, .key, .scores, .reasons, .strategy) {
+.trade.hushed :is(.outcome, .key, .scores, .reasons, .strategy, .advice) {
   opacity: 0;
 }
 
@@ -449,7 +453,7 @@
   animation: trade-appear 400ms 900ms both;
 }
 
-.trade.landing :is(.key, .scores, .reasons, .strategy) {
+.trade.landing :is(.key, .scores, .reasons, .strategy, .advice) {
   animation: trade-appear 500ms 1100ms both;
 }
 
