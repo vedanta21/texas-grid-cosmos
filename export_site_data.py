@@ -1,36 +1,28 @@
-"""Turn the real prices and map lines into small JSON files for the website.
+"""Run the bot, then write everything the website needs as small JSON files.
 
 Usage: .venv/bin/python export_site_data.py
 
-JSON is plain text that a web page can read. This writes to site/data/:
+This writes to site/data/:
   index.json      the zones, the months we have, and the days to jump to
   texas.json      the outline of Texas and its county lines
   2026-01.json    one file per month: every hour's real price and simple guess
+and, through export_bot_data.py, the bot's forecasts and the games.
 """
 
-import json
 from math import cos, radians
-from pathlib import Path
 
 import shapefile
 
+from bot import CHOOSING_START, walk_forward
 from download_texas_map import COUNTY_FILE, MAP_DIR, STATE_FILE
-from places import CITIES
-from prices import URI_FILE, load_prices, read_with_times
+from export_bot_data import export_bot
+from games import make_games
+from inputs import build_inputs, check_no_late_inputs
+from live_record import load_live
+from places import CITIES, ZONE_NAMES
+from prices import URI_FILE, load_prices, load_weather, read_with_times
 from simple_guess import add_simple_guess
-
-SITE_DATA = Path(__file__).parent / "site" / "data"
-
-ZONE_NAMES = {
-    "LZ_AEN": "Austin Energy",
-    "LZ_CPS": "CPS Energy",
-    "LZ_HOUSTON": "Houston",
-    "LZ_LCRA": "LCRA",
-    "LZ_NORTH": "North",
-    "LZ_RAYBN": "Rayburn",
-    "LZ_SOUTH": "South",
-    "LZ_WEST": "West",
-}
+from site_files import SITE_DATA, hour_codes, numbers, save
 
 # The days with a jump button. Uri lasted days, so its day is picked by price.
 JUMP_DAYS = ["2024-01-16", "2024-05-08", "2026-01-26"]
@@ -43,9 +35,17 @@ TEXAS_CODE = "48"  # the Census Bureau's number for Texas
 
 
 def main():
-    prices = add_simple_guess(load_prices())
-    uri = add_simple_guess(load_uri_prices())
-    export(prices, uri, SITE_DATA)
+    prices = load_prices()
+    export(add_simple_guess(prices), add_simple_guess(load_uri_prices()), SITE_DATA)
+
+    # Uri's prices from 2021 stop here. The bot never sees them.
+    inputs, known_at = build_inputs(prices, load_weather())
+    check_no_late_inputs(inputs, known_at)
+    last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
+    replays = walk_forward(inputs, CHOOSING_START, last_day)
+    trading, questions = make_games(inputs, known_at, replays)
+    export_bot(replays, load_live(), prices, trading, questions, SITE_DATA)
+    print(f"Saved the bot's forecasts, {len(trading)} trading days and {len(questions)} questions")
 
 
 def load_uri_prices():
@@ -87,19 +87,6 @@ def export_months(prices, folder):
         )
 
     return sorted(month_names.unique())
-
-
-def hour_codes(times):
-    """Write each hour as Texas clock time plus its UTC offset: 2026-01-26T07-06.
-
-    The offset keeps the two 1 AMs apart on the fall day that repeats an hour.
-    """
-    return times.dt.strftime("%Y-%m-%dT%H%z").str[:-2]
-
-
-def numbers(column):
-    """JSON has no NaN, so a blank becomes null."""
-    return [None if price != price else price for price in column.tolist()]
 
 
 def priciest_hour(prices):
@@ -161,10 +148,6 @@ def rings(shape):
 def edges(ring):
     """Each pair of neighboring points, in an order that doesn't depend on direction."""
     return [tuple(sorted(pair)) for pair in zip(ring, ring[1:]) if pair[0] != pair[1]]
-
-
-def save(contents, path):
-    path.write_text(json.dumps(contents, separators=(",", ":"), allow_nan=False))
 
 
 if __name__ == "__main__":

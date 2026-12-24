@@ -247,6 +247,15 @@ tbody th {
   font-weight: 400;
 }
 
+/* The bot: a small, steady white star beside everything it says */
+.polaris {
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 0.15em;
+  fill: var(--starlight);
+  vertical-align: -0.2em;
+}
+
 /* Always next to a sign, an arrow or a word */
 .up {
   color: var(--up);

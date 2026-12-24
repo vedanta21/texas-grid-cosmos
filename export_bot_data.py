@@ -1,0 +1,203 @@
+"""Write the bot's forecasts and the games' hidden days as JSON for the website.
+
+export_site_data.py runs this. It writes to site/data/:
+  bot.json           how the bot scored, and which months have forecasts
+  bot-2026-01.json   one file per month: every forecast, and what pushed it
+  trading.json       the hidden days for the Trading Floor
+  questions.json     the questions for the Prediction Market
+
+Every file is checked first, and a mistake stops the export instead of reaching
+the site. schema_version goes up whenever the shape of a file changes, so a page
+can tell when it's looking at one it doesn't understand.
+"""
+
+import math
+
+import pandas as pd
+
+from bot import INPUT_GROUPS, TEST_END, TEST_START
+from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
+from live_record import deadline_for
+from places import CITIES
+from prices import TEXAS_TIME
+from site_files import hour_codes, numbers, save
+
+SCHEMA_VERSION = 1
+GROUPS = list(INPUT_GROUPS)
+SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
+
+
+def choose_shown(replays, live):
+    """Pick one forecast per hour to show: the live one wherever there is one.
+
+    Replays start with the test, because the bot's settings were chosen on the days
+    before it. Showing those would make the bot look better than it is.
+    """
+    replays = replays[replays["Interval Start"] >= pd.Timestamp(TEST_START, tz=TEXAS_TIME)]
+    replays = replays.assign(**{"Mode": "replay", "Issued At": pd.NaT})
+    if len(live) == 0:
+        return replays
+    is_live = replays["Interval Start"].dt.normalize().isin(live["Interval Start"].dt.normalize())
+    return pd.concat([replays[~is_live], live.assign(Mode="live")], ignore_index=True)
+
+
+def month_files(shown, prices):
+    """Return {month: contents}, with every list lined up with "hours"."""
+    shown = add_simple_guesses(shown.drop(columns=["SPP"], errors="ignore"), prices)
+    shown = shown.sort_values(["Interval Start", "Location"], ignore_index=True)
+    months = {}
+    for month, rows in shown.groupby(shown["Interval Start"].dt.strftime("%Y-%m")):
+        hours = pd.DatetimeIndex(rows["Interval Start"].unique())
+        days = {}
+        for day, group in rows.groupby(rows["Interval Start"].dt.strftime("%Y-%m-%d")):
+            issued = group["Issued At"].iloc[0]
+            days[day] = {
+                "mode": group["Mode"].iloc[0],
+                "issued_at": None if pd.isna(issued) else issued.isoformat(),
+            }
+        zones = {}
+        for zone in CITIES:
+            lined_up = rows[rows["Location"] == zone].set_index("Interval Start").reindex(hours)
+            zones[zone] = {
+                "forecast": numbers(lined_up["Forecast"]),
+                "yesterday": numbers(lined_up["Yesterday"]),
+                "typical": numbers(lined_up["Typical"]),
+                "effects": {group: numbers(lined_up[group]) for group in GROUPS},
+            }
+        months[month] = {
+            "schema_version": SCHEMA_VERSION,
+            "month": month,
+            "days": days,
+            "hours": hour_codes(hours.to_series()).tolist(),
+            "zones": zones,
+        }
+        check_month(months[month])
+    return months
+
+
+def check_month(contents):
+    """Stop with an error if a month's file breaks any rule the site relies on."""
+    month, hours = contents["month"], contents["hours"]
+
+    def problem(text):
+        raise ValueError(f"bot-{month}.json: {text}")
+
+    if contents["schema_version"] != SCHEMA_VERSION:
+        problem("wrong schema_version")
+    if len(set(hours)) != len(hours):
+        problem("the same hour appears twice")
+    if {hour[:10] for hour in hours} != set(contents["days"]):
+        problem("the days and the hours don't match")
+    if not all(hour.startswith(month) for hour in hours):
+        problem("an hour is from another month")
+    if month < TEST_START[:7]:
+        problem("this is from before the bot's test")
+
+    for day, about in contents["days"].items():
+        if about["mode"] == "replay":
+            if about["issued_at"] is not None:
+                problem(f"{day} is a replay, so it can't have an issue time")
+        elif about["mode"] == "live":
+            if about["issued_at"] is None:
+                problem(f"{day} is live, so it needs an issue time")
+            if pd.Timestamp(about["issued_at"]) >= deadline_for(pd.Timestamp(day, tz=TEXAS_TIME)):
+                problem(f"the live forecast for {day} was made after its deadline")
+        else:
+            problem(f"{day} has an unknown mode, {about['mode']}")
+
+    if set(contents["zones"]) != set(CITIES):
+        problem("a zone is missing")
+    for zone, lists in contents["zones"].items():
+        flat = {"forecast": lists["forecast"], "yesterday": lists["yesterday"], "typical": lists["typical"], **lists["effects"]}
+        for name, values in flat.items():
+            if len(values) != len(hours):
+                problem(f"{zone} {name} has {len(values)} numbers for {len(hours)} hours")
+            if not all(value is None or math.isfinite(value) for value in values):
+                problem(f"{zone} {name} has a number that isn't finite")
+        for i, forecast in enumerate(lists["forecast"]):
+            if forecast is None:
+                continue
+            total = lists["typical"][i] + sum(lists["effects"][group][i] for group in GROUPS)
+            if abs(total - forecast) > 0.05:  # each of the 7 numbers is rounded to a cent
+                problem(f"{zone} {hours[i]}: the effects don't add up to the forecast")
+
+
+def scores(table):
+    """Average misses with short names, ready for JSON."""
+    result = grade(table.reset_index(drop=True)).rename(columns=SCORE_NAMES)
+    return {
+        name.split()[0].lower(): {key: int(value) if key == "hours" else round(value, 2) for key, value in row.items()}
+        for name, row in result.iterrows()
+    }
+
+
+def summary(replays, live, prices, months):
+    """What the site says about the bot's record. Replays and live never mix."""
+    in_test = replays["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
+    test = keep_shared_hours(add_simple_guesses(replays[in_test], prices))
+    month = test["Interval Start"].dt.strftime("%Y-%m")
+    worst = worst_days(test)
+
+    record = {"days": [], "scores": None}
+    if len(live):
+        record["days"] = sorted(live["Interval Start"].dt.strftime("%Y-%m-%d").unique())
+        zones = prices[prices["Location Type"] == "Load Zone"][["Interval Start", "Location", "SPP"]]
+        finished = keep_shared_hours(
+            add_simple_guesses(live.merge(zones, on=["Interval Start", "Location"], how="left"), prices)
+        )
+        if len(finished):
+            record["scores"] = scores(finished)["all"]
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "months": sorted(months),
+        "first": min(months[min(months)]["days"]),
+        "last": max(months[max(months)]["days"]),
+        "test": {
+            "first": TEST_START,
+            "last": TEST_END,
+            "scores": scores(test),
+            "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
+            "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
+            "worst": [
+                {
+                    "hour": hour,
+                    "zone": row["Location"],
+                    "forecast": round(row["Forecast"], 2),
+                    "real": round(row["SPP"], 2),
+                    "day_miss": round(row["Average Miss"], 2),
+                }
+                for hour, (_, row) in zip(hour_codes(worst["Interval Start"]), worst.iterrows())
+            ],
+        },
+        "live": record,
+    }
+
+
+def check_games(trading, questions):
+    """Stop with an error if a hidden day breaks a rule the games rely on."""
+    for entry in [*trading, *questions]:
+        if not TEST_START <= entry["day"] <= TEST_END:
+            raise ValueError(f"{entry['day']} is outside the bot's test.")
+        if entry["zone"] not in CITIES:
+            raise ValueError(f"No such zone: {entry['zone']}")
+    for entry in trading:
+        if len(entry["clues"]) != 10:
+            raise ValueError(f"{entry['day']} needs a clue for each of the 10 rounds.")
+        if not all(math.isfinite(entry[name]) for name in ("real", "forecast", "usual_miss", "public")):
+            raise ValueError(f"{entry['day']} has a number that isn't finite.")
+    for entry in questions:
+        if not 0 < entry["chance"] < 1:
+            raise ValueError(f"A chance must be between 0 and 1, not {entry['chance']}.")
+        if not isinstance(entry["answer"], bool):
+            raise ValueError("An answer must be true or false.")
+
+
+def export_bot(replays, live, prices, trading, questions, folder):
+    months = month_files(choose_shown(replays, live), prices)
+    check_games(trading, questions)
+    for month, contents in months.items():
+        save(contents, folder / f"bot-{month}.json")
+    save(summary(replays, live, prices, months), folder / "bot.json")
+    save({"schema_version": SCHEMA_VERSION, "days": trading}, folder / "trading.json")
+    save({"schema_version": SCHEMA_VERSION, "questions": questions}, folder / "questions.json")

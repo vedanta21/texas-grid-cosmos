@@ -1,4 +1,16 @@
-"""The places we get weather forecasts for."""
+"""The load zones, and the places we get weather forecasts for."""
+
+# The names people know the zones by.
+ZONE_NAMES = {
+    "LZ_AEN": "Austin Energy",
+    "LZ_CPS": "CPS Energy",
+    "LZ_HOUSTON": "Houston",
+    "LZ_LCRA": "LCRA",
+    "LZ_NORTH": "North",
+    "LZ_RAYBN": "Rayburn",
+    "LZ_SOUTH": "South",
+    "LZ_WEST": "West",
+}
 
 # One city for each load zone. A zone covers a wide area, so this is a stand-in.
 CITIES = {

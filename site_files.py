@@ -1,0 +1,24 @@
+"""Small helpers for writing the website's data files. JSON is plain text that a
+web page can read."""
+
+import json
+from pathlib import Path
+
+SITE_DATA = Path(__file__).parent / "site" / "data"
+
+
+def hour_codes(times):
+    """Write each hour as Texas clock time plus its UTC offset: 2026-01-26T07-06.
+
+    The offset keeps the two 1 AMs apart on the fall day that repeats an hour.
+    """
+    return times.dt.strftime("%Y-%m-%dT%H%z").str[:-2]
+
+
+def numbers(column):
+    """Round to the cent. JSON has no NaN, so a blank becomes null."""
+    return [None if price != price else round(price, 2) for price in column.tolist()]
+
+
+def save(contents, path):
+    path.write_text(json.dumps(contents, separators=(",", ":"), allow_nan=False))

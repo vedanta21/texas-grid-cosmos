@@ -1,10 +1,10 @@
-// Loads the price files and turns hour codes into words.
+// Loads the data files and turns hour codes into words.
 //
 // An hour code looks like 2026-01-26T07-06: the date, the hour on a Texas
 // clock, and how many hours Texas is behind UTC (6 in winter, 5 in summer).
 // Python worked these out, so the page never does its own time zone math.
 
-async function loadJson(name) {
+async function fetchJson(name) {
   const response = await fetch(`data/${name}.json`).catch(() => {
     throw new Error("Can't reach the site's server. Run start_site.py, then reload.");
   });
@@ -14,18 +14,40 @@ async function loadJson(name) {
   return response.json();
 }
 
+// Each file is fetched once and then shared by every tab.
+const files = new Map();
+
+function loadJson(name) {
+  if (!files.has(name)) {
+    const loading = fetchJson(name);
+    loading.catch(() => files.delete(name)); // so a later try can work
+    files.set(name, loading);
+  }
+  return files.get(name);
+}
+
 export const loadIndex = () => loadJson('index');
 export const loadTexas = () => loadJson('texas');
+export const loadMonth = (name) => loadJson(name); // real prices, like 2026-01
 
-const months = new Map();
-
-export function loadMonth(name) {
-  if (!months.has(name)) {
-    const loading = loadJson(name);
-    loading.catch(() => months.delete(name)); // so a later try can work
-    months.set(name, loading);
+// The bot's score and its forecasts. Python made these, and every file says which
+// version of its shape it has, so the page never misreads a file it doesn't know.
+async function loadChecked(name) {
+  const contents = await loadJson(name);
+  if (contents.schema_version !== 1) {
+    throw new Error(`data/${name}.json is a newer kind of file than this page knows. Reload the page.`);
   }
-  return months.get(name);
+  return contents;
+}
+
+export const loadBot = () => loadChecked('bot');
+export const loadTradingDays = async () => (await loadChecked('trading')).days;
+export const loadQuestions = async () => (await loadChecked('questions')).questions;
+
+// A month of forecasts, or null for a month from before the bot's test.
+export async function loadForecasts(name) {
+  const { months } = await loadBot();
+  return months.includes(name) ? loadChecked(`bot-${name}`) : null;
 }
 
 export const monthOf = (code) => code.slice(0, 7);
