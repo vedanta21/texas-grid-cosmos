@@ -105,7 +105,7 @@
   display: none;
 }
 
-.plan h2,
+.plan .headline,
 .plan .saving {
   overflow-wrap: anywhere;
   font-size: clamp(2rem, 1rem + 5vw, 2.375rem);
@@ -186,7 +186,7 @@
   touch-action: pan-y;
 }
 
-.plan svg {
+.plan .drawing svg {
   position: absolute;
   overflow: visible;
 }
@@ -273,7 +273,7 @@
   transform: scaleY(0);
 }
 
-.plan :is(.saved, .lost).run {
+.plan .run :is(.saved, .lost) {
   transform: scaleY(1);
 }
 
@@ -291,6 +291,37 @@
 
 #plan-lost {
   color: var(--down);
+}
+
+/* Wind and sun always show, so you can see the whole day's shape. */
+
+.plan .wind {
+  fill: var(--starlight);
+}
+
+.plan .sun {
+  fill: url("#plan-sun");
+}
+
+#plan-sun {
+  color: var(--starlight);
+}
+
+.plan :is(.wind, .sun) {
+  opacity: 0.32;
+  transition: opacity var(--quick) var(--settle);
+}
+
+.plan .wind {
+  opacity: 0.2; /* level lines don't fade out like rays, so they need less */
+}
+
+.plan .run .sun {
+  opacity: 1;
+}
+
+.plan .run .wind {
+  opacity: 0.65;
 }
 
 .plan stop {
@@ -320,6 +351,24 @@
 .plan .fine-print {
   max-width: 44rem;
   margin-top: 1.5rem;
+}
+
+/* The second answer: when is it cleanest? */
+
+.plan .cleanest {
+  margin-top: 4rem;
+  padding-top: 3.5rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.plan .expected {
+  margin-top: 1rem;
+  text-wrap: pretty;
+}
+
+.plan .title {
+  font: 400 clamp(2.5rem, 2rem + 1.6vw, 3.25rem)/1.06 var(--titles);
+  letter-spacing: -0.012em;
 }
 
 @media (max-width: 859px) {

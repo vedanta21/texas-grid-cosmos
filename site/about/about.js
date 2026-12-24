@@ -95,7 +95,8 @@ const PAGE = /* html */ `
     <h2>Where it comes from</h2>
     <ul>
       <li>
-        Prices: <a href="https://www.ercot.com">ERCOT</a>, through
+        Prices, and the Planner's forecast of wind, sun and demand:
+        <a href="https://www.ercot.com">ERCOT</a>, through
         <a href="https://github.com/gridstatus/gridstatus">gridstatus</a>.
         <span class="newest"></span>
       </li>
@@ -145,7 +146,7 @@ export async function mount(root) {
     })),
     attempt(loadIndex().then(({ lastHour }) => {
       root.querySelector('.newest').textContent =
-        `They run through ${formatDay(dayOf(lastHour), { month: 'long', day: 'numeric', year: 'numeric' })}.`;
+        `Prices run through ${formatDay(dayOf(lastHour), { month: 'long', day: 'numeric', year: 'numeric' })}.`;
     })),
   ]);
 }

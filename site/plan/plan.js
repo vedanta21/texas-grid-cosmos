@@ -1,13 +1,16 @@
-// The Planner section: describe a job, and see the cheapest hours to run it.
+// The Planner section: describe a job, and see the cheapest and the cleanest hours to run it.
 //
-// It only uses prices ERCOT has already posted. If a day isn't posted, it says
-// so instead of guessing.
+// The cheapest hours only use prices ERCOT has already posted. If a day isn't posted,
+// it says so instead of guessing. The cleanest hours use ERCOT's own forecast of wind,
+// sun and demand, for the newest day there is. While that day has no prices yet, it also
+// says when Polaris expects them to be lowest.
 
-import { clockHour, dayOf, formatClock, formatDay, loadIndex, loadMonth, monthOf } from '../js/data.js';
-import { watchSize } from '../js/leaving.js';
+import { dayOf, formatDay, loadForecasts, loadGrid, loadIndex, loadMonth, monthOf, readTime } from '../js/data.js';
+import { POLARIS } from '../js/polaris.js';
 import { formatPrice } from '../js/scale.js';
-import { makeSvg as make } from '../js/svg.js';
 import { averagePrice, describePlan, nameHours, planHours } from './hours.js';
+import { createStarChart } from './star-chart.js';
+import { cleanestHours, coverage, describeCleanest, describeExpected, roundShares } from './wind-and-sun.js';
 
 const PAGE = /* html */ `
   <h1>When is power cheapest?</h1>
@@ -23,7 +26,7 @@ const PAGE = /* html */ `
 
   <div class="answer" hidden>
     <div class="words" role="status">
-      <h2></h2>
+      <h2 class="headline"></h2>
       <p class="saving"></p>
       <dl>
         <div><dt>Total cost</dt><dd class="cost"></dd></div>
@@ -32,17 +35,7 @@ const PAGE = /* html */ `
       <p class="notes small"></p>
     </div>
 
-    <figure>
-      <figcaption>
-        <strong></strong>
-        <span>Each star is one hour, and higher stars cost more. Green is money saved, red is money lost.</span>
-      </figcaption>
-      <p class="reading"><strong></strong><span></span></p>
-      <div class="star-chart">
-        <div class="drawing"></div>
-        <input class="explorer" type="range" min="0" aria-label="Hour of the day">
-      </div>
-    </figure>
+    <figure></figure>
 
     <div class="more">
       <button class="offer quiet" type="button"></button>
@@ -60,9 +53,48 @@ const PAGE = /* html */ `
     Most homes don't pay these prices. They're wholesale prices from ERCOT's day-ahead market, in dollars per
     megawatt-hour (MWh), which is one megawatt for one hour. A megawatt lights 100,000 bulbs of 10 watts each.
   </p>
+
+  <section class="cleanest" hidden>
+    <h2 class="title">When is it cleanest?</h2>
+    <p class="lede">These are the hours when wind and sun can cover the most of what the Texas grid needs.</p>
+
+    <div class="answer">
+      <div class="words">
+        <h3 class="headline"></h3>
+        <p class="saving"></p>
+        <dl>
+          <div><dt>Wind</dt><dd class="wind-share"></dd></div>
+          <div><dt>Sun</dt><dd class="sun-share"></dd></div>
+          <div><dt>The day's average</dt><dd class="day-share"></dd></div>
+        </dl>
+        <p class="expected" hidden>The bot, ${POLARIS}, <span></span></p>
+        <p class="notes small"></p>
+      </div>
+
+      <figure></figure>
+
+      <div class="more">
+        <details>
+          <summary>Show the numbers</summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Hour</th><th scope="col">Wind</th><th scope="col">Sun</th><th scope="col">Both</th>
+                <th scope="col">Your plan</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </details>
+      </div>
+    </div>
+
+    <p class="fine-print small"></p>
+  </section>
 `;
 
 const DATE = { month: 'long', day: 'numeric', year: 'numeric' };
+const WEEKDAY = { weekday: 'long', month: 'long', day: 'numeric' };
 
 let visit = null; // set while the planner is on screen
 
@@ -101,6 +133,7 @@ export async function mount(root) {
     if (target.name === 'day' && target.value < '1000') return; // the year is still being typed
     choices[target.name] = target.type === 'checkbox' ? target.checked : target.value;
     update();
+    showCleanest();
   });
   on(field('day'), 'blur', () => (field('day').value = choices.day)); // drop a half-typed date
   on(find('.offer'), 'click', () => {
@@ -110,7 +143,11 @@ export async function mount(root) {
 
   // --- The answer ---
 
-  const chart = createChart(find('figure'), signal);
+  const chart = createStarChart(
+    find('figure'),
+    'Each star is one hour, and higher stars cost more. Green is money saved, red is money lost.',
+    signal,
+  );
   let latestRequest = 0;
 
   async function update() {
@@ -137,7 +174,6 @@ export async function mount(root) {
     field('hours').max = codes.length;
     field('hours').value = hoursNeeded;
     find('.amount strong').textContent = hoursNeeded;
-    find('figcaption strong').textContent = formatDay(day);
 
     let hours = [];
     try {
@@ -147,12 +183,12 @@ export async function mount(root) {
     } catch (error) {
       say({ headline: 'How many megawatts?', notes: error.message });
     }
-    chart.show(`${zone} ${day}`, codes, prices, hours);
-    fillTable(codes, prices, hours);
+    chart.show(dayOfPrices(`${zone} ${day}`, day, codes, prices), hours);
+    fillTable(find('tbody'), codes, hours, (hour) => [formatPrice(prices[hour])]);
   }
 
   function say({ headline, saving = '', color = '', cost = '', averageCost = '', notes = '' }) {
-    find('h2').textContent = headline.replace(/ (AM|PM)/g, '\u00a0$1'); // never split "3 AM" over two lines
+    find('.headline').textContent = keepTogether(headline);
     find('.saving').textContent = saving;
     find('.saving').className = `saving ${color}`;
     find('.cost').textContent = cost;
@@ -161,19 +197,86 @@ export async function mount(root) {
     find('.notes').textContent = notes;
   }
 
-  function fillTable(codes, prices, hours) {
-    const rows = codes.map((_, hour) => {
-      const row = document.createElement('tr');
-      row.innerHTML = '<th scope="row"></th><td></td><td></td>';
-      row.children[0].textContent = nameHours(codes, [hour]);
-      row.children[1].textContent = formatPrice(prices[hour]);
-      row.children[2].textContent = hours.includes(hour) ? 'Run' : '';
-      return row;
-    });
-    find('tbody').replaceChildren(...rows);
+  // --- The cleanest hours ---
+
+  let showCleanest = () => {}; // until the forecast is here, if there is one
+
+  async function loadCleanest() {
+    const forecast = await loadGrid();
+    if (!forecast.day) return;
+    const expected = forecast.day > newestDay ? await loadExpected(forecast.day) : null;
+    if (signal.aborted) return;
+    const section = find('.cleanest');
+    section.hidden = false;
+    showCleanest = createCleanest(section, forecast, expected, index.zones, signal);
+    showCleanest();
   }
 
-  await update();
+  // The page works without this part, so a file that won't load only leaves it out.
+  const cleanest = loadCleanest().catch((error) => signal.aborted || console.error(error));
+  await Promise.all([update(), cleanest]);
+}
+
+const keepTogether = (text) => text.replace(/ (AM|PM)/g, '\u00a0$1'); // never split "3 AM" over two lines
+
+// One row for each hour: its name, what cellsFor says, and whether you'd run then.
+function fillTable(body, codes, hours, cellsFor) {
+  const rows = codes.map((_, hour) => {
+    const row = document.createElement('tr');
+    row.innerHTML = '<th scope="row"></th>';
+    row.firstChild.textContent = nameHours(codes, [hour]);
+    for (const text of [...cellsFor(hour), hours.includes(hour) ? 'Run' : '']) row.insertCell().textContent = text;
+    return row;
+  });
+  body.replaceChildren(...rows);
+}
+
+// The prices Polaris forecast before the day's auction closed, as { zone: prices }. It's
+// null if there are none, because a replay made afterwards isn't a real forecast.
+async function loadExpected(day) {
+  const month = await loadForecasts(monthOf(day)).catch(console.error); // then the section goes without
+  if (month?.days[day]?.mode !== 'live') return null;
+  const thatDay = (_, i) => dayOf(month.hours[i]) === day;
+  return Object.fromEntries(Object.entries(month.zones).map(([zone, { forecast }]) => [zone, forecast.filter(thatDay)]));
+}
+
+// Fill in the section about wind and sun. Returns what to call when the job changes.
+function createCleanest(section, forecast, expected, zones, signal) {
+  const find = (selector) => section.querySelector(selector);
+  const codes = forecast.hours;
+  const shares = coverage(forecast);
+  const day = dayOfWindAndSun(forecast.day, codes, shares);
+  const chart = createStarChart(
+    find('figure'),
+    'Each star is one hour, and higher stars are cleaner. Level lines are wind, and upright ones are sun.',
+    signal,
+  );
+  const [publishedDay, time] = readTime(forecast.published);
+  find('.fine-print').textContent =
+    `This is ERCOT's forecast, published by ${time} on ${formatDay(publishedDay, WEEKDAY)}. It counts everything the ` +
+    "grid's wind and solar farms could make. Some get switched off when the grid can't use it all.";
+
+  return () => {
+    const plan = cleanestHours(forecast, Math.min(Number(choices.hours), codes.length), choices.backToBack);
+    const said = describeCleanest(codes, plan);
+    find('.headline').textContent = keepTogether(said.headline);
+    find('.saving').textContent = said.share;
+    find('.wind-share').textContent = said.wind;
+    find('.sun-share').textContent = said.sun;
+    find('.day-share').textContent = said.day;
+    find('.notes').textContent = said.notes;
+    const zoneName = zones.find(({ id }) => id === choices.zone).name;
+    const polaris = expected
+      ? describeExpected(codes, expected[choices.zone], plan.hours, choices.backToBack, zoneName)
+      : '';
+    find('.expected').hidden = !polaris;
+    find('.expected span').textContent = keepTogether(polaris);
+    chart.show(day, plan.hours);
+    fillTable(find('tbody'), codes, plan.hours, (hour) => {
+      const { wind, sun, both } = roundShares(shares.both[hour], shares.wind[hour]);
+      return [`${wind}%`, `${sun}%`, `${both}%`];
+    });
+  };
 }
 
 // One day's hour codes and posted prices, or the problem to tell the visitor about.
@@ -205,184 +308,72 @@ function notPosted(day, newestDay) {
   };
 }
 
-// --- The day as a star chart ---
-//
-// Each hour is a star, and a higher price puts it higher. The dashed line is the
-// day's average price. Fine rays join that line to each hour you'd run, so the
-// area they cover is the money saved, or lost, for each megawatt.
-
-const EDGE = { top: 24, bottom: 48, left: 60 };
-const LABEL = 18; // pixels of height a label needs
-
-function createChart(figure, signal) {
-  const find = (selector) => figure.querySelector(selector);
-  const holder = find('.star-chart');
-  const explorer = find('.explorer');
-  let day = null; // the day on show: { name, codes, prices, average }
-  let lit = []; // the hours you'd run
-  let drawing = null;
-
-  // name says which zone and day this is, so only a new one is drawn again.
-  function show(name, codes, prices, hours) {
-    if (day?.name !== name) {
-      day = { name, codes, prices, average: averagePrice(prices) };
-      lit = [];
-      explorer.max = codes.length - 1;
-      explorer.value = prices.indexOf(Math.min(...prices)); // the keyboard starts at the cheapest hour
-      point(false);
-      draw();
-      holder.getBoundingClientRect(); // settle the unlit stars first, so lighting them is a movement
-    }
-    light(hours);
-  }
-
-  function draw() {
-    const { codes, prices, average } = day;
-    const { clientWidth: width, clientHeight: height } = holder;
-    const slot = (width - EDGE.left) / codes.length; // the width of one hour
-    const floor = height - EDGE.bottom;
-    const high = Math.max(...prices);
-    const low = Math.min(0, ...prices);
-    const x = (hour) => EDGE.left + (hour + 0.5) * slot;
-    const y = (price) => EDGE.top + ((high - price) / (high - low)) * (floor - EDGE.top);
-    const svg = make('svg', { viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
-    svg.append(fade('saved', 0, 1), fade('lost', 1, 0));
-
-    // A line for each price that matters. If two labels would touch, the one
-    // that comes first in the list stays.
-    const taken = [];
-    for (const { price, look, above, below } of [
-      { price: average, look: 'average', above: 'average', below: shortPrice(average) },
-      { price: high, look: 'rule', above: shortPrice(high) },
-      { price: 0, look: 'zero', below: '$0' },
-      { price: low, look: 'rule', below: shortPrice(low) },
-    ]) {
-      const line = y(price);
-      svg.append(make('line', { x1: 0, x2: width, y1: line, y2: line, class: look }));
-      const top = above ? line - LABEL : line;
-      const bottom = below ? line + LABEL : line;
-      if (taken.some((other) => top < other.bottom && bottom > other.top)) continue;
-      taken.push({ top, bottom });
-      if (above) svg.append(words(0, line - 5, above));
-      if (below) svg.append(words(0, line + 15, below));
-    }
-
-    // A ruler of hours along the bottom, like the edge of an old star map.
-    const ruler = make('g', { class: 'ruler' });
-    codes.forEach((code, hour) => {
-      const left = EDGE.left + hour * slot;
-      ruler.append(make('rect', { x: left, y: floor + 14, width: slot, height: 7 }));
-      if (clockHour(code) % 6) return;
-      svg.append(make('line', { x1: left, x2: left, y1: EDGE.top, y2: floor + 28, class: 'rule' }));
-      const name = clockHour(code) === 12 ? 'Noon' : formatClock(clockHour(code));
-      svg.append(words(left, height - 4, name, 'middle'));
-    });
-
-    const rays = make('g', { transform: `translate(0 ${y(average)})` });
-    const links = make('g', { class: 'links' });
-    const stars = make('g', { class: 'stars' });
-    const star = starShape(Math.min(15, Math.max(8, slot * 0.6)));
-    prices.forEach((price, hour) => {
-      const drop = y(price) - y(average);
-      rays.append(make('path', { d: raysShape(x(hour), slot, drop), class: drop > 0 ? 'saved' : 'lost' }));
-      const last = Math.max(0, hour - 1);
-      links.append(make('line', { x1: x(last), y1: y(prices[last]), x2: x(hour), y2: y(price) }));
-      const spot = make('g', { transform: `translate(${x(hour)} ${y(price)})` });
-      spot.append(make('circle', { r: 2.2 }), make('path', { d: star }));
-      stars.append(spot);
-    });
-    const marker = make('g', { class: 'marker' });
-    svg.append(marker, ruler, rays, links, stars);
-    find('.drawing').replaceChildren(svg);
-
-    drawing = { x, y, width, slot, floor, marker, layers: [ruler, rays, links, stars] };
-    light(lit);
-    look();
-  }
-
-  function light(hours) {
-    lit = hours;
-    for (const layer of drawing.layers) {
-      [...layer.children].forEach((part, hour) => part.classList.toggle('run', hours.includes(hour)));
-    }
-  }
-
-  // Get one hour's price ready to read, right above its star.
-  function look() {
-    const hour = Number(explorer.value);
-    const { codes, prices, average } = day;
-    const { x, y, width, floor, marker } = drawing;
-    const price = prices[hour];
-    const name = nameHours(codes, [hour]);
-    const gap = `${formatPrice(Math.abs(price - average))} ${price < average ? 'below' : 'above'} the day's average`;
-    explorer.setAttribute('aria-valuetext', `${name}: ${formatPrice(price)} per megawatt-hour, ${gap}`);
-    find('.reading strong').textContent = `${name}: ${formatPrice(price)} per MWh`;
-    find('.reading span').textContent = gap;
-
-    // At the left edge the words start at the star, and at the right edge they
-    // end at it, so they never run off the chart.
-    const across = x(hour) / width;
-    find('.reading').style.transform = `translateX(${x(hour)}px) translateX(${-100 * across}%)`;
-    marker.replaceChildren(
-      make('line', { x1: x(hour), x2: x(hour), y1: 0, y2: floor + 14 }),
-      make('circle', { cx: x(hour), cy: y(price), r: 12 }),
-    );
-  }
-
-  const point = (yes) => figure.classList.toggle('pointing', yes);
-
-  function follow(event) {
-    const across = event.clientX - holder.getBoundingClientRect().left - EDGE.left;
-    explorer.value = Math.floor(across / drawing.slot); // the slider keeps this within the day
-    look();
-    point(true);
-  }
-
-  const on = (target, event, action) => target.addEventListener(event, action, { signal });
-  on(holder, 'pointermove', follow);
-  on(holder, 'pointerdown', follow);
-  on(holder, 'pointerleave', (event) => event.pointerType === 'mouse' && point(false)); // after a tap, keep it
-  on(explorer, 'focus', () => point(true));
-  on(explorer, 'input', () => {
-    look();
-    point(true);
-  });
-  on(explorer, 'blur', () => point(false));
-  watchSize(holder, () => day && holder.clientWidth && draw(), signal);
-
-  return { show };
-}
-
-// An engraver's star: 4 long points with 4 short ones between them.
-function starShape(long) {
-  const reach = [long, 2, long * 0.45, 2];
-  const corners = Array.from({ length: 16 }, (_, i) => {
-    const angle = (i * Math.PI) / 8;
-    return `${(Math.sin(angle) * reach[i % 4]).toFixed(2)} ${(-Math.cos(angle) * reach[i % 4]).toFixed(2)}`;
-  });
-  return `M${corners.join('L')}Z`;
-}
-
-// Fine upright lines filling one hour's width, from the average line to its star.
-function raysShape(middle, slot, drop) {
-  const count = Math.max(3, Math.round(slot / 5));
-  return Array.from({ length: count }, (_, i) => {
-    const x = middle + slot * ((i + 0.5) / count - 0.5);
-    return `M${(x - 0.5).toFixed(2)} 0h1v${drop.toFixed(2)}h-1z`;
-  }).join('');
-}
-
-// Rays are brightest at the star and fade toward the average line.
-function fade(name, from, to) {
-  const blend = make('linearGradient', { id: `plan-${name}`, x1: 0, x2: 0, y1: from, y2: to });
-  blend.append(make('stop', { offset: 0, 'stop-opacity': 0.12 }), make('stop', { offset: 1, 'stop-opacity': 0.95 }));
-  return blend;
-}
+// --- What the star chart needs to know ---
 
 const shortPrice = (price) => formatPrice(price, Math.abs(price) >= 1000); // no cents on big prices
 
-function words(x, y, text, anchor = 'start') {
-  const element = make('text', { x, y, 'text-anchor': anchor });
-  element.textContent = text;
-  return element;
+// The dashed line is the day's average price. Rays join it to each hour you'd run, so
+// the area they cover is the money saved, or lost, for each megawatt.
+function dayOfPrices(name, day, codes, prices) {
+  const average = averagePrice(prices);
+  const high = Math.max(...prices);
+  const low = Math.min(0, ...prices);
+  return {
+    name,
+    title: formatDay(day),
+    codes,
+    heights: prices,
+    lines: [
+      { at: average, look: 'average', above: 'average', below: shortPrice(average) },
+      { at: high, look: 'rule', above: shortPrice(high) },
+      { at: 0, look: 'zero', below: '$0' },
+      { at: low, look: 'rule', below: shortPrice(low) },
+    ],
+    rays: prices.map((price) =>
+      price === average ? [] : [{ look: price < average ? 'saved' : 'lost', from: average, to: price }],
+    ),
+    start: prices.indexOf(Math.min(...prices)),
+    say(hour) {
+      const price = prices[hour];
+      const hours = nameHours(codes, [hour]);
+      const gap = `${formatPrice(Math.abs(price - average))} ${price < average ? 'below' : 'above'} the day's average`;
+      return {
+        title: `${hours}: ${formatPrice(price)} per MWh`,
+        note: gap,
+        aloud: `${hours}: ${formatPrice(price)} per megawatt-hour, ${gap}`,
+      };
+    },
+  };
+}
+
+// Here the dashed line is everything the grid needs. Wind fills each hour from the
+// bottom, and sun goes on top of it.
+function dayOfWindAndSun(day, codes, { wind, sun, both }) {
+  const high = Math.max(...both);
+  return {
+    name: day,
+    title: formatDay(day),
+    codes,
+    heights: both,
+    lines: [
+      { at: 100, look: 'average', above: 'demand', below: '100%' },
+      { at: high, look: 'rule', above: `${Math.round(high)}%` },
+      { at: 0, look: 'zero', below: '0%' },
+    ],
+    rays: both.map((share, hour) => [
+      { look: 'wind', from: 0, to: wind[hour], flat: true },
+      ...(sun[hour] > 0 ? [{ look: 'sun', from: wind[hour], to: share }] : []),
+    ]),
+    start: both.indexOf(high),
+    say(hour) {
+      const shown = roundShares(both[hour], wind[hour]);
+      const hours = nameHours(codes, [hour]);
+      const parts = `${shown.wind}% from wind and ${shown.sun}% from sun`;
+      return {
+        title: `${hours}: ${shown.both}% wind and sun`,
+        note: parts,
+        aloud: `${hours}: wind and sun could cover ${shown.both}% of demand, ${parts}`,
+      };
+    },
+  };
 }

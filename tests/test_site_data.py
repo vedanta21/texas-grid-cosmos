@@ -13,7 +13,8 @@ from datetime import datetime, timedelta
 import pytest
 
 from download_texas_map import MAP_DIR
-from export_site_data import JUMP_DAYS, export, load_uri_prices, map_point
+from download_grid import GRID_FILE, load_grid
+from export_site_data import JUMP_DAYS, export, load_uri_prices, map_point, newest_grid_day
 from places import CITIES
 from prices import PRICES_FILE, URI_FILE, load_prices
 from simple_guess import add_simple_guess
@@ -122,6 +123,28 @@ def test_jump_buttons_go_to_the_priciest_hour(site, real_prices, uri_prices):
 def test_2021_stays_out_of_the_model_data(real_prices):
     assert min(hour for _, hour in real_prices) == "2024-01-01T00-06"
     assert load_prices()["Interval Start"].min().year == 2024
+
+
+@pytest.mark.skipif(not GRID_FILE.exists(), reason="needs ERCOT's own forecasts")
+def test_the_grid_file_is_the_newest_day_and_matches_the_real_file():
+    with open(GRID_FILE, newline="") as file:
+        rows = list(csv.DictReader(file))
+    newest = max(row["Interval Start"][:10] for row in rows)
+    rows = [row for row in rows if row["Interval Start"].startswith(newest)]
+
+    grid = json.loads(json.dumps(newest_grid_day(load_grid())))
+    assert grid["day"] == newest
+    assert grid["hours"] == [f"{(start := row['Interval Start'])[:10]}T{start[11:13]}{start[19:22]}" for row in rows]
+    for kind in ("Demand", "Wind", "Solar"):
+        assert grid[kind.lower()] == [round(float(row[kind])) for row in rows]
+        assert all(row[f"{kind} Published"] <= grid["published"].replace("T", " ") for row in rows)
+    # Known by 6 AM the day before, which is 4 hours before the auction closes.
+    published, day = datetime.fromisoformat(grid["published"]), datetime.fromisoformat(newest)
+    assert published.replace(tzinfo=None) <= day - timedelta(hours=18)
+
+
+def test_with_no_grid_forecasts_the_file_says_so():
+    assert newest_grid_day(None)["day"] is None
 
 
 def test_every_star_is_inside_texas(site):

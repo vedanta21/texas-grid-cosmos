@@ -3,7 +3,7 @@
 // Numbers go in and words come out. Nothing is loaded or drawn, so the tests can
 // hold every sentence up against the numbers behind it.
 
-import { clockHour, formatClock, formatDay } from '../js/data.js';
+import { clockHour, formatClock, formatDay, readTime } from '../js/data.js';
 import { formatPrice } from '../js/scale.js';
 import { addDays } from './day.js';
 
@@ -134,13 +134,6 @@ export function describeMode(day, about) {
       ? 'the 10 AM auction set the real prices'
       : `the auction that sets the real prices closed at 10 AM on ${formatDay(dayBefore, WEEKDAY)}`;
   return { label: 'Live.', words: `Polaris wrote this down at ${time} on ${formatDay(writtenDay, WEEKDAY)}, before ${auction}.` };
-}
-
-// Split a time like 2026-12-24T06:04:31-06:00, which is Texas time already, into its
-// day and a clock time like 6:04 AM.
-function readTime(text) {
-  const [, day, hour, minute] = text.match(/^([\d-]+)T(\d\d):(\d\d)/);
-  return [day, `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`];
 }
 
 // The day's average misses, from averageMisses. color is "up" for better and

@@ -116,7 +116,7 @@ def test_live_ranges_are_exactly_what_a_replay_says_later(history, at_7_am):
     assert (live["High"] - live["Low"]).min() > 1  # real ranges, not blanks or single prices
 
 
-def test_a_problem_with_ercots_own_forecasts_cannot_hold_up_ours(monkeypatch):
+def test_a_problem_with_ercots_own_forecasts_is_shown_but_stops_nothing(monkeypatch, capsys):
     done = []
 
     def fail():
@@ -131,10 +131,9 @@ def test_a_problem_with_ercots_own_forecasts_cannot_hold_up_ours(monkeypatch):
     ]:
         monkeypatch.setattr(owner, name, lambda *_, step=f"{owner.__name__}.{name}": done.append(step))
     monkeypatch.setattr(daily.download_grid, "main", fail)
-    with pytest.raises(ConnectionError, match="the real error"):
-        daily.main()
-    assert "daily.make_live_forecast" in done and "export_site_data.main" in done
-    assert len(done) == 5
+    daily.main()
+    assert len(done) == 5 and done[-1] == "export_site_data.main"
+    assert "ConnectionError: the real error" in capsys.readouterr().err  # the exact error, not a summary of it
 
 
 def test_the_bot_uses_every_input_it_waits_for():

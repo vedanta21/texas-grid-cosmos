@@ -46,6 +46,7 @@ async function loadChecked(name) {
 }
 
 export const loadBot = () => loadChecked('bot');
+export const loadGrid = () => loadChecked('grid'); // ERCOT's own forecast of demand, wind and sun
 export const loadTradingDays = async () => (await loadChecked('trading')).days;
 export const loadQuestions = async () => (await loadChecked('questions')).questions;
 
@@ -74,6 +75,13 @@ export function formatDay(day, options = { weekday: 'long', month: 'long', day: 
 
 export function formatClock(hour) {
   return `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+// Split a time like 2026-12-24T06:04:31-06:00, which is Texas time already, into its
+// day and a clock time like 6:04 AM.
+export function readTime(text) {
+  const [, day, hour, minute] = text.match(/^([\d-]+)T(\d\d):(\d\d)/);
+  return [day, `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`];
 }
 
 // CST is Texas winter time and CDT is summer time.

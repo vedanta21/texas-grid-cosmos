@@ -10,6 +10,8 @@ made after that wouldn't count. Running it again is harmless: a day that already
 its forecast is left alone.
 """
 
+import traceback
+
 import pandas as pd
 
 import download_grid
@@ -104,16 +106,23 @@ def show_record():
     print(grade(finished).loc[["All hours"]].to_string(float_format="%.2f"))
 
 
+def save_grid_forecasts():
+    """Save ERCOT's own forecasts. The bot doesn't use them, so a problem here is shown but stops nothing."""
+    try:
+        download_grid.main()
+    except Exception:
+        traceback.print_exc()
+        print("ERCOT's own forecasts weren't all saved. They stay up for a week, so the next run will try again.")
+
+
 def main():
     download_prices.add_new_days()
     download_weather.main()
     print()
     make_live_forecast(texas_now())
     show_record()
+    save_grid_forecasts()
     export_site_data.main()
-    # The bot doesn't use these yet, so they come last. If ERCOT's site has a problem, it
-    # can't hold up the forecast, and the same day can still be saved for another week.
-    download_grid.main()
 
 
 if __name__ == "__main__":

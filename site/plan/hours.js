@@ -23,7 +23,7 @@ export const averagePrice = (prices) => sum(toCents(prices)) / prices.length / 1
 export function planHours(prices, megawatts, hoursNeeded, backToBack) {
   rejectNonsense(prices, megawatts, hoursNeeded);
   const cents = toCents(prices);
-  const hours = backToBack ? cheapestBlock(cents, hoursNeeded) : cheapestHours(cents, hoursNeeded);
+  const hours = lowestHours(cents, hoursNeeded, backToBack);
 
   // One megawatt for one hour is one megawatt-hour, so each hour costs
   // megawatts times its price.
@@ -35,6 +35,10 @@ export function planHours(prices, megawatts, hoursNeeded, backToBack) {
 
   return { hours, cost, averageCost, saving: averageCost - cost };
 }
+
+// The hours that add up to the least, from one number for each hour of the day.
+export const lowestHours = (numbers, count, backToBack) =>
+  backToBack ? cheapestBlock(numbers, count) : cheapestHours(numbers, count);
 
 // Any hours will do: sort them from cheapest to priciest and take the first few.
 function cheapestHours(cents, count) {

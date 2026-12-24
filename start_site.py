@@ -15,6 +15,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import download_texas_map
 import export_site_data
+from download_grid import GRID_FILE
 from live_record import LIVE_FILE, RANGES_FILE
 from prices import PRICES_FILE, URI_FILE, WEATHER_FILE
 
@@ -74,7 +75,7 @@ def refresh_site_data():
         raise SystemExit("Run these first:\n" + "\n".join(f"  .venv/bin/python {name}" for name in sorted(missing)))
 
     finished = export_site_data.SITE_DATA / "questions.json"  # the last file written
-    watched = [*SOURCES, *SITE.parent.glob("*.py"), LIVE_FILE, RANGES_FILE]
+    watched = [*SOURCES, *SITE.parent.glob("*.py"), LIVE_FILE, RANGES_FILE, GRID_FILE]
     newest_source = max(path.stat().st_mtime for path in watched if path.exists())
     if not finished.exists() or finished.stat().st_mtime < newest_source:
         print("Getting the prices and forecasts ready. This takes about 10 seconds.")

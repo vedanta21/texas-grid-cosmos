@@ -54,7 +54,8 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
   to a battery.
 - **Trading Floor** is a market-making game on a hidden past day, against Polaris.
 - **Prediction Market** is play-money betting on hidden past days, against Polaris.
-- **Planner** finds the cheapest hours of a day to run something.
+- **Planner** finds the cheapest hours of a day to run something, and the hours when wind and
+  sun can cover the most of what the grid needs.
 - **About** covers how the market works, the sources and the limits.
 
 Behind every tab is one sky. It's emerald when power is cheap and turns crimson as the
@@ -90,7 +91,8 @@ They are the values forecast 48 hours ahead, so they were known before the deadl
 
 ERCOT's own forecasts of demand, wind power and solar power are saved once a day by
 `download_grid.py`, starting with December 18, 2026. It keeps the newest set published by
-6 AM the day before, and writes down when each one came out. The bot doesn't use them yet,
+6 AM the day before, and writes down when each one came out. The Planner uses the newest
+one for its cleanest hours. The bot doesn't use them yet,
 because there isn't enough history to learn from. After a week, ERCOT only has them in an
 archive that needs an account, so don't delete `data/grid_forecasts.csv`.
 

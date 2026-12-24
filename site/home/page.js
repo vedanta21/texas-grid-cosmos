@@ -75,8 +75,8 @@ export const PAGE = /* html */ `
       </li>
       <li>
         <h3>Planner</h3>
-        <p>Say how much power a job needs, and find the cheapest hours to run it.</p>
-        <a href="#/plan">Find cheap hours</a>
+        <p>Say how much power a job needs, and find the cheapest and the cleanest hours to run it.</p>
+        <a href="#/plan">Plan a job</a>
       </li>
       <li>
         <h3>About</h3>

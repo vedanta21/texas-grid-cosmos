@@ -6,6 +6,7 @@ This writes to site/data/:
   index.json      the zones, the months we have, and the days to jump to
   texas.json      the outline of Texas and its county lines
   2026-01.json    one file per month: every hour's real price and simple guess
+  grid.json       ERCOT's own forecast of demand, wind and sun, for the newest day we have
 and, through export_bot_data.py, the bot's forecasts and the games.
 """
 
@@ -14,8 +15,9 @@ from math import cos, radians
 import shapefile
 
 from bot import CHOOSING_START, walk_forward
+from download_grid import COLUMNS, check_day, load_grid
 from download_texas_map import COUNTY_FILE, MAP_DIR, STATE_FILE
-from export_bot_data import export_bot
+from export_bot_data import SCHEMA_VERSION, export_bot
 from games import make_games
 from inputs import build_inputs, check_no_late_inputs
 from live_record import load_live, load_ranges
@@ -38,6 +40,7 @@ TEXAS_CODE = "48"  # the Census Bureau's number for Texas
 def main():
     prices = load_prices()
     export(add_simple_guess(prices), add_simple_guess(load_uri_prices()), SITE_DATA)
+    save(newest_grid_day(load_grid()), SITE_DATA / "grid.json")
 
     # Uri's prices from 2021 stop here. The bot never sees them.
     inputs, known_at = build_inputs(prices, load_weather())
@@ -88,6 +91,22 @@ def export_months(prices, folder):
         )
 
     return sorted(month_names.unique())
+
+
+def newest_grid_day(grid):
+    """ERCOT's demand, wind and solar forecasts for the last day saved, in megawatts."""
+    if grid is None:
+        return {"schema_version": SCHEMA_VERSION, "day": None}
+    last_day = grid["Interval Start"].max().normalize()
+    day = grid[grid["Interval Start"] >= last_day]
+    check_day(day)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "day": f"{last_day:%Y-%m-%d}",
+        "published": day[[f"{kind} Published" for kind in COLUMNS]].max().max().isoformat(),
+        "hours": hour_codes(day["Interval Start"]).tolist(),
+        **{kind.lower(): day[kind].round().astype(int).tolist() for kind in COLUMNS},
+    }
 
 
 def priciest_hour(prices):
