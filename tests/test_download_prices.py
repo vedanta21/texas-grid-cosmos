@@ -109,6 +109,19 @@ def test_two_reports_from_one_date_are_not_mixed_up(run):
     check_whole(run(FakeErcot("2026-12-26 14:00", posted=late), saved=("2026-12-20", "2026-12-25")), "2026-12-20", "2026-12-27")
 
 
+@pytest.mark.parametrize("change", [0, 5])
+def test_a_day_posted_twice_is_saved_once(run, capsys, change):
+    class PostedTwice(FakeErcot):
+        def get_spp(self, date, market):
+            table = super().get_spp(date, market)
+            return pd.concat([table, table.assign(SPP=table["SPP"] + change)])
+
+    table = run(PostedTwice("2026-12-26 06:30"), saved=("2026-12-20", "2026-12-25"))
+    assert not table.duplicated(["Interval Start", "Location"]).any()
+    check_whole(table, "2026-12-20", "2026-12-26")
+    assert ("two versions of 2026-12-26" in capsys.readouterr().out) == (change > 0)
+
+
 @pytest.mark.parametrize("now, last", [("2026-12-26 12:31", "2026-12-26"), ("2026-12-26 12:32", "2026-12-27")])
 def test_tomorrow_is_added_once_it_is_out(run, now, last):
     check_whole(run(FakeErcot(now), saved=("2026-12-20", "2026-12-24")), "2026-12-20", last)

@@ -37,7 +37,10 @@ def download_day(ercot, day):
             daily = ercot.get_spp(date=listed, market=Markets.DAY_AHEAD_HOURLY)
         except NoDataFoundException:
             continue
-        daily = daily[daily["Interval Start"].dt.normalize() == day]
+        daily = daily[daily["Interval Start"].dt.normalize() == day].drop_duplicates()
+        if daily.duplicated(["Interval Start", "Location"]).any():
+            print(f"ERCOT posted two versions of {day:%Y-%m-%d}. Run download_prices.py next week for the final prices.")
+            daily = daily.drop_duplicates(["Interval Start", "Location"])
         if len(daily):
             return daily
     return None
