@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { capitalize, keepTogether } from '../site/js/data.js';
+import { capitalize, keepTogether, keepWhole } from '../site/js/data.js';
 import { describeGap, formatPrice } from '../site/js/scale.js';
 
 test('a price shows dollars and cents, with a real minus sign', () => {
@@ -43,4 +43,8 @@ test('an hour that starts a line gets a capital, and never splits over two lines
   assert.equal(capitalize('3 AM to 4 AM'), '3 AM to 4 AM');
   assert.equal(keepTogether('3 AM to 4 PM'), '3\u00a0AM to 4\u00a0PM');
   assert.equal(keepTogether('$5.00 too low'), '$5.00 too\u00a0low');
+});
+
+test('a line never ends between a minus sign and its amount', () => {
+  assert.equal(keepWhole(`It paid ${formatPrice(-10.72)} at 8 AM, not +$3.`), 'It paid \u2212\u2060$10.72 at 8\u00a0AM, not +$3.');
 });

@@ -3,7 +3,7 @@
 //
 // The rules are in game.js and ../market/. This file shows them and passes on your moves.
 
-import { loadIndex, loadPlayDays } from '../js/data.js';
+import { keepWhole, loadIndex, loadPlayDays } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { onPress } from '../js/press.js';
@@ -161,8 +161,8 @@ export async function mount(root) {
   }
 
   function say(title, hint) {
-    find('h1').textContent = title;
-    find('.hint').textContent = hint;
+    find('h1').textContent = keepWhole(title);
+    find('.hint').textContent = keepWhole(hint);
   }
 
   // Is there anything for "Center on the light" to do? A button that's really disabled would
@@ -197,7 +197,7 @@ export async function mount(root) {
     const id = game.rivals[trader - 1];
     if (isOver(game)) return;
     const [, hint] = turnsOver(game) === 0 ? openingLines(place) : linesNow(game);
-    find('.hint').textContent = trader === null ? hint : `${RIVALS[id].name}: ${introduce(id)}`;
+    find('.hint').textContent = trader === null ? keepWhole(hint) : `${RIVALS[id].name}: ${introduce(id)}`;
     find('.spoken').textContent = trader === null ? '' : find('.hint').textContent;
   }
 
@@ -236,21 +236,22 @@ export async function mount(root) {
     });
     if (result === null || signal.aborted || game !== finished) return;
     const { before } = result;
-    find('.lesson').textContent = lessonFrom(result, rule, finished);
+    find('.lesson').textContent = keepWhole(lessonFrom(result, rule, finished));
     const style = document.createElement('p');
-    style.textContent =
+    style.textContent = keepWhole(
       `Your style, measured from this game: ${styleOf(rule)}. Over ${before.games} past days it averages ${signed(Math.round(before.average))} a game, ` +
-      `give or take ${money(Math.round(before.luck))} of luck, and its worst day is ${signed(before.worst)}.`;
+      `give or take ${money(Math.round(before.luck))} of luck, and its worst day is ${signed(before.worst)}.`,
+    );
     find('.account').append(style);
   }
 
   function explain(profit) {
     const { gap, move, informed } = accountOf(game);
     const row = (name, cents) => `<div><dt>${name}</dt><dd class="${colorOf(cents)}">${signed(cents)}</dd></div>`;
-    find('.account').innerHTML = `
+    find('.account').innerHTML = keepWhole(`
       <h2>Where the money came from</h2>
       <dl class="figures">${row('Earned by your gap', gap)}${row('Prices moving while you held contracts', move)}${row('Your profit', profit)}</dl>
-      <p>${informed.trades ? `Better-informed visitors made ${informed.trades} of your trades, and those came to ${signed(informed.gain)}.` : 'No better-informed visitor traded with you.'}</p>`;
+      <p>${informed.trades ? `Better-informed visitors made ${informed.trades} of your trades, and those came to ${signed(informed.gain)}.` : 'No better-informed visitor traded with you.'}</p>`);
   }
 
   // --- Who plays ---

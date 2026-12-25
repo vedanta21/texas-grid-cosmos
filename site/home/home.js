@@ -1,7 +1,7 @@
 // The home page: what this is, how the bot does, and the ways in. Behind the words,
 // Texas hangs in space as a constellation of its 8 zones at this hour's real prices.
 
-import { loadBot } from '../js/data.js';
+import { keepWhole, loadBot } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
 import { loadNow } from '../js/now.js';
 import { formatPrice } from '../js/scale.js';
@@ -71,7 +71,7 @@ async function showTexas(root, signal) {
   let now = first; // what power costs right now
   function showNow() {
     texas.setPrices(now.prices);
-    root.querySelector('.caption').textContent = describeSky(now);
+    root.querySelector('.caption').textContent = keepWhole(describeSky(now));
   }
   showNow();
   window.addEventListener('newhour', async () => {

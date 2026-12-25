@@ -1,6 +1,7 @@
 // Plays a finished game back in 10 seconds: what a contract was worth, your two prices around
 // it, and the moment that made or lost the most.
 
+import { keepWhole } from '../js/data.js';
 import { expected } from '../market/day.js';
 import { knownSoFar } from './game.js';
 import { colorOf, momentOf } from './words.js';
@@ -22,7 +23,7 @@ export function playBack(chart, game, caption) {
   if (moment) {
     const amount = document.createElement('strong');
     amount.className = colorOf(moment.gain);
-    amount.textContent = moment.amount;
+    amount.textContent = keepWhole(moment.amount);
     caption.append(`${moment.text} `, amount);
   }
   chart.onDrawn(() => caption.classList.toggle('shown', mark !== null && chart.now() >= mark.at));

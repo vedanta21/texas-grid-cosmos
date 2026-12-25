@@ -1,7 +1,7 @@
 // The About section: what this is, who it helps, how the market works, and its limits.
 // It's words, plus a few numbers read from the data so they can't go out of date.
 
-import { dayOf, formatDay, loadBot, loadIndex, loadMatches } from '../js/data.js';
+import { dayOf, formatDay, keepWhole, loadBot, loadIndex, loadMatches } from '../js/data.js';
 import { loadNow } from '../js/now.js';
 import { STAR } from '../js/polaris.js';
 import { formatPrice, GAP_AT_REST, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
@@ -165,7 +165,7 @@ export async function mount(root) {
     const words = root.querySelector('.sky-words');
     words.textContent = sky();
     const { average, current } = await loadNow();
-    if (current && !signal.aborted) words.textContent = sky(` Right now it's ${formatPrice(average)}.`);
+    if (current && !signal.aborted) words.textContent = keepWhole(sky(` Right now it's ${formatPrice(average)}.`));
   }
   window.addEventListener('newhour', () => attempt(showSkyWords()), { signal });
 

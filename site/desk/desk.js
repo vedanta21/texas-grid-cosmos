@@ -3,7 +3,7 @@
 // engine.js decides what happens, chart.js draws it, and this file runs the clock between
 // them. Nothing on this page looks further ahead than whatIsKnown() does.
 
-import { formatDay, loadDesk, loadDeskDay, loadIndex } from '../js/data.js';
+import { formatDay, keepWhole, loadDesk, loadDeskDay, loadIndex } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { closePopover, openPopover } from '../js/popovers.js';
@@ -101,8 +101,9 @@ export async function mount(root) {
   root.dataset.stage = 'loading';
   const find = (selector) => root.querySelector(selector);
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
-  const write = (selector, text) => {
+  const write = (selector, words) => {
     const element = find(selector);
+    const text = keepWhole(words);
     if (element.textContent !== text) element.textContent = text;
   };
 
@@ -347,7 +348,7 @@ export async function mount(root) {
     find('.orders').replaceChildren(...orders.map((order) => {
       const row = document.createElement('li');
       const text = document.createElement('span');
-      text.textContent = orderText(order);
+      text.textContent = keepWhole(orderText(order));
       row.append(text);
       if (order.role !== 'forced') {
         const button = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Cancel', ariaLabel: `Cancel: ${orderText(order)}` });
