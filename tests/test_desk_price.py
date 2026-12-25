@@ -5,13 +5,16 @@ import pandas as pd
 import pytest
 
 import desk_price
-from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, add_fair_price, clock_results, habit_results, load_rows, quarter_rows, recent_miss, share_to_come
+from desk_price import (
+    AT_OPEN, FIRST_DAY, LAST_DAY, MOST_MOVE, STOP_SLIP, add_fair_price, clock_results, habit_results, load_rows, next_hour, quarter_rows, recent_miss,
+    share_to_come, still_to_follow, stop_slip,
+)
 from prices import PRICES_FILE, QUARTERS_FILE, TEXAS_TIME
 
 ZONES = ["LZ_HOUSTON", "LZ_WEST"]
 
 
-def made_up(first="2025-01-01", last="2025-04-10", noise=8, seed=0):
+def made_up(first="2025-01-01", last="2025-04-24", noise=8, seed=0):
     """The auction's hourly prices and the real ones every 15 minutes, for two zones."""
     random = np.random.default_rng(seed)
     hours = pd.date_range(first, last, freq="h", tz=TEXAS_TIME, inclusive="left")
@@ -29,21 +32,25 @@ def spoil(table, column, rows, value=9e5):
     return table
 
 
-def fair(prices, quarters, first="2025-03-03"):
-    rows = add_fair_price(quarter_rows(prices, quarters), pd.Timestamp(first), pd.Timestamp("2025-04-08"))
-    return rows.set_index(["Interval Start", "Location"])["Fair"]
+def with_fair_price(prices, quarters):
+    """Step 1 starts on March 3. Step 2 needs 20 days of that, and step 3 needs 20 days of step 2."""
+    return add_fair_price(quarter_rows(prices, quarters), pd.Timestamp("2025-03-03"), pd.Timestamp("2025-04-22"))
 
 
-@pytest.mark.parametrize("moment", ["2025-04-03 00:00", "2025-04-03 06:15", "2025-04-03 17:45"])
+def fair(prices, quarters):
+    return with_fair_price(prices, quarters).set_index(["Interval Start", "Location"])["Fair"]
+
+
+@pytest.mark.parametrize("moment", ["2025-04-17 00:00", "2025-04-17 06:15", "2025-04-17 17:45"])
 def test_a_price_never_uses_a_quarter_that_isnt_over(moment):
     prices, quarters = made_up()
     now = pd.Timestamp(moment, tz=TEXAS_TIME)
     honest = fair(prices, quarters)
     # Ruin every real price from this moment on, and the auction's prices for later days.
-    next_days = spoil(prices, "SPP", prices["Interval Start"] >= pd.Timestamp("2025-04-04", tz=TEXAS_TIME))
+    next_days = spoil(prices, "SPP", prices["Interval Start"] >= pd.Timestamp("2025-04-18", tz=TEXAS_TIME))
     ruined = fair(next_days, spoil(quarters, "Real Time", quarters["Interval Start"] >= now))
     known = honest.index.get_level_values(0) <= now
-    assert honest[known].notna().sum() > 1000
+    assert honest[known].notna().sum() > 500
     pd.testing.assert_series_equal(ruined[known], honest[known])
     # And the quarter that just ended does count.
     earlier = fair(prices, spoil(quarters, "Real Time", quarters["Interval Start"] == now - pd.Timedelta(minutes=15)))
@@ -51,8 +58,7 @@ def test_a_price_never_uses_a_quarter_that_isnt_over(moment):
 
 
 def test_without_surprises_the_fair_price_is_the_simple_one():
-    prices, quarters = made_up(noise=0)
-    rows = add_fair_price(quarter_rows(prices, quarters), pd.Timestamp("2025-03-10"), pd.Timestamp("2025-04-08"))
+    rows = with_fair_price(*made_up(noise=0))
     rows = rows[rows["Fair"].notna()]
     assert len(rows) and np.allclose(rows["Fair"], rows["Settle"]) and np.allclose(rows["Simple"], rows["Settle"])
 
@@ -91,6 +97,33 @@ def test_the_recent_miss_comes_from_the_same_time_of_day(first, last, days):
     assert rows["Day"].nunique() == days and np.allclose(miss[ready], time[ready]) and miss[~ready].isna().all()
 
 
+def test_the_third_step_finds_what_usually_still_follows():
+    # Every move is half the one before, plus chance. So after a move, 1/2 + 1/4 + 1/8 + 1/16 of it still comes within the hour.
+    rows = quarter_rows(*made_up("2025-06-01", "2025-08-01"))
+    random = np.random.default_rng(1)
+    level = pd.Series(random.normal(0, 0.03, len(rows)), index=rows.index).groupby([rows["Location"], rows["Day"]])
+    level = level.transform(lambda chance: chance.ewm(alpha=0.5, adjust=False).mean().cumsum())
+    rows["Settle"] = (level * rows["Size"]).groupby([rows["Location"], rows["Day"]]).transform("last")
+    price = level * rows["Size"]
+    more = still_to_follow(rows, price) / rows["Size"]
+    assert rows.loc[more.notna(), "Day"].min() == pd.Timestamp("2025-06-23")  # the first Monday with 20 days before it
+    ready = more.notna() & rows["Left"].between(8, AT_OPEN)
+    moved = level.groupby([rows["Location"], rows["Day"]]).diff()[ready]
+    assert np.polyfit(moved, more[ready], 1)[0] == pytest.approx(15 / 16, abs=0.1)
+    # Add it, and a move no longer says anything about the next hour.
+    rows["Price"], rows["Better"] = price, price + more * rows["Size"]
+    (before, luck), (after, luck_after) = (next_hour(rows[more.notna()], column) for column in ["Price", "Better"])
+    assert before > 3 * luck and abs(after) < luck_after
+
+
+def test_a_big_move_counts_as_no_more_than_the_most():
+    rows = quarter_rows(*made_up("2025-06-01", "2025-07-15"))
+    level = pd.Series(np.random.default_rng(2).normal(0, 0.01, len(rows)), index=rows.index).groupby([rows["Location"], rows["Day"]]).cumsum()
+    late = (rows["Day"] == pd.Timestamp("2025-07-10")) & (rows["Left"] <= 40)
+    adds = [still_to_follow(rows, (level + late * jump) * rows["Size"])[late & (rows["Left"] == 40)] for jump in (MOST_MOVE + 0.1, 5)]
+    assert adds[0].abs().min() > 0 and np.allclose(*adds)
+
+
 def test_what_always_buying_earns_by_hand():
     prices, quarters = made_up("2025-06-01", "2025-06-02")
     rows = quarter_rows(prices, quarters).assign(Price=25.0, Settle=27.0, Size=30.0)
@@ -105,6 +138,15 @@ def test_what_always_buying_earns_by_hand():
     assert clock["short from 9:00 to 10:00"] == pytest.approx(-2 * 29.5)  # the gap, the rounding and the fee, twice
 
 
+def test_how_far_past_its_price_a_stop_trades_by_hand():
+    rows = quarter_rows(*made_up("2025-06-01", "2025-06-02")).assign(Size=30.0, Fair=30.0)
+    rows.loc[rows["Left"].between(20, 40), "Fair"] = 27.0  # down 10%, or 4% past a stop 6% below
+    rows.loc[rows["Left"] < 20, "Fair"] = 33.0  # and then up 10%, 4% past the one above
+    # The gap is 0.6% wide then. Only the first time counts, and a day without a stop doesn't.
+    assert stop_slip(rows) == pytest.approx(0.04 + 0.006)
+    assert stop_slip(rows.assign(Fair=rows["Fair"].where(rows["Location"] == "LZ_WEST", 30.0))) == pytest.approx(0.046)
+
+
 @pytest.mark.skipif(not (PRICES_FILE.exists() and QUARTERS_FILE.exists()), reason="needs the downloaded prices")
 def test_no_simple_habit_earns_money_on_the_fair_price():
     rows = add_fair_price(load_rows())
@@ -115,7 +157,13 @@ def test_no_simple_habit_earns_money_on_the_fair_price():
     # The two problems of the simple price: following it pays, and so does always selling.
     simple = habit_results(practice, "Simple")["after costs"]
     assert simple["follow every hour"] > 300 and simple["always short"] > 0
+    more, luck = next_hour(practice, "Simple")
+    assert more > 4 * luck
     # On the fair price every one of them loses, and no hour of the day is worth more than luck.
     assert (habit_results(practice, "Fair")["after costs"] < 0).all()
     clock = clock_results(practice, "Fair")
     assert (clock["after costs"] <= clock["luck"]).all()
+    more, luck = next_hour(practice, "Fair")
+    assert abs(more) < luck
+    # The ticket's planned loss counts how far past its price a stop traded on the days before.
+    assert stop_slip(rows[rows["Fair"].notna() & (rows["Day"] < FIRST_DAY)]) == pytest.approx(STOP_SLIP, abs=0.005)

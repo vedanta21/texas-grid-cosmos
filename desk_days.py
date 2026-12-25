@@ -27,7 +27,7 @@ because the real number for a day would tell you its date.
 import numpy as np
 import pandas as pd
 
-from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, ONE_DAY, add_fair_price, half_gap, load_rows
+from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, ONE_DAY, STOP_SLIP, add_fair_price, half_gap, load_rows
 from export_bot_data import SCHEMA_VERSION
 from places import CITIES, WIND_AREAS
 from play_days import SEED, hours_in, zone_of
@@ -59,6 +59,7 @@ def terms_of(size):
         "usual": round(size * 100),
         "halfGap": gap,
         "fee": 2 * gap,  # see desk_price.py for why it's twice as much
+        "slip": round(STOP_SLIP * size * 100),  # how far past its price a stop-loss usually trades
         "margin": max(50 * round(MARGIN * size * CONTRACT / 50), SMALLEST_MARGIN),
     }
 

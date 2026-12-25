@@ -11,7 +11,7 @@ export const PAGE = /* html */ `
       <h1>Can you ${OUT_PREDICT} the Texas power grid?</h1>
       <p class="lede">
         Electricity in Texas gets a new price every hour. A bot predicts tomorrow's prices. See how it
-        does, then try to beat it.
+        does, then trade a real day yourself.
       </p>
       <dl class="figures">
         <div><dt>${STAR}The bot's average miss</dt><dd class="bot-miss">&nbsp;</dd></div>
@@ -20,7 +20,7 @@ export const PAGE = /* html */ `
       </dl>
       <p class="tested small">&nbsp;</p>
       <div class="ways">
-        <a class="action" href="#/play/trade">Play a day</a>
+        <a class="action" href="#/play/desk">Trade a day</a>
         <a class="quiet" href="#/bot">Meet the bot</a>
         <button class="quiet new-here" type="button">New here?</button>
       </div>
@@ -54,8 +54,13 @@ export const PAGE = /* html */ `
     <h2>What you can do here</h2>
     <ul>
       <li>
-        <h3>Trade</h3>
-        <p>Buy low and sell high on a hidden day as it plays out, against Polaris and two other rivals.</p>
+        <h3>The Desk</h3>
+        <p>Trade with $10,000 of play money while a real, hidden Texas power day plays again.</p>
+        <a href="#/play/desk">Trade a day</a>
+      </li>
+      <li>
+        <h3>Make a Market</h3>
+        <p>Post a price to buy at and one to sell at, all day long, against Polaris and two other rivals.</p>
         <a href="#/play/trade">Play a day</a>
       </li>
       <li>

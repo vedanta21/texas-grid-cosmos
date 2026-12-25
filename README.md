@@ -25,6 +25,7 @@ python3 -m venv .venv
 .venv/bin/python download_weather.py
 .venv/bin/python download_grid.py
 .venv/bin/python download_realtime.py
+.venv/bin/python download_power.py
 .venv/bin/python inputs.py
 .venv/bin/python choose_settings.py
 .venv/bin/python bot_report.py
@@ -33,6 +34,8 @@ python3 -m venv .venv
 .venv/bin/python spikes.py
 .venv/bin/python gap.py
 .venv/bin/python realtime.py
+.venv/bin/python desk_price.py
+.venv/bin/python playbook.py
 .venv/bin/python paper_trader.py
 .venv/bin/python games.py
 .venv/bin/python -m pytest
@@ -69,6 +72,10 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
   shows what its forecasts are worth to a battery, and how West Texas and Houston swap places
   every day.
 - **Play** holds the games. They use real past days and play money.
+  - **The Desk** replays a real, hidden power day on a trading screen, from 6 AM to midnight.
+    A contract pays one zone's average real-time price for that day. You start with $10,000 of
+    play money, and buy, sell or short with market, limit and stop orders. At midnight you see
+    the date, and the one trade that mattered most.
   - **Trade** gives you a hidden day in one zone. A contract pays that day's average real-time
     price. Before every 3 hours you post a price to buy at and a price to sell at, and so do up
     to three rivals. **Daily** is the same day for everyone, once a day, and **Spread** trades
@@ -97,7 +104,8 @@ newer than the page. Add `--phone` to open the site on a phone on the same Wi-Fi
 The site is plain HTML, CSS and JavaScript in `site/`, with nothing to build. Each tab
 has its own folder, and its code loads only when you open it. `site/sky/` draws the sky,
 `site/texas/` draws the 3D Texas that Home and Cosmos share, `site/market/` holds the rules
-that every trading game shares, and `site/tokens.css` holds every color, size and sky setting.
+that every trading game but the Desk shares, and `site/tokens.css` holds every color, size and
+sky setting. The Desk has rules of its own, in `site/desk/engine.js`.
 Its tests need [Node](https://nodejs.org):
 
 ```
@@ -127,7 +135,8 @@ archive that needs an account, so don't delete `data/grid_forecasts.csv`.
 
 What Texas really used, and what wind and sun really gave, are ERCOT's own hourly readings,
 from the [U.S. Energy Information Administration](https://www.eia.gov/electricity/gridmonitor/)
-(December 2026). Only `trial.py` uses them, and only when they're at least five days old. The
+(December 2026). `trial.py` learns from them, and only when they're at least five days old. The
+Desk shows them too, after each hour ends, and says they were published the next morning. The
 same files hold a "day-ahead" demand forecast, and nothing here uses it: on the three days
 checked, it was the one ERCOT put out at 2:30 PM, after the auction had closed.
 
@@ -135,8 +144,10 @@ Map lines come from the US Census Bureau's 2025
 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html).
 The site is drawn with [Three.js](https://threejs.org) 0.187.0 (MIT) and set in
 [Overpass](https://github.com/RedHatOfficial/Overpass) and
-[Libre Caslon Display](https://github.com/impallari/Libre-Caslon-Display) (both OFL). All
-three are saved in `site/` with their licenses.
+[Libre Caslon Display](https://github.com/impallari/Libre-Caslon-Display) (both OFL). The
+Desk's chart is drawn with [TradingView](https://www.tradingview.com/)'s
+[Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.4.0 (Apache 2.0).
+All four are saved in `site/` with their licenses.
 
 ### Take the numbers
 
@@ -256,6 +267,69 @@ set aside.
 - Nine days of one storm made 54% of the money. On January 26 the auction averaged $718, real
   time came in at $161, and that one day made $13,357.
 - Its worst drop was $12,815, from August 18, 2024 to February 19, 2025, with or without the storm.
+
+### The Desk
+
+The Desk replays 363 days from December 24, 2024 to December 23, 2025, each in one zone. The
+year after that stays out of it. One contract pays the zone's average real-time price for the
+day, on 100 megawatt-hours. The price on the screen is an estimate of that average: the
+15-minute prices so far, and a guess for the rest.
+
+The simple guess is the auction's price, and it isn't fair to trade. When power turns out dearer
+than the auction said, it usually stays dearer for a while. So 87% of the simple price's moves
+go the same way as the one before, and following them is free money. It also ends lower than it
+was at 6 AM on 65% of days, which helps anyone who sells. `desk_price.py` corrects both with
+what earlier days teach: how the newest surprises usually go on, how far off the price has been
+at this time of day over the last 60 days, and how much of its last move usually still follows.
+After a move of 3% in an hour, the next hour brought 4.9% more of the same on the simple price,
+and 0.0% on the fair one (luck explains 0.3%).
+
+Each habit holds one contract at a time. The numbers are dollars a day, after costs:
+
+| Habit                   |   Simple price |     Fair price | Played on the Desk | Worst day |
+| ----------------------- | -------------: | -------------: | -----------------: | --------: |
+| Always buy              |   -143 +/- 149 |    -91 +/- 142 |        -28 +/- 234 |    -8,483 |
+| Always short            |    +29 +/- 148 |    -23 +/- 141 |        -17 +/- 157 |   -11,026 |
+| Follow every 15 minutes |   +309 +/- 122 | -2,049 +/- 173 |     -2,033 +/- 287 |   -10,418 |
+| Fade every 15 minutes   | -1,698 +/- 134 | -2,625 +/- 157 |     -2,750 +/- 157 |    -9,871 |
+| Follow every hour       |   +585 +/- 110 |   -646 +/- 123 |       -613 +/- 208 |    -4,152 |
+| Fade every hour         | -1,096 +/- 112 |   -589 +/- 123 |       -648 +/- 132 |    -9,956 |
+| Follow every 4 hours    |    +364 +/- 82 |    -110 +/- 85 |       -268 +/- 119 |    -6,736 |
+| Fade every 4 hours      |    -561 +/- 82 |    -149 +/- 81 |        -97 +/- 110 |   -10,154 |
+
+- To follow is to buy after the price rose and go short after it fell. To fade is the opposite.
+- The first two columns average all 8 zones over the whole year (`desk_price.py`). The last two
+  play each hidden day in its own zone, through the same order engine as the page
+  (`tests/test_desk_fair.mjs`).
+- Always buying and always shorting lose less than luck alone could move them. So the honest
+  claim is that neither has an edge, and not that each is sure to lose.
+- A trade costs 0.9% of the day's usual price: 0.3% is half the gap between the best buyer and
+  the best seller, and 0.6% is the fee. What you still hold at midnight pays the fee once more.
+- Waiting with a limit order saves the gap. An early version paid too much for that patience, so
+  now nobody trades further from the fair price than the fee. On 90 days, each contract caught
+  by waiting was $12 to $18 better than the fair price, and cost $22 to $23 in fees.
+- Following a move with limit orders only made $302 a day before the last correction, more than
+  luck's $209. Now it makes $29, and luck alone explains $215.
+- The "worst planned loss" on the ticket counts how far a price usually jumps past a stop-loss:
+  3.3% of the usual price, measured on 2024. In 1,845 trades that were stopped out, it planned
+  $402 on average and the real loss was $404. A third of them still lost more than planned.
+- The other traders, the order book and the volume are simulated, and the page says so. The same
+  day, seed and moves always give the same game, to the cent.
+
+The Playbook beside the chart tests five setups that traders talk about, on every earlier day in
+all 8 zones. To be shown, a setup has to earn more than luck explains over at least 30 days
+before the one you're playing. On the whole record up to December 23, 2025, none of them does
+(`playbook.py`), and the page says that instead:
+
+| Setup          | Days |         Average |  Won |   Worst |
+| -------------- | ---: | --------------: | ---: | ------: |
+| Calm wind      |   33 |     -46 +/- 770 |  39% |  -6,129 |
+| Cold snap      |   28 |  -531 +/- 1,301 |  29% | -14,638 |
+| Noon solar     |  545 |      -65 +/- 38 |  47% | -15,849 |
+| Sunset squeeze |  587 |     -58 +/- 103 |  35% | -12,718 |
+| Fading a jump  |  617 |      -57 +/- 29 |  46% | -19,192 |
+
+That's what a fair price does: what a simple rule could collect is already in it.
 
 ### The games
 

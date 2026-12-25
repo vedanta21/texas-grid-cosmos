@@ -1,0 +1,659 @@
+/* The Desk. The chart is the biggest thing on the page, and everything around it stays quiet.
+   On a laptop the conditions sit on its left and the ticket on its right. On anything narrower
+   those two become drawers, opened from a bar at the bottom. */
+
+.play:has(> .desk) {
+  --page-width: 100rem; /* on a big screen, the chart gets the extra room */
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.75rem 2rem;
+  padding-top: 0.25rem;
+  padding-bottom: 8rem; /* room for the bar */
+  font-variant-numeric: tabular-nums; /* so a price doesn't jiggle when it changes */
+}
+
+.desk[data-stage="loading"] {
+  visibility: hidden; /* until the day has loaded */
+}
+
+.desk h2 {
+  font-size: 1rem;
+}
+
+.desk [hidden] {
+  display: none !important;
+}
+
+/* --- The top: where, when, the price and the time --- */
+
+.desk .top {
+  display: grid;
+  gap: 0.5rem 2rem;
+}
+
+.desk h1 {
+  max-width: none;
+  font-family: var(--words);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+.desk .now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  line-height: 1.15;
+}
+
+.desk .now .price {
+  color: var(--starlight);
+  font-size: 2.125rem;
+  font-weight: 500;
+}
+
+.desk .hint {
+  max-width: 34rem;
+  min-height: 3.2rem; /* two lines, so the chart stays put when the words change */
+  color: var(--starlight);
+  text-wrap: pretty;
+}
+
+/* The bar at the bottom of a phone, in reach of your thumb. On a laptop only its first row
+   shows, at the top. */
+
+.desk .bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 2;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.35rem var(--side) max(0.6rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hairline);
+  background: var(--void);
+}
+
+.desk .time {
+  display: flex;
+  flex-wrap: wrap; /* for very narrow phones, and very big letters */
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  white-space: nowrap;
+}
+
+.desk .drawers {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.75rem;
+}
+
+.desk .wide {
+  display: none;
+}
+
+.desk .go {
+  min-width: 6.9rem; /* so the row stays put when the word changes */
+  padding: 0 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  background: none;
+  font-weight: 600;
+  transition: border-color var(--quick);
+}
+
+.desk .go:hover {
+  border-color: var(--starlight);
+}
+
+.desk .skip {
+  font-size: 0.9375rem;
+}
+
+.desk .speeds {
+  gap: clamp(0.35rem, 2.2vw, 1rem);
+}
+
+/* A few choices in a row, like the speeds */
+.desk :is(.speeds, .candles, .types) {
+  display: flex;
+}
+
+.desk :is(.candles, .types) {
+  gap: 1rem;
+}
+
+.desk :is(.speeds, .candles, .types) button {
+  min-width: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  transition: color var(--quick);
+}
+
+.desk :is(.speeds, .candles, .types) button:hover {
+  color: var(--starlight);
+}
+
+.desk :is(.speeds, .candles, .types) button[aria-pressed="true"] {
+  color: var(--starlight);
+  font-weight: 600;
+  text-decoration: underline var(--muted) 1px;
+  text-underline-offset: 0.4em;
+}
+
+/* --- The chart, and your account under it --- */
+
+.desk .middle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.desk .over-chart {
+  display: contents; /* on a phone, the line about real prices goes under the chart */
+}
+
+.desk .truth {
+  order: 1;
+}
+
+.desk :is(.chart, .truth, .account) {
+  grid-column: 1 / -1;
+}
+
+.desk .chart {
+  position: relative;
+  height: clamp(15rem, calc(100svh - 35.5rem), 30rem);
+}
+
+.desk .account {
+  order: 2;
+  margin-top: 0.75rem;
+}
+
+.desk .account dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 1.5rem;
+}
+
+.desk .account dt,
+.desk .ticket dt {
+  color: var(--muted);
+  font-size: var(--small-size);
+}
+
+.desk .account dd {
+  color: var(--starlight);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.desk .account dd.up,
+.desk .now .up {
+  color: var(--up);
+}
+
+.desk .account dd.down,
+.desk .now .down {
+  color: var(--down);
+}
+
+.desk .holding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  min-height: 2.75rem;
+}
+
+.desk .about-margin {
+  max-width: 40rem;
+}
+
+.desk .orders {
+  padding: 0;
+  list-style: none;
+}
+
+.desk .orders li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--hairline);
+}
+
+/* --- The ticket --- */
+
+.desk .ticket form {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.desk .sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+/* Red sells and green buys. Each one says so too. */
+.desk [data-side="sell"] {
+  --side-color: var(--down);
+  --side-deep: var(--crimson-deep);
+}
+
+.desk [data-side="buy"] {
+  --side-color: var(--up);
+  --side-deep: var(--emerald-deep);
+}
+
+.desk :is(.sides, .drawers) button[data-side] {
+  min-height: 3rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: none;
+  color: var(--side-color);
+  font-weight: 600;
+  text-shadow: none;
+  transition: border-color var(--quick), background-color var(--quick);
+}
+
+.desk .sides button[aria-pressed="true"],
+.desk .drawers button[data-side] {
+  border-color: var(--side-color);
+  background: var(--side-deep);
+}
+
+.desk .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  color: var(--text);
+}
+
+.desk .line > label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+}
+
+.desk .line input:not([type="checkbox"]) {
+  width: 6.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: var(--void);
+  text-align: right;
+  text-shadow: none;
+}
+
+.desk .line input:not([type="checkbox"]):hover {
+  border-color: var(--muted);
+}
+
+.desk .exit .small {
+  display: block;
+  line-height: 1.2;
+}
+
+.desk .line input:disabled {
+  color: var(--muted);
+}
+
+.desk .line input[type="checkbox"] {
+  width: 1.1rem;
+  min-height: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--starlight);
+}
+
+.desk .stepper {
+  display: flex;
+  align-items: center;
+}
+
+.desk .stepper button {
+  width: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 1.25rem;
+}
+
+.desk .stepper input:not([type="checkbox"]) {
+  width: 3.5rem;
+  text-align: center;
+}
+
+.desk .ticket dl {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.desk .ticket dl div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.desk .ticket dd {
+  color: var(--starlight);
+}
+
+.desk .ticket .action {
+  justify-content: center;
+}
+
+.desk .ticket .action:not(:disabled) {
+  background: var(--side-color);
+}
+
+.desk .why {
+  min-height: 1.4rem;
+  color: var(--starlight);
+}
+
+/* --- The order book: a bar behind each row shows how much waits there --- */
+
+.desk .book table {
+  margin-top: 0.35rem;
+  font-size: 0.9375rem;
+}
+
+.desk .book td {
+  padding: 0.12rem 0.5rem 0.08rem;
+  border: 0;
+}
+
+.desk .book tr:is(.sell, .buy) {
+  background: linear-gradient(to left, var(--side-deep) calc(var(--share) * 100%), transparent 0);
+}
+
+.desk .book .sell {
+  --side-deep: var(--crimson-deep);
+}
+
+.desk .book .buy {
+  --side-deep: var(--emerald-deep);
+}
+
+.desk .book .sell td:first-child {
+  color: var(--down);
+}
+
+.desk .book .buy td:first-child {
+  color: var(--up);
+}
+
+.desk .book .gap td {
+  color: var(--muted);
+  font-size: var(--small-size);
+}
+
+/* --- The conditions --- */
+
+.desk .conditions section + section {
+  margin-top: 0.9rem;
+}
+
+.desk .conditions {
+  line-height: 1.4;
+}
+
+.desk .fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  align-items: end;
+  gap: 0 0.75rem;
+  padding: 0.25rem 0;
+  line-height: 1.35;
+}
+
+.desk .fact svg {
+  grid-area: 1 / 2;
+  width: 100%;
+  height: 1.5rem;
+  overflow: visible;
+}
+
+.desk .fact .value {
+  grid-column: 1 / -1;
+}
+
+.desk .fact path {
+  fill: none;
+  stroke: var(--starlight);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.desk .fact .usual {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.desk .fact circle {
+  fill: var(--starlight);
+}
+
+/* --- The end --- */
+
+.desk .ending > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.desk .ending .mattered {
+  color: var(--starlight);
+}
+
+.desk .ending .lesson {
+  margin-top: 0.75rem;
+}
+
+.desk[data-stage="over"] h1 {
+  font-family: var(--titles);
+  font-size: 2.5rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.desk[data-stage="over"] :is(.now, .ticket, .book, .conditions, .bar, .holding, .about-margin, .during),
+.desk:not([data-stage="over"]) .after {
+  display: none !important;
+}
+
+/* --- Narrow screens: the ticket and the conditions are drawers --- */
+
+.desk .shut {
+  position: absolute;
+  top: 1rem;
+  right: var(--side);
+}
+
+.desk .ticket .shut {
+  top: 4.25rem; /* across from Market, Limit and Stop */
+}
+
+@media (max-width: 1079px) {
+  .desk [popover]:is(:popover-open, .open) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 4;
+    width: 100%;
+    max-width: none;
+    max-height: 86svh;
+    padding: 1rem var(--side) max(1rem, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    background: var(--raised);
+    color: inherit;
+  }
+
+  .desk [popover]::backdrop {
+    background: rgb(3 3 5 / 0.6);
+  }
+
+  .desk .conditions .hour {
+    padding-right: 4.5rem; /* room for Close */
+  }
+}
+
+/* A tablet, or a phone held sideways, has room for the bar in one row and the account in another.
+   The chart gets the height they save. */
+@media (min-width: 780px) and (max-width: 1079px) {
+  .desk .chart {
+    height: clamp(15rem, calc(100svh - 29.5rem), 40rem);
+  }
+
+  .desk .account dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .desk .bar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .desk .time {
+    gap: 0 1.25rem;
+  }
+
+  .desk {
+    padding-bottom: 5rem;
+  }
+}
+
+/* --- A laptop --- */
+
+@media (min-width: 1080px) {
+  .desk {
+    grid-template: "top top top" auto "conditions middle side" auto / 15rem minmax(0, 1fr) 16.5rem;
+    padding-bottom: 2rem;
+  }
+
+  .desk .top {
+    grid-area: top;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding-right: 32rem; /* room for the bar */
+  }
+
+  .desk .bar {
+    position: static;
+    grid-area: top;
+    align-self: center;
+    justify-self: end;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .desk .time {
+    gap: 0 1.25rem;
+  }
+
+  .desk .go {
+    min-width: 8.25rem;
+    padding: 0 1.1rem;
+  }
+
+  .desk .wide {
+    display: inline;
+  }
+
+  .desk :is(.narrow, .drawers, .shut) {
+    display: none;
+  }
+
+  .desk .middle {
+    display: block;
+    grid-area: middle;
+  }
+
+  .desk .over-chart {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .desk .side {
+    grid-area: side;
+  }
+
+  .desk .chart {
+    height: clamp(17rem, calc(100svh - 22.5rem), 44rem);
+  }
+
+  .desk .account dl {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+  }
+
+  /* They're part of the page here, so they never close. */
+  .desk :is(.conditions, .ticket)[popover] {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .desk .conditions {
+    grid-area: conditions;
+  }
+
+  .desk .hint {
+    min-height: 0;
+  }
+
+  .desk .book {
+    margin-top: 0.5rem;
+  }
+
+  /* With the panels gone, the chart gets their room. */
+  .desk[data-stage="over"] {
+    grid-template: "top top" auto "middle side" auto / minmax(0, 1fr) 20rem;
+  }
+
+  .desk[data-stage="over"] .top {
+    grid-template-columns: minmax(0, 1fr);
+    padding-right: 0;
+  }
+}
+
+/* --- A big screen --- */
+
+@media (min-width: 1500px) {
+  .desk:not([data-stage="over"]) {
+    grid-template-columns: 18rem minmax(0, 1fr) 18rem;
+  }
+}

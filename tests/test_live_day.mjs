@@ -14,6 +14,7 @@ import { squeeze } from '../site/js/scale.js';
 import { realAverage, whatIsKnown } from '../site/market/day.js';
 import { addUpEveryone, HIGHEST, LIMIT, LOWEST } from '../site/market/market.js';
 import { TABLE, YOU } from '../site/market/year.js';
+import { TRUTH } from '../site/play/truth.js';
 import { LABELS, roundPrices } from '../site/trade/chart.js';
 import { cardOf, challengeOf, keepTry, keptTry, numberOf, todayInTexas } from '../site/trade/daily.js';
 import {
@@ -195,6 +196,7 @@ test('at most 25 words come before your first move', () => {
     for (const isDaily of [false, true]) {
       const lines = [...openingLines(place, isDaily), ...Object.values(LABELS), TIP];
       assert.ok(wordsIn(lines) <= 25, `${wordsIn(lines)} words: ${lines.join(' / ')}`);
+      assert.ok(wordsIn([...lines, TRUTH]) <= 30); // the small line that both games always show
     }
   }
 });

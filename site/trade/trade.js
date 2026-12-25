@@ -13,6 +13,7 @@ import { keepLastGame } from '../market/last_game.js';
 import { RIVALS } from '../market/rules.js';
 import { measureStyle } from '../market/style.js';
 import { TABLE, YOU } from '../market/year.js';
+import { TRUTH } from '../play/truth.js';
 import { breathe } from '../sky/sky.js';
 import { createChart } from './chart.js';
 import { cardOf, challengeOf, keepTry, keptTry, todayInTexas } from './daily.js';
@@ -51,6 +52,7 @@ const PAGE = /* html */ `
     </div>
     <ol class="players" aria-label="Everyone at the table, best first"></ol>
   </div>
+  <p class="truth small">${TRUTH}</p>
   <details class="more">
     <summary>More</summary>
     <div class="account"></div>

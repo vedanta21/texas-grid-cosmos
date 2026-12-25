@@ -1,0 +1,207 @@
+/* The Desk's chart. The page decides how big its box is. */
+
+.desk-chart {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 15rem;
+}
+
+/* One quiet line about the candle you're pointing at, or about the newest one. What doesn't fit
+   would start a second line, which is hidden. */
+.desk-chart .reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  height: 1.75rem;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--small-size);
+  line-height: 1.25rem;
+  color: var(--muted);
+}
+
+.desk-chart .reading b {
+  font-weight: 400;
+  color: var(--text);
+}
+
+.desk-chart[data-narrow] .reading {
+  column-gap: 0.6rem;
+}
+
+.desk-chart .plot {
+  position: relative;
+}
+
+.desk-chart .drawing {
+  position: absolute;
+  inset: 0;
+  isolation: isolate; /* so nothing the library draws can cover a tag */
+}
+
+/* The library puts its canvases in a table, and the site draws a line under every row of a table. */
+.desk-chart .drawing td {
+  border: 0;
+}
+
+/* As big as the picture without its two axes */
+.desk-chart .over {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.desk-chart .tags {
+  position: absolute;
+  inset: 0;
+}
+
+.desk-chart .over button {
+  pointer-events: auto;
+}
+
+.desk-chart .back {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--void);
+  font-size: var(--small-size);
+}
+
+.desk-chart .back[hidden] {
+  display: none;
+}
+
+/* --- Tags --- */
+
+.desk-chart .tag {
+  --line: var(--starlight);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 3px;
+  background: var(--void);
+  color: var(--starlight);
+  font-size: var(--small-size);
+  line-height: 1.125rem;
+  white-space: nowrap;
+  user-select: none;
+  touch-action: none; /* a finger on a tag moves the tag. Anywhere else it scrolls the page. */
+}
+
+/* A new tag gets its place when the chart is painted. It stays hidden until then. */
+.desk-chart .tag:not([style]) {
+  visibility: hidden;
+}
+
+.desk-chart :is(.take, .limit.buy, .stop.buy) {
+  --line: var(--up);
+}
+
+.desk-chart :is(.loss, .limit.sell, .stop.sell) {
+  --line: var(--down);
+}
+
+.desk-chart .tag button {
+  position: relative;
+  min-height: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: none;
+}
+
+.desk-chart .tag :is(.hold, p) {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+}
+
+.desk-chart .hold:enabled {
+  cursor: ns-resize;
+}
+
+.desk-chart .tag b {
+  color: var(--line);
+  font-weight: 400;
+}
+
+.desk-chart .tag .amount:empty {
+  display: none;
+}
+
+.desk-chart .ghost {
+  border-style: dashed;
+}
+
+.desk-chart .tag .cancel {
+  min-width: 1.75rem;
+  padding: 0;
+  color: var(--muted);
+}
+
+.desk-chart .tag .cancel:hover {
+  color: var(--starlight);
+}
+
+.desk-chart .cancel[hidden] {
+  display: none;
+}
+
+/* The arrow on a tag whose line is above or below the prices you see */
+.desk-chart .tag i {
+  display: none;
+  width: 9px;
+  height: 7px;
+  background: var(--line);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.desk-chart :is([data-way="above"], [data-way="below"]) i {
+  display: block;
+}
+
+.desk-chart [data-way="below"] i {
+  transform: rotate(180deg);
+}
+
+.desk-chart[data-narrow] .tag :is(.hold, p) {
+  padding-inline: 0.35rem;
+}
+
+/* A phone has no room for more than a tag's name. While it moves, its price matters most. */
+.desk-chart[data-narrow] .tag .amount,
+.desk-chart[data-narrow] .tag:not([data-moving], .ghost) b {
+  display: none;
+}
+
+/* A finger needs more room than a mouse. It can also hit the gap between two tags. */
+@media (pointer: coarse) {
+  .desk-chart .tag button {
+    min-height: 1.75rem;
+  }
+
+  .desk-chart .tag .cancel {
+    min-width: 2rem;
+  }
+
+  .desk-chart .tag button::after {
+    position: absolute;
+    inset: -2px 0;
+    content: "";
+  }
+
+  .desk-chart .tag .cancel::after {
+    right: -0.5rem; /* up to the edge of the chart */
+  }
+}

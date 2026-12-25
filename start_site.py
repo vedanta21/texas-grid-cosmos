@@ -17,7 +17,7 @@ import download_texas_map
 import export_site_data
 from download_grid import GRID_FILE
 from live_record import CHANCES_FILE, LIVE_FILE, RANGES_FILE
-from prices import PRICES_FILE, REALTIME_FILE, URI_FILE, WEATHER_FILE
+from prices import POWER_FILE, PRICES_FILE, QUARTERS_FILE, REALTIME_FILE, URI_FILE, WEATHER_FILE
 
 SITE = export_site_data.SITE_DATA.parent
 SOURCES = {
@@ -25,6 +25,8 @@ SOURCES = {
     WEATHER_FILE: "download_weather.py",
     URI_FILE: "download_uri_prices.py",
     REALTIME_FILE: "download_realtime.py",
+    QUARTERS_FILE: "download_realtime.py",
+    POWER_FILE: "download_power.py",
     download_texas_map.MAP_DIR / f"{download_texas_map.STATE_FILE}.zip": "download_texas_map.py",
     download_texas_map.MAP_DIR / f"{download_texas_map.COUNTY_FILE}.zip": "download_texas_map.py",
 }
@@ -79,7 +81,7 @@ def refresh_site_data():
     watched = [*SOURCES, *SITE.parent.glob("*.py"), LIVE_FILE, RANGES_FILE, CHANCES_FILE, GRID_FILE]
     newest_source = max(path.stat().st_mtime for path in watched if path.exists())
     if not finished.exists() or finished.stat().st_mtime < newest_source:
-        print("Getting the prices and forecasts ready. This takes about 15 seconds.")
+        print("Getting the prices and forecasts ready. This takes about 30 seconds.")
         export_site_data.main()
 
 

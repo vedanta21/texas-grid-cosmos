@@ -1,6 +1,6 @@
 // The Desk has to be fair: on the practice year's real days, no simple habit may earn money on
-// average after costs, and neither may waiting for the crowd to come to you. This plays the days
-// through the real order engine, in several threads. To see the numbers, run it alone:
+// average after costs, and neither may waiting for the crowd to come to you, or following a move that
+// way. This plays the days through the real order engine, in several threads. To see the numbers, run it alone:
 // node --test tests/test_desk_fair.mjs
 
 import assert from 'node:assert/strict';
@@ -9,15 +9,24 @@ import { availableParallelism } from 'node:os';
 import { test } from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-import { clockHabits, deskDays, FOLDER, gainsOn, HABITS, playHabit, playPatient, profitOf, summary } from './desk_habits.mjs';
+import { clockHabits, deskDays, FOLDER, gainsOn, HABITS, playHabit, playPatient, playPatientFollower, profitOf, stoppedOut, summary } from './desk_habits.mjs';
 
 const skip = !existsSync(new URL('index.json', FOLDER)); // the days are exported, not part of the repo
 const PARTS = Math.min(8, Math.max(1, availableParallelism() - 2));
 const WAYS = [null, 1, 1.25, 1.5]; // how far from the fair price to wait, in halves of the gap. null is at the best price.
 
+const FOLLOWERS = {
+  'after a move of 3% in an hour': {},
+  'after a rise of 3% in an hour': { only: 1 },
+  'after a fall of 3% in an hour': { only: -1 },
+  'after every move of 15 minutes': { quarters: 1, size: 0 },
+};
+
 // Every thread plays its own share of the days, and gives back one result for each.
 const JOBS = {
   habits: (days) => days.map((day) => Object.fromEntries(Object.entries(HABITS).map(([name, wish]) => [name, profitOf(playHabit(day, wish))]))),
+  followers: (days) => days.map((day) => Object.fromEntries(Object.entries(FOLLOWERS).map(([name, way]) => [name, profitOf(playPatientFollower(day, way))]))),
+  stops: (days) => days.flatMap(stoppedOut),
   patience: (days) => days.filter(({ number }) => number % 4 === 0).map((day) => WAYS.map((far) => {
     const gains = gainsOn(day, playPatient(day, { far }));
     const total = (value) => gains.reduce((sum, { size, gain }) => sum + size * value(gain), 0);
@@ -44,6 +53,28 @@ if (isMainThread) {
     for (const name of Object.keys(days[0])) {
       const { mean, luck } = summary(days.map((results) => results[name]));
       assert.ok(mean <= luck, `${name} earns ${mean.toFixed(0)} a day, and luck explains ${luck.toFixed(0)}`);
+    }
+  });
+
+  // A round trip with patient orders costs very little. So if a move said anything about the next hour,
+  // this is who would earn money on it.
+  test('following a move with patient orders earns no more than luck', { skip }, async (t) => {
+    const played = await everyDay('followers');
+    for (const name of Object.keys(FOLLOWERS)) {
+      const { days, mean, luck, won, worst } = summary(played.map((results) => results[name]));
+      t.diagnostic(`${name.padEnd(32)} ${mean.toFixed(0).padStart(5)} a day, luck ${luck.toFixed(0)}, won ${Math.round(won * 100)}%, worst ${worst.toFixed(0)}, ${days} days`);
+      assert.ok(days > 350 && mean <= luck, `following ${name} earns ${mean.toFixed(0)} a day, and luck explains ${luck.toFixed(0)}`);
+    }
+  });
+
+  test("the ticket's planned loss is what a stop-loss really costs on average", { skip }, async (t) => {
+    const all = await everyDay('stops');
+    for (const side of ['buy', 'sell']) {
+      const stops = all.filter((stop) => stop.side === side);
+      const [planned, lost] = ['planned', 'lost'].map((name) => stops.reduce((sum, stop) => sum + stop[name], 0) / stops.length);
+      const over = stops.filter((stop) => stop.lost > stop.planned).length / stops.length;
+      t.diagnostic(`${side}: ${stops.length} stopped out, planned $${planned.toFixed(0)} and lost $${lost.toFixed(0)} on average, ${Math.round(over * 100)}% lost more than planned`);
+      assert.ok(stops.length > 500 && Math.abs(lost / planned - 1) < 0.15, `planned ${planned.toFixed(0)}, lost ${lost.toFixed(0)}`);
     }
   });
 

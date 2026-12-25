@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 
 import { TICK } from '../site/desk/crowd.js';
-import { act, accountWorth, advance, openDesk, problemWith, START, waitingOrders } from '../site/desk/engine.js';
+import { act, accountWorth, advance, openDesk, preview, priceNow, problemWith, START, waitingOrders } from '../site/desk/engine.js';
 import { minutesIn, opensAt, QUARTER, reveal, whatIsKnown } from '../site/desk/known.js';
 
 export const FOLDER = new URL('../site/data/desk/', import.meta.url);
@@ -47,6 +47,9 @@ export function playHabit(day, wish) {
   return game;
 }
 
+// A price that's some halves of the gap better for you than the fair one
+const betterBy = (far, sign, { fair, terms: { halfGap } }) => sign * Math.floor((sign * fair - far * halfGap) / TICK) * TICK;
+
 // A trader who never pays the gap: wait for others on both sides, and pull the orders just before
 // each new price. `far` is how far from the fair price to wait, in halves of the gap. Without it,
 // it's always at the best price in the book.
@@ -57,8 +60,7 @@ export function playPatient(day, { far = null, most = 3 } = {}) {
     const last = game.minute % QUARTER === QUARTER - 1;
     for (const { id } of orders) if (last || far === null) game = act(game, { do: 'cancel', id });
     for (const [side, sign] of last ? [] : [['buy', 1], ['sell', -1]]) {
-      const away = game.fair - sign * far * day.terms.halfGap;
-      const price = far === null ? game.book[side][0]?.price : sign * Math.floor((sign * away) / TICK) * TICK;
+      const price = far === null ? game.book[side][0]?.price : betterBy(far, sign, game);
       const order = { do: 'place', side, type: 'limit', size: 1, price };
       const waits = far !== null && orders.some((other) => other.side === side);
       if (!waits && sign * game.position < most && !problemWith(game, order)) game = act(game, order);
@@ -66,6 +68,48 @@ export function playPatient(day, { far = null, most = 3 } = {}) {
     game = advance(game, day, 1);
   }
   return game;
+}
+
+// A trader who follows a move without paying the gap: after a move of at least `size` (a share of the
+// usual price) in the last `quarters`, wait for one contract that way, keep it for an hour, and wait
+// again to get out. `only` is 1 for rises, -1 for falls and 0 for both.
+export function playPatientFollower(day, { quarters = 4, size = 0.03, only = 0 } = {}) {
+  let game = openDesk(day, day.number);
+  const start = whatIsKnown(day, game.minute).prices.length;
+  let want = 0;
+  let until = 0;
+  while (!game.over) {
+    for (const { id } of waitingOrders(game)) game = act(game, { do: 'cancel', id }); // the price is about to change, or just did
+    const { prices } = whatIsKnown(day, game.minute);
+    const move = prices.length - start < quarters ? 0 : prices.at(-1) - prices.at(-1 - quarters);
+    if (move && Math.abs(move) >= size * day.terms.usual && (!only || Math.sign(move) === only)) {
+      want = Math.sign(move);
+      until = game.minute + 4 * QUARTER;
+    } else if (game.minute >= until) want = 0;
+    const change = want - game.position;
+    const order = { do: 'place', side: change > 0 ? 'buy' : 'sell', type: 'limit', size: Math.abs(change), price: betterBy(1.5, Math.sign(change), game) };
+    if (change && !problemWith(game, order)) game = act(game, order);
+    game = advance(game, day, QUARTER - 1);
+    for (const { id } of waitingOrders(game)) game = act(game, { do: 'cancel', id });
+    game = advance(game, day, 1);
+  }
+  return game;
+}
+
+// One contract with the ticket's own stop-loss, 6% of the usual price away, opened at a few times of
+// the day. For each one that was stopped: the loss the ticket showed, and the real one.
+export function stoppedOut(day) {
+  const results = [];
+  for (const side of ['buy', 'sell']) {
+    for (const wait of [5, 245, 485, 725]) {
+      const game = advance(openDesk(day, day.number), day, wait);
+      const loss = TICK * Math.round((priceNow(game) - (side === 'buy' ? 1 : -1) * 0.06 * day.terms.usual) / TICK);
+      const order = { do: 'place', side, type: 'market', size: 1, loss };
+      const end = advance(act(game, order), day, minutesIn(day));
+      if (end.fills.at(-1).role === 'loss') results.push({ side, planned: preview(game, order).risk, lost: -profitOf(end) });
+    }
+  }
+  return results;
 }
 
 export const profitOf = (game) => accountWorth(game) - START;

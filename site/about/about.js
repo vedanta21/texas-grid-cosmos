@@ -135,6 +135,10 @@ const PAGE = /* html */ `
         <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">US Census Bureau</a>.
       </li>
       <li>
+        The Desk's chart: <a href="https://github.com/tradingview/lightweight-charts">TradingView Lightweight Charts™</a>.
+        Copyright © 2025 <a href="https://www.tradingview.com/">TradingView, Inc.</a>
+      </li>
+      <li>
         Drawn with <a href="https://threejs.org">Three.js</a> and set in
         <a href="https://github.com/RedHatOfficial/Overpass">Overpass</a> and
         <a href="https://github.com/impallari/Libre-Caslon-Display">Libre Caslon Display</a>.

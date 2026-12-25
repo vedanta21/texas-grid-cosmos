@@ -70,6 +70,8 @@ export const loadGrid = () => loadChecked('grid'); // ERCOT's own forecast of de
 export const loadPlayDays = async () => (await loadChecked('play')).days;
 export const loadSpreadDays = async () => (await loadChecked('spread')).days;
 export const loadSealedDays = async () => (await loadChecked('sealed')).days;
+export const loadDesk = () => loadChecked('desk/index'); // how many days the Desk can replay
+export const loadDeskDay = (number) => loadChecked(`desk/${number}`);
 export const loadPaper = () => loadChecked('paper'); // selling at the auction and buying back in real time
 export const loadQuestions = async () => (await loadChecked('questions')).questions;
 

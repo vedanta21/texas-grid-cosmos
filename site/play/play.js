@@ -4,6 +4,7 @@
 // while you're in there.
 
 const PAGES = {
+  desk: { name: 'The Desk', load: () => import('../desk/desk.js') },
   trade: { name: 'Make a Market', load: () => import('../trade/trade.js') },
   lab: { name: 'Lab', load: () => import('../lab/lab.js') },
   predict: { name: 'Predict', load: () => import('../predict/predict.js') },
@@ -12,7 +13,7 @@ const PAGES = {
   paper: { name: 'Paper Trader', inside: 'lab', load: () => import('../paper/paper.js') },
 };
 
-const FIRST = 'trade';
+const FIRST = 'desk';
 
 let running = null; // the page on screen
 

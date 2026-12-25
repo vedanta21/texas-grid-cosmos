@@ -11,7 +11,7 @@ from prices import TEXAS_TIME
 from test_desk_price import made_up, spoil
 
 
-def forecasts(first="2025-01-01", last="2025-04-10", wind=20.0, low=50.0, sun=500.0):
+def forecasts(first="2025-01-01", last="2025-04-24", wind=20.0, low=50.0, sun=500.0):
     """The same weather everywhere, every day, unless a test says otherwise."""
     hours = pd.date_range(first, last, freq="h", tz=TEXAS_TIME, inclusive="left")
     places = [name for name, *_ in [*CITIES.values(), *WIND_AREAS]]
@@ -21,18 +21,18 @@ def forecasts(first="2025-01-01", last="2025-04-10", wind=20.0, low=50.0, sun=50
 
 
 def priced_rows(prices, quarters):
-    return add_fair_price(quarter_rows(prices, quarters), pd.Timestamp("2025-03-03"), pd.Timestamp("2025-04-08"))
+    return add_fair_price(quarter_rows(prices, quarters), pd.Timestamp("2025-03-03"), pd.Timestamp("2025-04-22"))
 
 
 def test_a_calm_day_is_bought_at_6_am_and_held_to_midnight():
     weather = forecasts()
-    calm = weather["Interval Start"].dt.strftime("%Y-%m-%d") == "2025-04-03"
+    calm = weather["Interval Start"].dt.strftime("%Y-%m-%d") == "2025-04-17"
     rows = priced_rows(*made_up())
     trades = find_trades(rows, spoil(weather, "Wind Speed", calm, 11.0))  # 11 is under 60% of 20
     trades = trades[trades["Setup"] == "calm"]
-    assert trades["Day"].unique().tolist() == [pd.Timestamp("2025-04-03")] and (trades["Left"] == AT_OPEN).all()
+    assert trades["Day"].unique().tolist() == [pd.Timestamp("2025-04-17")] and (trades["Left"] == AT_OPEN).all()
 
-    bought = rows[(rows["Day"] == "2025-04-03") & (rows["Left"] == AT_OPEN)].set_index("Location")
+    bought = rows[(rows["Day"] == "2025-04-17") & (rows["Left"] == AT_OPEN)].set_index("Location")
     paid = 0.015 * bought["Size"] + 0.025  # half the gap, half a step and the fee, and the fee again at midnight
     expected = 100 * (bought["Settle"] - bought["Fair"] - paid)
     assert trades.set_index("Location")["Result"].to_dict() == pytest.approx(expected.to_dict())
@@ -40,7 +40,7 @@ def test_a_calm_day_is_bought_at_6_am_and_held_to_midnight():
 
 def test_whether_a_rule_fits_never_depends_on_later_prices():
     prices, quarters = made_up(noise=120)  # so noisy that prices often jump
-    now = pd.Timestamp("2025-04-03 14:00", tz=TEXAS_TIME)
+    now = pd.Timestamp("2025-04-17 14:00", tz=TEXAS_TIME)
     weather = forecasts()
     honest = find_trades(priced_rows(prices, quarters), weather)
     ruined = find_trades(priced_rows(prices, spoil(quarters, "Real Time", quarters["Interval Start"] >= now)), weather)

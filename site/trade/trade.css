@@ -298,6 +298,15 @@
 
 /* Everything else */
 
+/* At the right end of the row that starts with More, so it takes no room of its own */
+.trade .truth {
+  justify-self: end;
+  max-width: calc(100% - 5rem);
+  height: 0;
+  text-align: right;
+  translate: 0 1.75rem;
+}
+
 .trade .more {
   max-width: 44rem;
   margin-top: 1rem;

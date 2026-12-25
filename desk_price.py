@@ -11,7 +11,7 @@ known. The simple price adds up those, and the auction's price for each one stil
 That isn't fair to trade, for two reasons. When power turns out dearer than the auction said, it
 usually stays dearer for a while. So the simple price keeps moving the same way, and following it
 is free money. It also ends lower than it began on most days, which helps anyone who sells. So the
-fair price adds what earlier days teach about the hours still to come, in two steps:
+fair price adds what earlier days teach about the hours still to come, in three steps:
 
   1. How far has power been from the auction's price just now, in the last half hour and in the
      last 6 hours? Ridge regression learned from the past year what usually follows. It has one
@@ -19,6 +19,9 @@ fair price adds what earlier days teach about the hours still to come, in two st
   2. Over the last 60 days, did the rest of the day still come out dearer or cheaper than step 1
      said at this time of day? Add that average miss. Without it, the price would drift the same
      way at the same hour every day, and a clock would be enough to earn money.
+  3. After a move, a little more of the same still followed within the hour. Ridge regression learns
+     from the past year how much, and it's added at once. Without it, anyone patient enough to
+     wait for a good price could follow a move and earn free money.
 
 What's known, and when:
   the auction's prices      about 1:30 PM the day before
@@ -46,7 +49,8 @@ FEWEST_DAYS = 60  # don't trust a model that learned from less than this
 PENALTY = 120
 WILDEST = 4  # a surprise of more than 4 times the usual price counts as 4, so one storm can't decide everything
 RECENT = 60  # days that the average miss comes from
-FEWEST_RECENT = 20
+FEWEST_RECENT = 20  # steps 2 and 3 need at least this many
+MOST_MOVE = 0.1  # a move of more than 10% of the day's usual price counts as 10%, because a big one is mostly over at once
 
 SMALLEST_SIZE = 10  # dollars. Near $0, a surprise is measured as if the usual price were this.
 CLUES = ["Newest", "Half Hour", "Six Hours"]
@@ -61,6 +65,7 @@ AT_OPEN = 18 * 4
 # but there's no gap then.
 HALF_GAP = 0.003  # of the day's usual price
 TICK = 0.05  # dollars. Prices move in steps of this size, so half the gap is at least one.
+STOP_SLIP = 0.033  # of the day's usual price: how far past its own price a stop trades (stop_slip() measures it)
 
 
 # --- One row for each zone and quarter of an hour ---
@@ -142,7 +147,8 @@ def add_fair_price(rows, first=None, last=LAST_DAY):
             expected[now.index] = predict(now[CLUES].to_numpy(), intercept, weights)
 
     learned = rows["Simple"] + expected * share_to_come(rows)
-    return rows.assign(Fair=learned + recent_miss(rows, learned) * share_to_come(rows))
+    steady = learned + recent_miss(rows, learned) * share_to_come(rows)
+    return rows.assign(Fair=steady + still_to_follow(rows, steady))
 
 
 def recent_miss(rows, learned):
@@ -152,6 +158,26 @@ def recent_miss(rows, learned):
     by_day = miss.groupby([rows["Day"], left]).mean().unstack().asfreq("D")
     before = by_day.shift(1).rolling(RECENT, min_periods=FEWEST_RECENT).mean().stack()  # shift(1): never the day itself
     return pd.Series(before.reindex(pd.MultiIndex.from_arrays([rows["Day"], left])).to_numpy(), index=rows.index)
+
+
+def still_to_follow(rows, price):
+    """How many dollars more this price usually moves in the next hour, after its last 15 minutes and its last hour."""
+    level = price / rows["Size"]
+    day = level.groupby([rows["Location"], rows["Day"]])
+    moves = pd.DataFrame({"Quarter": level - day.shift(1), "Hour": level - day.shift(4)}).fillna(0).clip(-MOST_MOVE, MOST_MOVE)
+    followed = (day.shift(-4).fillna(rows["Settle"] / rows["Size"]) - level).clip(-WILDEST, WILDEST)
+    lessons = price.notna() & (rows["Left"] <= AT_OPEN)  # only the hours when the Desk is open
+    expected = pd.Series(np.nan, index=rows.index)
+    for monday in pd.date_range(rows["Day"].min(), rows.loc[price.notna(), "Day"].max(), freq="W-MON"):
+        past = lessons & rows["Day"].between(monday - MEMORY * ONE_DAY, monday - ONE_DAY)
+        if rows.loc[past, "Day"].nunique() < FEWEST_RECENT:
+            continue
+        # The first answer is the average move whatever came before. Step 2 has taken that out already.
+        # Two clues don't need a penalty. This tiny one only avoids dividing by 0 when nothing ever moves.
+        _, weights = fit(moves[past].to_numpy(), followed[past].to_numpy(), penalty=1e-6)
+        week = rows["Day"].between(monday, monday + 6 * ONE_DAY)
+        expected[week] = moves[week].to_numpy() @ weights
+    return expected * rows["Size"]
 
 
 # --- What simple habits earn ---
@@ -232,6 +258,35 @@ def clock_results(rows, column):
     return pd.DataFrame(results).T
 
 
+def next_hour(rows, column):
+    """After a move of 3% of the usual price or more in an hour, how much more of the same does the next hour bring? In percent."""
+    rows = rows[rows["Left"] <= AT_OPEN]
+    level = rows[column] / rows["Size"]
+    day = level.groupby([rows["Location"], rows["Day"]])
+    moved = level - day.shift(4)
+    more = np.sign(moved) * (day.shift(-4).fillna(rows["Settle"] / rows["Size"]) - level) * 100
+    big = more[moved.abs() >= 0.03].groupby(rows["Day"])
+    by_day = big.sum().reindex(rows["Day"].unique(), fill_value=0)  # zones move together, so luck counts days
+    average = big.sum().sum() / big.count().sum()
+    return average, 2 * by_day.std() / np.sqrt(len(by_day)) * abs(average / by_day.mean())
+
+
+def stop_slip(rows, far=0.06):
+    """How much worse than its own price a stop trades on average, as a share of the day's usual price.
+
+    The price jumps every 15 minutes, so a stop goes off somewhere past its price, and right after a
+    jump the gap is about twice as wide. This sets a stop 6% away at 6 AM, on both sides of every day.
+    """
+    rows = rows[rows["Left"] <= AT_OPEN]
+    level = rows["Fair"] / rows["Size"]
+    moved = level - level.groupby([rows["Location"], rows["Day"]]).transform("first")
+    past = []
+    for side in (1, -1):
+        beyond = -side * moved - far
+        past.append(beyond[beyond >= 0].groupby([rows["Location"], rows["Day"]]).first())
+    return pd.concat(past).mean() + 2 * HALF_GAP
+
+
 def main():
     rows = add_fair_price(load_rows())
     practice = rows[rows["Day"].between(FIRST_DAY, LAST_DAY)]
@@ -240,11 +295,15 @@ def main():
     for column, title in {"Simple": "The simple price", "Fair": "The fair price"}.items():
         moves = practice.groupby(["Location", "Day"])[column].diff()
         again = np.sign(moves).eq(np.sign(moves.groupby([practice["Location"], practice["Day"]]).shift(1)))[moves.notna()].mean()
+        more, luck = next_hour(practice, column)
         print(f"\n{title}. It ends lower than at 6 AM on {(opening['Settle'] < opening[column]).mean():.0%} of days. A move goes the same way as the one before {again:.0%} of the time.")
+        print(f"After a move of 3% in an hour, the next hour brings {more:+.2f}% more of the same, and luck explains {luck:.2f}%.")
         print(habit_results(practice, column).to_string(float_format="{:+,.0f}".format))
         clock = clock_results(practice, column)
         print(f"Of {len(clock)} habits that only need a clock, {(clock['after costs'] > clock['luck']).sum()} earn more than luck explains.")
         print(clock.sort_values("after costs", ascending=False).head(3).to_string(float_format="{:+,.0f}".format))
+    before = rows[rows["Fair"].notna() & (rows["Day"] < FIRST_DAY)]
+    print(f"\nOn the days before the practice year, a stop traded {stop_slip(before):.1%} of the usual price past its own price on average.")
 
 
 if __name__ == "__main__":

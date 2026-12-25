@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from desk_days import check_days, make_days, terms_of
-from desk_price import FIRST_DAY, LAST_DAY, add_fair_price, quarter_rows
+from desk_price import FIRST_DAY, LAST_DAY, TICK, add_fair_price, quarter_rows
 from places import CITIES
 from play_days import zone_of
 from prices import TEXAS_TIME
@@ -15,8 +15,8 @@ from site_files import SITE_DATA
 from test_desk_price import spoil
 from test_playbook import forecasts
 
-START, END = "2025-01-01", "2025-04-10"
-DAY = pd.Timestamp("2025-04-03")
+START, END = "2025-01-01", "2025-04-24"
+DAY = pd.Timestamp("2025-04-17")
 
 
 def world(noise=8):
@@ -29,7 +29,7 @@ def world(noise=8):
     quarters["Interval Start"] += pd.to_timedelta(quarters.groupby(["Interval Start", "Location"]).cumcount() * 15, unit="min")
     quarters["Real Time"] = (quarters["SPP"] + random.normal(0, noise, len(quarters))).round(2)
     power = pd.DataFrame({"Interval Start": hours, "Demand": 50000.0, "Wind Power": 9000.0, "Solar Power": 100.0})
-    rows = add_fair_price(quarter_rows(prices, quarters[["Interval Start", "Location", "Real Time"]]), pd.Timestamp("2025-03-03"), pd.Timestamp("2025-04-08"))
+    rows = add_fair_price(quarter_rows(prices, quarters[["Interval Start", "Location", "Real Time"]]), pd.Timestamp("2025-03-03"), pd.Timestamp("2025-04-22"))
     return rows, forecasts(START, END), power
 
 
@@ -71,9 +71,15 @@ def test_whats_usual_only_comes_from_what_was_out_before_the_day():
 
 
 def test_trading_costs_follow_the_days_usual_price():
-    # At $31.42, a contract is worth $3,142. Half the gap is 0.3% of that, or 9 cents per MWh.
-    assert terms_of(31.42) == {"usual": 3142, "halfGap": 9, "fee": 18, "margin": 800}
-    assert terms_of(10) == {"usual": 1000, "halfGap": 5, "fee": 10, "margin": 250}
+    # At $31.42, a contract is worth $3,142. Half the gap is 0.3% of that, or 9 cents per MWh. A stop
+    # usually trades 3.3% past its price, or $1.04.
+    assert terms_of(31.42) == {"usual": 3142, "halfGap": 9, "fee": 18, "slip": 104, "margin": 800}
+    assert terms_of(10) == {"usual": 1000, "halfGap": 5, "fee": 10, "slip": 33, "margin": 250}
+
+
+def test_the_page_uses_the_same_price_steps():
+    crowd = (SITE_DATA.parent / "desk" / "crowd.js").read_text()
+    assert f"export const TICK = {round(TICK * 100)};" in crowd
 
 
 def test_the_checks_catch_a_broken_day():
@@ -92,6 +98,7 @@ def test_the_real_files_agree_with_make_a_market():
     assert len(list(folder.glob("*.json"))) == count + 1 and count > 350
     assert f"{FIRST_DAY:%Y-%m-%d}" <= min(names) and max(names) <= f"{LAST_DAY:%Y-%m-%d}"
     assert names != sorted(names)  # a file's number says nothing about its date
+    assert not any("tested" in day for day in days)  # how many days came before one would tell its date
     check_days(sorted(days, key=lambda day: day["day"]))
 
     # The same zone as in Make a Market, and the same real price for every hour.

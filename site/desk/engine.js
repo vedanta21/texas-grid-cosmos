@@ -21,6 +21,9 @@ import { minutesIn, opensAt, QUARTER, reveal, whatIsKnown } from './known.js';
 export const START = 10000; // dollars
 export const KEEP = 0.5; // the share of your margin that your account has to stay above
 export const MOST = 999; // contracts in one order
+// An order needs its full margin when you place it, and this share of it when it fills. By then
+// its own fees, and small moves of the price, have shrunk your account a little.
+export const AT_FILL = 0.8;
 const FAR = 0.05; // a big move, as a share of the day's usual price
 
 const OTHER = { buy: 'sell', sell: 'buy' };
@@ -120,8 +123,8 @@ export const averageEntry = ({ position, basis }) => (position ? basis / positio
 export const marginUsed = ({ position, terms }) => Math.abs(position) * terms.margin;
 
 // How many contracts your money lets you buy or sell. Getting out of what you hold is always possible.
-function moneyFor(game, side) {
-  const most = Math.max(0, Math.floor(accountWorth(game) / game.terms.margin));
+function moneyFor(game, side, share = 1) {
+  const most = Math.max(0, Math.floor(accountWorth(game) / (share * game.terms.margin)));
   return Math.max(most - SIGN[side] * game.position, -SIGN[side] * game.position, 0);
 }
 
@@ -176,15 +179,16 @@ export function ladder(game, side, steps) {
   return [...rows.values()].sort((a, b) => SIGN[side] * (b.price - a.price)).slice(0, steps);
 }
 
-// What an order would cost and risk if it filled now, or at its own price. Dollars.
+// What an order would cost if it filled now, or at its own price, and what its stop-loss would
+// usually lose. Dollars.
 export function preview(game, { side, type, size, price, loss = null }) {
-  const { fee, halfGap } = game.terms;
+  const { fee, halfGap, slip } = game.terms;
   const limit = type === 'market' ? SIGN[side] * Infinity : price;
   const { taken, gap } = type === 'stop' ? { taken: 0, gap: halfGap * size } : takeFrom(game, side, size, limit);
-  // Your exits keep their distance from the price you get. So a plan is that distance, and getting
-  // out costs half the gap and the fee again.
+  // Your exits keep their distance from the price you get. So a plan is that distance, plus how far
+  // the price usually jumps past a stop-loss, plus the fee to get out again.
   const from = type === 'market' ? priceNow(game) + (SIGN[side] * gap) / (taken || 1) : price;
-  const risk = loss === null ? null : (Math.abs(from - loss) + halfGap + 2 * fee) * size;
+  const risk = loss === null ? null : (Math.abs(from - loss) + slip + 2 * fee) * size;
   return { cost: gap + fee * size, risk };
 }
 
@@ -290,7 +294,7 @@ function trade(game, incoming, limit, onlyYours = false) {
     const other = incoming.id ? game.book[OTHER[incoming.side]][0] : best(game, OTHER[incoming.side], onlyYours);
     if (!other || SIGN[incoming.side] * (limit - other.price) < 0) return;
     const yours = [incoming, other].find(({ id }) => id);
-    const money = yours && !yours.role ? moneyFor(game, yours.side) : Infinity;
+    const money = yours && !yours.role ? moneyFor(game, yours.side, AT_FILL) : Infinity;
     if (money === 0) {
       cancelOrder(game, yours, 'money'); // there was enough when you placed it, and now there isn't
       continue;
@@ -299,7 +303,7 @@ function trade(game, incoming, limit, onlyYours = false) {
     game.volumes[game.volumes.length - 1] += size;
     game.net += SIGN[incoming.side] * size;
     for (const order of [incoming, other]) {
-      if (order.id) fill(game, order, size, other.price);
+      if (order.id) fill(game, order, size, other.price, order === other);
       else order.left -= size;
     }
     if (!other.id && other.left === 0) game.book[other.side].shift();
@@ -347,7 +351,9 @@ function matchYours(game) {
   }
 }
 
-function fill(game, order, size, price) {
+// waited: whether your order was the one waiting, so it got its own price and paid no gap
+function fill(game, order, size, price, waited) {
+  const first = order.slip === null;
   order.slip ??= order.price === null ? 0 : price - order.price;
   order.left -= size;
   if (order.left === 0) order.state = 'filled';
@@ -356,12 +362,13 @@ function fill(game, order, size, price) {
   const fee = game.terms.fee * size;
   game.cash += profit - fee;
   game.fees += fee;
-  game.fills.push({ minute: game.minute, order: order.id, side: order.side, size, price, fee, profit, role: order.role });
+  game.fills.push({ minute: game.minute, order: order.id, side: order.side, size, price, fee, profit, role: order.role, waited });
 
-  // New contracts bring their own exits, as far from the price you got as you planned. Once you're
+  // New contracts bring their own exits, as far from the price you got as you planned. The rest of
+  // the same order doesn't bring them again, because you may have moved them by then. Once you're
   // out, or on the other side, the old ones go.
   if (Math.sign(game.position) !== before) game.exits = { take: null, loss: null };
-  if (!order.role && Math.sign(game.position) === SIGN[order.side]) {
+  if (!order.role && Math.sign(game.position) === SIGN[order.side] && (first || before !== SIGN[order.side])) {
     for (const exit of ['take', 'loss']) if (order[exit] !== null) game.exits[exit] = order[exit] + order.slip;
   }
   matchExits(game);
