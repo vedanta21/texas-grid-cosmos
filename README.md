@@ -110,9 +110,9 @@ Prices from 2024 through today come from ERCOT through [gridstatus](https://gith
 and are saved in `data/`, which isn't committed. February 2021, the month of
 Winter Storm Uri, has its own file that only the map uses. The model never sees it.
 
-Real-time prices, set every 15 minutes on the day itself, come from ERCOT's yearly files,
-averaged to whole hours by `download_realtime.py`. They settle the trading games, and they show
-how close the auction came. The model never sees them either.
+Real-time prices, set every 15 minutes on the day itself, come from ERCOT's yearly files.
+`download_realtime.py` saves every one of them, and their averages for each whole hour. They
+settle the trading games, and they show how close the auction came. The model never sees them either.
 
 Forecasts of temperature, wind and sunshine for 11 places come from [Open-Meteo](https://open-meteo.com) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to Texas time.

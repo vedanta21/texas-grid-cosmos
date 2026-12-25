@@ -17,6 +17,7 @@ POWER_FILE = DATA_DIR / "power.csv"  # what Texas really used, and what wind and
 POWER_FORECASTS_FILE = DATA_DIR / "power_forecasts.csv"  # what power.py expected of them
 URI_FILE = DATA_DIR / "uri_prices.csv"  # February 2021, for the website only
 REALTIME_FILE = DATA_DIR / "realtime_prices.csv"  # for comparing only; Polaris never sees them
+QUARTERS_FILE = DATA_DIR / "realtime_quarters.csv"  # the same prices every 15 minutes, for the Desk
 FIRST_YEAR = 2024
 TEXAS_TIME = "US/Central"
 
@@ -46,6 +47,10 @@ def load_power_forecasts():
 
 def load_realtime():
     return read_with_times(REALTIME_FILE, ["Interval Start"])
+
+
+def load_quarters():
+    return read_with_times(QUARTERS_FILE, ["Interval Start"])
 
 
 @contextmanager
