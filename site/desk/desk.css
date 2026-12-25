@@ -1,6 +1,7 @@
 /* The Desk. The chart is the biggest thing on the page, and everything around it stays quiet.
    On a laptop the conditions sit on its left and the ticket on its right. On anything narrower
-   those two become drawers, opened from a bar at the bottom. */
+   those two become drawers, opened from a bar at the bottom. The widths where the layout changes
+   are in rem, so they move with the size of the letters. */
 
 .play:has(> .desk) {
   --page-width: 100rem; /* on a big screen, the chart gets the extra room */
@@ -73,6 +74,7 @@
   inset: auto 0 0;
   z-index: 2;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never wider than the phone, so its rows can wrap */
   gap: 0.25rem;
   padding: 0.35rem var(--side) max(0.6rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--hairline);
@@ -89,9 +91,13 @@
 }
 
 .desk .drawers {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.desk .drawers [data-side] {
+  flex: 1 1 0; /* the two share what Conditions leaves */
 }
 
 .desk .wide {
@@ -238,12 +244,13 @@
 
 .desk .ticket form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
 
 .desk .sides {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
@@ -278,6 +285,7 @@
 
 .desk .line {
   display: flex;
+  flex-wrap: wrap; /* for very big letters */
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -350,7 +358,9 @@
 
 .desk .ticket dl div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 0 0.75rem;
 }
 
 .desk .ticket dd {
@@ -496,7 +506,7 @@
   top: 4.25rem; /* across from Market, Limit and Stop */
 }
 
-@media (max-width: 1079px) {
+@media (max-width: 67.49rem) {
   .desk [popover]:is(:popover-open, .open) {
     position: fixed;
     inset: auto 0 0;
@@ -521,9 +531,27 @@
   }
 }
 
+/* With letters twice the usual size, the bar would cover most of a phone. So it scrolls with the page. */
+@media (max-width: 30rem) and (max-height: 30rem) {
+  .desk {
+    padding-bottom: 2rem;
+  }
+
+  .desk .bar {
+    position: static;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .desk .ticket .shut {
+    position: static;
+  }
+}
+
 /* A tablet, or a phone held sideways, has room for the bar in one row and the account in another.
    The chart gets the height they save. */
-@media (min-width: 780px) and (max-width: 1079px) {
+@media (min-width: 48.75rem) and (max-width: 67.49rem) {
   .desk .chart {
     height: clamp(15rem, calc(100svh - 29.5rem), 40rem);
   }
@@ -549,7 +577,7 @@
 
 /* --- A laptop --- */
 
-@media (min-width: 1080px) {
+@media (min-width: 67.5rem) {
   .desk {
     grid-template: "top top top" auto "conditions middle side" auto / 15rem minmax(0, 1fr) 16.5rem;
     padding-bottom: 2rem;
