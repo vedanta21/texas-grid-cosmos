@@ -14,14 +14,19 @@ is free money. It also ends lower than it began on most days, which helps anyone
 fair price adds what earlier days teach about the hours still to come, in three steps:
 
   1. How far has power been from the auction's price just now, in the last half hour and in the
-     last 6 hours? Ridge regression learned from the past year what usually follows. It has one
-     small model for each number of hours left in the day, trained again every Monday.
+     last 6 hours, and how far does a spike stick out? Ridge regression learned from the past year
+     what usually follows. It has one small model for each number of hours left in the day, trained
+     again every Monday. Each of those four surprises counts three times: by itself, times how much
+     dearer the auction expects the next 4 hours to be, and times how dear the whole day is. That's
+     because a surprise grows as the evening gets expensive and shrinks after it. And at most
+     hours, a spike lasts longer on a dear day than on a cheap one.
   2. Over the last 60 days, did the rest of the day still come out dearer or cheaper than step 1
      said at this time of day? Add that average miss. Without it, the price would drift the same
      way at the same hour every day, and a clock would be enough to earn money.
-  3. After a move, a little more of the same still followed within the hour. Ridge regression learns
-     from the past year how much, and it's added at once. Without it, anyone patient enough to
-     wait for a good price could follow a move and earn free money.
+  3. After a move, a little more of the same still followed within the hour, and part of a big jump
+     came back. Ridge regression learns from the past year how much, and it's added at once.
+     Without it, anyone patient enough to wait for a good price could follow a move, or bet
+     against a jump, and earn free money.
 
 What's known, and when:
   the auction's prices      about 1:30 PM the day before
@@ -46,15 +51,17 @@ LAST_DAY = pd.Timestamp(TEST_START) - ONE_DAY
 # Chosen on 2024 and the practice year.
 MEMORY = 365  # days to learn from
 FEWEST_DAYS = 60  # don't trust a model that learned from less than this
-PENALTY = 120
+PENALTY = 60
 WILDEST = 4  # a surprise of more than 4 times the usual price counts as 4, so one storm can't decide everything
-RECENT = 60  # days that the average miss comes from
-FEWEST_RECENT = 20  # steps 2 and 3 need at least this many
-MOST_MOVE = 0.1  # a move of more than 10% of the day's usual price counts as 10%, because a big one is mostly over at once
+RECENT = 60  # days that the average miss comes from, and that a dear day is compared with
+FEWEST_RECENT = 20  # those two and step 3 need at least this many
+BIG_MOVE = 0.03  # of the day's usual price. What the last 15 minutes moved beyond this counts apart, because part of a jump comes back
 
 SMALLEST_SIZE = 10  # dollars. Near $0, a surprise is measured as if the usual price were this.
-CLUES = ["Newest", "Half Hour", "Six Hours"]
-HALF_HOUR, SIX_HOURS = 2, 24  # in quarters of an hour
+SPIKE = 2  # a surprise of more than 2 times the usual price is a spike
+HALF_HOUR, FOUR_HOURS, SIX_HOURS = 2, 16, 24  # in quarters of an hour
+SURPRISES = ["Newest", "Half Hour", "Six Hours", "Spike"]
+CLUES = SURPRISES + [f"{name} x {known}" for known in ["Ahead", "Dear"] for name in SURPRISES]
 
 # The Desk opens at 6 AM. 18 hours are left then, even on the days when the clocks change.
 AT_OPEN = 18 * 4
@@ -65,7 +72,7 @@ AT_OPEN = 18 * 4
 # but there's no gap then.
 HALF_GAP = 0.003  # of the day's usual price
 TICK = 0.05  # dollars. Prices move in steps of this size, so half the gap is at least one.
-STOP_SLIP = 0.033  # of the day's usual price: how far past its own price a stop trades (stop_slip() measures it)
+STOP_SLIP = 0.032  # of the day's usual price: how far past its own price a stop trades (stop_slip() measures it)
 
 
 # --- One row for each zone and quarter of an hour ---
@@ -95,17 +102,41 @@ def quarter_rows(prices, quarters):
     rows["Simple"] = (rows["Known"] + rows["To Come"]) / rows["Quarters"]
     rows["Size"] = day["Auction"].transform("mean").clip(lower=SMALLEST_SIZE)
 
-    # The surprises so far. shift(1) leaves out the quarter that has only just begun.
-    surprise = np.arcsinh((rows["Real Time"] - rows["Auction"]) / rows["Size"]).groupby(rows["Location"])
+    # The surprises so far, in usual prices. shift(1) leaves out the quarter that has only just begun.
+    far = (rows["Real Time"] - rows["Auction"]) / rows["Size"]
+    surprise = np.arcsinh(far).groupby(rows["Location"])  # squeezed, so a spike can't drown out the rest
     rows["Newest"] = surprise.shift(1)
     for name, half_life in {"Half Hour": HALF_HOUR, "Six Hours": SIX_HOURS}.items():
         # An average that fades: a surprise counts half as much after each half-life.
         rows[name] = surprise.transform(lambda past: past.ewm(halflife=half_life, adjust=False).mean().shift(1))
+    # How far a spike sticks out, not squeezed. Dividing by 4 makes it about as big as the other clues.
+    rows["Spike"] = ((far - far.clip(-SPIKE, SPIKE)) / 4).groupby(rows["Location"]).shift(1)
+    for known, what in {"Ahead": dearer_ahead(rows), "Dear": dear_day(rows)}.items():
+        for name in SURPRISES:
+            rows[f"{name} x {known}"] = rows[name] * what
 
     # The answers. Only days that are over may teach with them.
     rows["Settle"] = day["Real Time"].transform("mean")
     rows["Rest"] = (rows["Settle"] - rows["Simple"]) / share_to_come(rows)
     return rows
+
+
+def dearer_ahead(rows):
+    """How much dearer the auction expects the next 4 hours to be than the 15 minutes just over, in usual prices. At most 1 either way."""
+    by_day = [rows["Location"], rows["Day"]]
+    day = rows["Auction"].groupby(by_day)
+    so_far = day.cumsum() - rows["Auction"]
+    then = so_far.groupby(by_day).shift(-FOUR_HOURS).fillna(day.transform("sum"))  # near midnight, it's what is left of the day
+    ahead = (then - so_far) / rows["Left"].clip(upper=FOUR_HOURS)
+    return ((ahead - day.shift(1).fillna(rows["Auction"])) / rows["Size"]).clip(-1, 1)
+
+
+def dear_day(rows):
+    """How dear the auction made this day, against the 60 days before it. 0 is as usual, and it's at most 1 either way."""
+    sizes = rows.groupby(["Location", "Day"])["Size"].first()
+    before = sizes.groupby("Location").transform(lambda days: days.shift(1).rolling(RECENT, min_periods=FEWEST_RECENT).mean())
+    dear = np.log(sizes / before).clip(-1, 1)  # twice as dear is 0.7, and half as dear is -0.7
+    return pd.Series(dear.reindex(pd.MultiIndex.from_frame(rows[["Location", "Day"]])).to_numpy(), index=rows.index)
 
 
 def only_whole_days(rows):
@@ -134,7 +165,8 @@ def add_fair_price(rows, first=None, last=LAST_DAY):
 
     Every price uses only what was known at its moment, and days that were already over.
     """
-    first = first or rows["Day"].min() + FEWEST_DAYS * ONE_DAY
+    # The first days have no dear or cheap days to compare with, so they can't teach.
+    first = first or rows["Day"].min() + (FEWEST_RECENT + FEWEST_DAYS) * ONE_DAY
     expected = pd.Series(np.nan, index=rows.index)
     hours_left = ((rows["Left"] - 1) // 4).clip(upper=23)
     for monday in pd.date_range(first - first.weekday() * ONE_DAY, last, freq="7D"):
@@ -164,7 +196,9 @@ def still_to_follow(rows, price):
     """How many dollars more this price usually moves in the next hour, after its last 15 minutes and its last hour."""
     level = price / rows["Size"]
     day = level.groupby([rows["Location"], rows["Day"]])
-    moves = pd.DataFrame({"Quarter": level - day.shift(1), "Hour": level - day.shift(4)}).fillna(0).clip(-MOST_MOVE, MOST_MOVE)
+    quarter, hour = ((level - day.shift(quarters)).fillna(0) for quarters in (1, 4))
+    moves = pd.DataFrame({"Quarter": quarter.clip(-BIG_MOVE, BIG_MOVE), "Hour": hour.clip(-BIG_MOVE, BIG_MOVE)})
+    moves["Jump"] = quarter - moves["Quarter"]  # what the last 15 minutes' move has beyond a big one
     followed = (day.shift(-4).fillna(rows["Settle"] / rows["Size"]) - level).clip(-WILDEST, WILDEST)
     lessons = price.notna() & (rows["Left"] <= AT_OPEN)  # only the hours when the Desk is open
     expected = pd.Series(np.nan, index=rows.index)
@@ -173,7 +207,7 @@ def still_to_follow(rows, price):
         if rows.loc[past, "Day"].nunique() < FEWEST_RECENT:
             continue
         # The first answer is the average move whatever came before. Step 2 has taken that out already.
-        # Two clues don't need a penalty. This tiny one only avoids dividing by 0 when nothing ever moves.
+        # Three clues don't need a penalty. This tiny one only avoids dividing by 0 when nothing ever moves.
         _, weights = fit(moves[past].to_numpy(), followed[past].to_numpy(), penalty=1e-6)
         week = rows["Day"].between(monday, monday + 6 * ONE_DAY)
         expected[week] = moves[week].to_numpy() @ weights

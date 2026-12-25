@@ -80,7 +80,7 @@ let visit = null; // set while the page is on screen
 
 // A day waits here while you're on another page, and through a reload. The engine can play it
 // again from its list of actions, so that's all that's kept.
-const KEPT_AS = 'texas-grid-cosmos-desk-1'; // give it a new number if the engine's results ever change
+const KEPT_AS = 'texas-grid-cosmos-desk-2'; // give it a new number if the engine's results or the days' prices ever change
 const SEEN_AS = 'texas-grid-cosmos-desk-seen';
 let kept = recall(KEPT_AS);
 let packed = () => kept;

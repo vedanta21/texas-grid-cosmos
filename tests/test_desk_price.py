@@ -6,9 +6,10 @@ import pytest
 
 import desk_price
 from desk_price import (
-    AT_OPEN, FIRST_DAY, LAST_DAY, MOST_MOVE, STOP_SLIP, add_fair_price, clock_results, habit_results, load_rows, next_hour, quarter_rows, recent_miss,
-    share_to_come, still_to_follow, stop_slip,
+    AT_OPEN, CLUES, FIRST_DAY, LAST_DAY, STOP_SLIP, add_fair_price, clock_results, dear_day, dearer_ahead, habit_results, load_rows, next_hour,
+    quarter_rows, recent_miss, share_to_come, still_to_follow, stop_slip,
 )
+from desk_search import pick_and_trade, search
 from prices import PRICES_FILE, QUARTERS_FILE, TEXAS_TIME
 
 ZONES = ["LZ_HOUSTON", "LZ_WEST"]
@@ -88,6 +89,42 @@ def test_a_day_that_lacks_a_price_is_left_out_for_that_zone():
     assert rows.groupby("Location")["Day"].nunique().to_dict() == {"LZ_HOUSTON": 2, "LZ_WEST": 1}
 
 
+def test_how_much_dearer_the_next_4_hours_are_by_hand():
+    prices, quarters = made_up("2025-06-01", "2025-06-02")
+    prices["SPP"] = np.where(prices["Interval Start"].dt.hour.between(18, 21), 60.0, 20.0)  # $26.67 on average
+    rows = quarter_rows(prices, quarters)
+    ahead = dearer_ahead(rows).groupby(rows["Left"]).first() * 80 / 3  # back to dollars
+    assert ahead[8 * 4] == pytest.approx(20)  # at 4 PM: 2 hours at $20 and 2 at $60, after $20
+    assert ahead[6 * 4 - 1] == pytest.approx(-2.5)  # at 6:15 PM: 15 quarters at $60 and one at $20, after $60
+    assert ahead[2 * 4] == pytest.approx(-80 / 3)  # at 10 PM it falls by $40, which counts as one usual price
+    assert ahead[1] == 0  # at 11:45 PM, the 15 minutes left cost the same as the last
+
+
+def test_how_dear_a_day_is_by_hand():
+    prices, quarters = made_up("2025-06-01", "2025-07-02")
+    last = prices["Interval Start"] >= pd.Timestamp("2025-07-01", tz=TEXAS_TIME)
+    prices["SPP"] = np.where(last, 60.0, 30.0)
+    dear = dear_day(rows := quarter_rows(prices, quarters)).groupby(rows["Day"]).first()
+    assert dear.iloc[:20].isna().all() and (dear.iloc[20:30] == 0).all()  # it takes 20 days before to say anything
+    assert dear.iloc[30] == pytest.approx(np.log(2))
+
+
+def test_a_spike_counts_from_2_usual_prices_and_every_surprise_counts_three_times():
+    prices, quarters = made_up("2025-06-01", "2025-07-01", noise=0)
+    prices["SPP"] = 20.0 + prices["Interval Start"].dt.hour
+    noon = pd.Timestamp("2025-06-30 12:00", tz=TEXAS_TIME)
+    for minutes, usual_prices in {0: 5.5, 15: 1.5, 30: -4}.items():
+        now = quarters["Interval Start"] == noon + pd.Timedelta(minutes=minutes)
+        quarters.loc[now, "Real Time"] = 32 + usual_prices * 31.5
+    rows = quarter_rows(prices, quarters)
+    after = rows[rows["Location"] == "LZ_WEST"].set_index("Interval Start")["Spike"]
+    assert [after[noon + pd.Timedelta(minutes=late)] for late in (15, 30, 45)] == pytest.approx([3.5 / 4, 0, -2 / 4])  # known when their 15 minutes end
+    assert len(CLUES) == 12
+    for known, times in {"Ahead": dearer_ahead(rows), "Dear": dear_day(rows)}.items():
+        for name in ["Newest", "Half Hour", "Six Hours", "Spike"]:
+            pd.testing.assert_series_equal(rows[f"{name} x {known}"], rows[name] * times, check_names=False)
+
+
 @pytest.mark.parametrize("first, last, days", [("2025-02-15", "2025-03-20", 33), ("2025-10-10", "2025-11-10", 31)])
 def test_the_recent_miss_comes_from_the_same_time_of_day(first, last, days):
     rows = quarter_rows(*made_up(first, last))  # the clocks change in both
@@ -116,12 +153,23 @@ def test_the_third_step_finds_what_usually_still_follows():
     assert before > 3 * luck and abs(after) < luck_after
 
 
-def test_a_big_move_counts_as_no_more_than_the_most():
-    rows = quarter_rows(*made_up("2025-06-01", "2025-07-15"))
-    level = pd.Series(np.random.default_rng(2).normal(0, 0.01, len(rows)), index=rows.index).groupby([rows["Location"], rows["Day"]]).cumsum()
-    late = (rows["Day"] == pd.Timestamp("2025-07-10")) & (rows["Left"] <= 40)
-    adds = [still_to_follow(rows, (level + late * jump) * rows["Size"])[late & (rows["Left"] == 40)] for jump in (MOST_MOVE + 0.1, 5)]
-    assert adds[0].abs().min() > 0 and np.allclose(*adds)
+def test_the_third_step_expects_part_of_a_jump_to_come_back():
+    # Small moves are followed by half as much again. But now and then the price jumps by 30%, and half of that is gone 15 minutes later.
+    rows = quarter_rows(*made_up("2025-06-01", "2025-08-01"))
+    random = np.random.default_rng(2)
+    by_day = [rows["Location"], rows["Day"]]
+    small, jump = (pd.Series(chance, index=rows.index) for chance in (random.normal(0, 0.01, len(rows)), random.choice([-0.3, 0.3], len(rows))))
+    jump = jump.where((random.random(len(rows)) < 0.2) & (rows["Left"] % 8 == 0), 0)
+    after = (small - jump).groupby(by_day).shift(1).fillna(0) / 2
+    level = (small + jump + after).groupby(by_day).cumsum()
+    rows["Settle"] = (level * rows["Size"]).groupby(by_day).transform("last")
+    more = still_to_follow(rows, level * rows["Size"]) / rows["Size"]
+    ready = more.notna() & rows["Left"].between(8, AT_OPEN)
+    jumped = ready & (jump != 0)
+    # Not exactly half, because the way back is a big move too, and nothing follows that one.
+    assert jumped.sum() > 50 and (more / jump)[jumped].mean() == pytest.approx(-0.5, abs=0.1)
+    quiet = ready & (jump.groupby(by_day).transform(lambda day: day.rolling(5, min_periods=1).apply(np.count_nonzero)) == 0)
+    assert np.polyfit(small[quiet], more[quiet], 1)[0] == pytest.approx(0.5, abs=0.15)
 
 
 def test_what_always_buying_earns_by_hand():
@@ -165,5 +213,13 @@ def test_no_simple_habit_earns_money_on_the_fair_price():
     assert (clock["after costs"] <= clock["luck"]).all()
     more, luck = next_hour(practice, "Fair")
     assert abs(more) < luck
+    # A trader searches thousands of rules, and trades the ones that beat luck on 2024. On the simple price
+    # they go on paying. On the fair price no more of them beat luck again than chance explains.
+    known = rows[rows["Fair"].notna()]
+    for column, holes in {"Simple": True, "Fair": False}.items():
+        tried, picked, together = pick_and_trade(*(search(known[period], column) for period in (known["Day"] < FIRST_DAY, known["Day"] >= FIRST_DAY)))
+        again = (picked["Average Later"] > picked["Luck Later"]).mean()
+        assert tried > 7000 and (again > 0.5 if holes else again < 0.05)
+        assert (together["Average"] > together["Luck"]) == holes
     # The ticket's planned loss counts how far past its price a stop traded on the days before.
     assert stop_slip(rows[rows["Fair"].notna() & (rows["Day"] < FIRST_DAY)]) == pytest.approx(STOP_SLIP, abs=0.005)

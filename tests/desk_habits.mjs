@@ -34,6 +34,32 @@ export const HABITS = {
   'fade every 4 hours': follow(16, -1),
 };
 
+// Two patterns that anyone can see on the chart, each with the way it points.
+const longRun = (prices, usual) => {
+  const now = prices.length - 1;
+  const way = moved(prices, 1);
+  let from = now;
+  while (way && from > 0 && Math.sign(prices[from] - prices[from - 1]) === way) from -= 1;
+  return now - from >= 5 && Math.abs(prices[now] - prices[from]) >= 0.2 * usual ? way : 0;
+};
+const jump = (prices, usual) => (Math.abs(prices.at(-1) - (prices.at(-2) ?? prices.at(-1))) >= 0.2 * usual ? moved(prices, 1) : 0);
+
+// Trade a pattern when it shows, and keep the contract for an hour after the last time it did.
+const forAnHour = (pattern, sign) => ({ prices, terms }) => {
+  for (let ago = 0; ago < 4; ago++) {
+    const way = pattern(prices.slice(0, prices.length - ago), terms.usual);
+    if (way) return sign * way;
+  }
+  return 0;
+};
+
+export const PATTERNS = {
+  'follow a long run': forAnHour(longRun, 1), // 5 moves or more the same way, by 20% of the usual price or more in all
+  'fade a long run': forAnHour(longRun, -1),
+  'follow a jump': forAnHour(jump, 1), // 20% of the usual price or more in 15 minutes
+  'fade a jump': forAnHour(jump, -1),
+};
+
 export function playHabit(day, wish) {
   let game = openDesk(day, day.number);
   const start = whatIsKnown(day, opensAt(day)).prices.length;

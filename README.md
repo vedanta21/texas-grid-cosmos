@@ -35,6 +35,7 @@ python3 -m venv .venv
 .venv/bin/python gap.py
 .venv/bin/python realtime.py
 .venv/bin/python desk_price.py
+.venv/bin/python desk_search.py
 .venv/bin/python playbook.py
 .venv/bin/python -m pytest
 ```
@@ -250,41 +251,53 @@ The simple guess is the auction's price, and it isn't fair to trade. When power 
 than the auction said, it usually stays dearer for a while. So 87% of the simple price's moves
 go the same way as the one before, and following them is free money. It also ends lower than it
 was at 6 AM on 65% of days, which helps anyone who sells. `desk_price.py` corrects both with
-what earlier days teach: how the newest surprises usually go on, how far off the price has been
-at this time of day over the last 60 days, and how much of its last move usually still follows.
+what earlier days teach:
+
+1. How the newest surprises usually go on. A surprise is how far the real price came from the
+   auction's. It counts for more when the auction expects the next hours to get dearer, and for
+   less when it expects them to get cheaper.
+2. How far off the price has been at this time of day over the last 60 days.
+3. How much of a move usually still follows, and how much of a jump comes back.
+
 After a move of 3% in an hour, the next hour brought 4.9% more of the same on the simple price,
-and 0.0% on the fair one (luck explains 0.3%).
+and 0.1% on the fair one (luck explains 0.2%).
 
 Each habit holds one contract at a time. The numbers are dollars a day, after costs, and +/- is
 two standard errors: how far luck alone could move the average.
 
 | Habit                   |   Simple price |     Fair price | Played on the Desk | Worst day |
 | ----------------------- | -------------: | -------------: | -----------------: | --------: |
-| Always buy              |   -143 +/- 149 |    -91 +/- 142 |        -28 +/- 234 |    -8,483 |
-| Always short            |    +29 +/- 148 |    -23 +/- 141 |        -17 +/- 157 |   -11,026 |
-| Follow every 15 minutes |   +309 +/- 122 | -2,049 +/- 173 |     -2,033 +/- 287 |   -10,418 |
-| Fade every 15 minutes   | -1,698 +/- 134 | -2,625 +/- 157 |     -2,750 +/- 157 |    -9,871 |
-| Follow every hour       |   +585 +/- 110 |   -646 +/- 123 |       -613 +/- 208 |    -4,152 |
-| Fade every hour         | -1,096 +/- 112 |   -589 +/- 123 |       -648 +/- 132 |    -9,956 |
-| Follow every 4 hours    |    +364 +/- 82 |    -110 +/- 85 |       -268 +/- 119 |    -6,736 |
-| Fade every 4 hours      |    -561 +/- 82 |    -149 +/- 81 |        -97 +/- 110 |   -10,154 |
+| Always buy              |   -143 +/- 149 |    -94 +/- 142 |        -39 +/- 208 |    -9,828 |
+| Always short            |    +29 +/- 148 |    -19 +/- 141 |        -12 +/- 160 |   -10,609 |
+| Follow every 15 minutes |   +309 +/- 122 | -2,061 +/- 160 |     -2,076 +/- 208 |    -9,331 |
+| Fade every 15 minutes   | -1,698 +/- 134 | -2,630 +/- 145 |     -2,793 +/- 153 |   -11,151 |
+| Follow every hour       |   +585 +/- 110 |   -672 +/- 111 |       -720 +/- 151 |   -12,107 |
+| Fade every hour         | -1,096 +/- 112 |   -573 +/- 113 |       -628 +/- 132 |    -9,864 |
+| Follow every 4 hours    |    +364 +/- 82 |    -138 +/- 88 |       -265 +/- 133 |   -11,466 |
+| Fade every 4 hours      |    -561 +/- 82 |    -119 +/- 83 |        -93 +/- 122 |   -10,014 |
 
 - To follow is to buy after the price rose and go short after it fell. To fade is the opposite.
 - The first two columns average all 8 zones over the whole year (`desk_price.py`). The last two
   play each hidden day in its own zone, through the same order engine as the page
   (`tests/test_desk_fair.mjs`).
 - Always buying and always shorting lose less than luck alone could move them. So the honest
-  claim is that neither has an edge, and not that each is sure to lose.
+  claim is that neither has an edge, and not that each is sure to lose. The fair price still ends
+  lower on 58% of days, but the days it ends higher are bigger: $836 on average, against $665.
+- `desk_search.py` is a trader who hunts for patterns. It tries about 9,000 rules, like "the price
+  just jumped by 20% or more, and it's between 6 and 9 PM", picks the ones that beat luck on 2024,
+  and trades those in the practice year. On the simple price, 1,348 of its 1,620 picks beat luck
+  again. On the fair price, none of its 27 do, and together they lose 1.2% of the usual price a
+  trade.
 - A trade costs 0.9% of the day's usual price: 0.3% is half the gap between the best buyer and
   the best seller, and 0.6% is the fee. What you still hold at midnight pays the fee once more.
 - Waiting with a limit order saves the gap. An early version paid too much for that patience, so
   now nobody trades further from the fair price than the fee. On 90 days, each contract caught
   by waiting was $12 to $18 better than the fair price, and cost $22 to $23 in fees.
-- Following a move with limit orders only made $302 a day before the last correction, more than
-  luck's $209. Now it makes $29, and luck alone explains $215.
+- Without the third step, following each move of 3% in an hour with limit orders only would make
+  $154 a day, more than luck's $141. With it, that loses $45, and luck explains $159.
 - The "worst planned loss" on the ticket counts how far a price usually jumps past a stop-loss:
-  3.3% of the usual price, measured on 2024. In 1,845 trades that were stopped out, it planned
-  $402 on average and the real loss was $404. A third of them still lost more than planned.
+  3.2% of the usual price, measured on 2024. In 1,863 trades that were stopped out, it planned
+  $397 on average and the real loss was $395. Three in ten still lost more than planned.
 - The other traders, the order book and the volume are simulated, and the page says so. The same
   day, seed and moves always give the same game, to the cent.
 
@@ -295,11 +308,11 @@ before the one you're playing. On the whole record up to December 23, 2025, none
 
 | Setup          | Days |         Average |  Won |   Worst |
 | -------------- | ---: | --------------: | ---: | ------: |
-| Calm wind      |   33 |     -46 +/- 770 |  39% |  -6,129 |
-| Cold snap      |   28 |  -531 +/- 1,301 |  29% | -14,638 |
-| Noon solar     |  545 |      -65 +/- 38 |  47% | -15,849 |
-| Sunset squeeze |  587 |     -58 +/- 103 |  35% | -12,718 |
-| Fading a jump  |  617 |      -57 +/- 29 |  46% | -19,192 |
+| Calm wind      |   30 |     +68 +/- 759 |  43% |  -5,588 |
+| Cold snap      |   28 |  -632 +/- 1,285 |  21% | -18,533 |
+| Noon solar     |  524 |      -63 +/- 45 |  47% | -16,267 |
+| Sunset squeeze |  566 |      -56 +/- 97 |  36% | -13,553 |
+| Fading a jump  |  597 |      -40 +/- 19 |  49% | -18,141 |
 
 That's what a fair price does: what a simple rule could collect is already in it.
 

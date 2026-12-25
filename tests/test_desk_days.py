@@ -72,9 +72,9 @@ def test_whats_usual_only_comes_from_what_was_out_before_the_day():
 
 def test_trading_costs_follow_the_days_usual_price():
     # At $31.42, a contract is worth $3,142. Half the gap is 0.3% of that, or 9 cents per MWh. A stop
-    # usually trades 3.3% past its price, or $1.04.
-    assert terms_of(31.42) == {"usual": 3142, "halfGap": 9, "fee": 18, "slip": 104, "margin": 800}
-    assert terms_of(10) == {"usual": 1000, "halfGap": 5, "fee": 10, "slip": 33, "margin": 250}
+    # usually trades 3.2% past its price, or $1.01.
+    assert terms_of(31.42) == {"usual": 3142, "halfGap": 9, "fee": 18, "slip": 101, "margin": 800}
+    assert terms_of(10) == {"usual": 1000, "halfGap": 5, "fee": 10, "slip": 32, "margin": 250}
 
 
 def test_the_page_uses_the_same_price_steps():
