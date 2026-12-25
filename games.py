@@ -19,6 +19,7 @@ from prices import TEXAS_TIME, load_prices, load_weather
 
 WIND_COLUMNS = ["sweetwater_wind", "mccamey_wind", "panhandle_wind"]
 PAST_DAYS = 90  # how many of its own past misses the bot learns its odds from
+SUREST = 0.85  # past this, a question is no contest: anybody who looks at the day before knows it too
 ONE_DAY = pd.Timedelta(days=1)
 
 
@@ -306,15 +307,23 @@ def question(days, zone, day, kind, random):
 
 
 def make_questions(inputs, known_at, forecasts, seed=2026):
-    """One question for each test day, of a random kind in a random zone."""
+    """One question for each test day: the first one in a random order that the bot isn't sure about.
+
+    What picks it is the bot's chance, which was known the day before, so the odds stay honest.
+    """
     days = Days(inputs, known_at, forecasts)
     random = np.random.default_rng(seed)
     zones = list(ZONE_NAMES)
     playable = {zone: set(days.playable(zone)) for zone in zones}
-    return [
-        question(days, str(random.choice(zones)), day, str(random.choice(KINDS)), random)
-        for day in sorted(set.intersection(*playable.values()))
-    ]
+    questions = []
+    for day in sorted(set.intersection(*playable.values())):
+        choices = [(zone, kind) for zone in zones for kind in KINDS]
+        random.shuffle(choices)
+        asked = (question(days, zone, day, kind, random) for zone, kind in choices)
+        unsure = next((one for one in asked if 1 - SUREST <= one["chance"] <= SUREST), None)
+        if unsure:
+            questions.append(unsure)
+    return questions
 
 
 def show_odds(questions):

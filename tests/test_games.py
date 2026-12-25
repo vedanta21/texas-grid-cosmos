@@ -65,6 +65,14 @@ def test_nothing_a_player_sees_depends_on_the_day_itself_or_later():
         assert honest[i]["result"] != now[i]["result"]  # so the spoiled prices really got in
 
 
+def test_a_question_is_only_asked_if_polaris_is_not_sure():
+    prices, weather, forecasts = make_history()
+    assert all(0.15 <= one["chance"] <= 0.85 for one in questions_from(prices, weather, forecasts))
+    # If every hour always costs $30 and Polaris always says so, there's nothing left to ask.
+    prices["SPP"] = forecasts["Forecast"] = 30.0
+    assert questions_from(prices, weather, forecasts) == []
+
+
 def test_a_late_clue_stops_the_run():
     day = pd.Timestamp("2026-01-10")
     limit = pd.Timestamp("2026-01-09 10:00", tz="US/Central")

@@ -94,7 +94,7 @@ const PAGE = /* html */ `
       </div>
       <p class="small">
         Play money, real days. Polaris worked out its chances afterward, using only what was known by 10 AM Texas time
-        the day before, like your clues.
+        the day before, like your clues. Questions it was over 85% sure about are left out, because they're no contest.
       </p>
     </details>
   </section>

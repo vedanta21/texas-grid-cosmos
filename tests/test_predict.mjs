@@ -239,11 +239,11 @@ test('the same seed gives the same game, and too few questions is an error', () 
 
 const comparesDays = ({ question }) => question.startsWith('Will the average');
 
-test('the real questions are in order, one a day at most, with chances the market can take', () => {
+test('the real questions are in order, one a day at most, and Polaris is never sure of the answer', () => {
   assert.ok(questions.length >= 300);
   questions.forEach((question, i) => {
     if (i > 0) assert.ok(question.day > questions[i - 1].day);
-    assert.ok(question.chance >= 0.01 && question.chance <= 0.99);
+    assert.ok(question.chance >= 0.15 && question.chance <= 0.85);
     assert.equal(typeof question.answer, 'boolean');
     assert.equal(question.before === null, comparesDays(question));
     assert.equal(question.clues.length, 3);
