@@ -33,7 +33,7 @@ def test_a_calm_day_is_bought_at_6_am_and_held_to_midnight():
     assert trades["Day"].unique().tolist() == [pd.Timestamp("2025-04-03")] and (trades["Left"] == AT_OPEN).all()
 
     bought = rows[(rows["Day"] == "2025-04-03") & (rows["Left"] == AT_OPEN)].set_index("Location")
-    paid = 0.01 * bought["Size"] + 0.025  # half the gap, half a step and the fee. Midnight costs nothing.
+    paid = 0.015 * bought["Size"] + 0.025  # half the gap, half a step and the fee, and the fee again at midnight
     expected = 100 * (bought["Settle"] - bought["Fair"] - paid)
     assert trades.set_index("Location")["Result"].to_dict() == pytest.approx(expected.to_dict())
 

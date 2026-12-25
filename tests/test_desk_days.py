@@ -71,9 +71,9 @@ def test_whats_usual_only_comes_from_what_was_out_before_the_day():
 
 
 def test_trading_costs_follow_the_days_usual_price():
-    # At $31.42, a contract is worth $3,142. Half the gap is 16 cents, and the fee is half a percent.
-    assert terms_of(31.42) == {"usual": 3142, "halfGap": 16, "fee": 16, "margin": 800}
-    assert terms_of(10) == {"usual": 1000, "halfGap": 5, "fee": 5, "margin": 250}
+    # At $31.42, a contract is worth $3,142. Half the gap is 0.3% of that, or 9 cents per MWh.
+    assert terms_of(31.42) == {"usual": 3142, "halfGap": 9, "fee": 18, "margin": 800}
+    assert terms_of(10) == {"usual": 1000, "halfGap": 5, "fee": 10, "margin": 250}
 
 
 def test_the_checks_catch_a_broken_day():

@@ -18,13 +18,16 @@ What's in a file, and when each part became known:
               and the real figures up to two days before
   setups      the Playbook's setups that fit this day and passed on the days before it (playbook.py),
               each from the minute its rule fits
-  tested      the names of all the setups that were tried, and on how many earlier days
+
+index.json has what's the same for every day: how many there are, how far a typical one moves
+from its 6 AM price, and which setups were tried. It's the fewest days any of them was tested on,
+because the real number for a day would tell you its date.
 """
 
 import numpy as np
 import pandas as pd
 
-from desk_price import FEE, FIRST_DAY, HALF_GAP, LAST_DAY, ONE_DAY, TICK, add_fair_price, load_rows
+from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, ONE_DAY, add_fair_price, half_gap, load_rows
 from export_bot_data import SCHEMA_VERSION
 from places import CITIES, WIND_AREAS
 from play_days import SEED, hours_in, zone_of
@@ -51,12 +54,12 @@ def cents(prices):
 
 def terms_of(size):
     """What trading costs that day. size is the auction's average price, in dollars per MWh."""
-    value = size * CONTRACT
+    gap = round(half_gap(size) * 100)
     return {
         "usual": round(size * 100),
-        "halfGap": max(round(HALF_GAP * size * 100), round(TICK * 100)),
-        "fee": max(round(FEE * value), 1),
-        "margin": max(50 * round(MARGIN * value / 50), SMALLEST_MARGIN),
+        "halfGap": gap,
+        "fee": 2 * gap,  # see desk_price.py for why it's twice as much
+        "margin": max(50 * round(MARGIN * size * CONTRACT / 50), SMALLEST_MARGIN),
     }
 
 
@@ -84,7 +87,7 @@ def usual_before(hourly, day, newest):
 # --- The files ---
 
 
-def make_day(day, rows, facts, trades, days_before):
+def make_day(day, rows, facts, trades):
     """The file for one zone's day, or None if anything in it is missing."""
     hours = rows["Interval Start"].iloc[::4]
     clock = hours.dt.hour.tolist()
@@ -106,7 +109,6 @@ def make_day(day, rows, facts, trades, days_before):
         "usual": {part: {name: whole(column) for name, column in columns.items()} for part, columns in usual.items()},
         # A setup counts as matching for the hour after its rule fits, because it was tested at that moment.
         "setups": [{"from": (minute := (len(rows) - left) * 15), "to": minute + 60, **setup} for left, setup in ready],
-        "tested": {"names": [setup.name for setup in SETUPS.values()], "days": days_before},
     }
 
 
@@ -117,12 +119,11 @@ def whole(column):
 def make_days(rows, weather, power):
     """Every day of the practice year that has everything, in order."""
     facts, trades = hourly_facts(weather, power), find_trades(rows, weather)
-    priced = rows.loc[rows["Fair"].notna(), "Day"].unique()
     days = []
     for day, zones in rows[rows["Day"].between(FIRST_DAY, LAST_DAY)].groupby("Day"):
         zone = zone_of(day, list(CITIES))
         mine = zones[zones["Location"] == zone].sort_values("Interval Start")
-        if len(mine) and (entry := make_day(day, mine, facts[zone], trades, int((priced < day).sum()))):
+        if len(mine) and (entry := make_day(day, mine, facts[zone], trades)):
             days.append(entry)
     return days
 
@@ -141,6 +142,16 @@ def check_days(days):
                 raise ValueError(f"{entry['day']}: {name} should have {lengths.get(name, hours)} whole numbers")
 
 
+def usual_move(days):
+    """How far the day's average ends from the 6 AM price, in cents: half of all days end further away."""
+    return round(np.median([abs(np.mean(entry["quarters"]) - entry["prices"][-AT_OPEN]) for entry in days]))
+
+
+def days_before_the_first(rows):
+    """How many days with a fair price come before the practice year. Every day was tested on at least these."""
+    return rows.loc[rows["Fair"].notna() & (rows["Day"] < FIRST_DAY), "Day"].nunique()
+
+
 def export_desk(rows, weather, power, folder):
     """Write desk/index.json and desk/1.json, desk/2.json and so on. Return how many days there are."""
     days = make_days(rows, weather, power)
@@ -150,7 +161,8 @@ def export_desk(rows, weather, power, folder):
         old.unlink()
     for number, i in enumerate(np.random.default_rng(SEED).permutation(len(days)), start=1):
         save({"schema_version": SCHEMA_VERSION, **days[i]}, folder / f"{number}.json")
-    save({"schema_version": SCHEMA_VERSION, "days": len(days)}, folder / "index.json")
+    tested = {"names": [setup.name for setup in SETUPS.values()], "days": days_before_the_first(rows)}
+    save({"schema_version": SCHEMA_VERSION, "days": len(days), "usualMove": usual_move(days), "tested": tested}, folder / "index.json")
     return len(days)
 
 

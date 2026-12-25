@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 import desk_price
-from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, add_fair_price, habit_results, load_rows, quarter_rows
+from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, add_fair_price, clock_results, habit_results, load_rows, quarter_rows, recent_miss, share_to_come
 from prices import PRICES_FILE, QUARTERS_FILE, TEXAS_TIME
 
 ZONES = ["LZ_HOUSTON", "LZ_WEST"]
@@ -82,15 +82,27 @@ def test_a_day_that_lacks_a_price_is_left_out_for_that_zone():
     assert rows.groupby("Location")["Day"].nunique().to_dict() == {"LZ_HOUSTON": 2, "LZ_WEST": 1}
 
 
+@pytest.mark.parametrize("first, last, days", [("2025-02-15", "2025-03-20", 33), ("2025-10-10", "2025-11-10", 31)])
+def test_the_recent_miss_comes_from_the_same_time_of_day(first, last, days):
+    rows = quarter_rows(*made_up(first, last))  # the clocks change in both
+    time = rows["Left"].clip(upper=96) / 100
+    miss = recent_miss(rows, rows["Settle"] - time * share_to_come(rows))  # so step 1 missed by `time` every day
+    ready = rows["Day"] >= pd.Timestamp(first) + pd.Timedelta(days=20)
+    assert rows["Day"].nunique() == days and np.allclose(miss[ready], time[ready]) and miss[~ready].isna().all()
+
+
 def test_what_always_buying_earns_by_hand():
     prices, quarters = made_up("2025-06-01", "2025-06-02")
     rows = quarter_rows(prices, quarters).assign(Price=25.0, Settle=27.0, Size=30.0)
     results = habit_results(rows, "Price")
-    # Half the gap is 15 cents, rounding costs 2.5 and the fee is 15. A contract is 100 MWh.
+    # Half the gap is 9 cents, rounding costs 2.5 and the fee is 18, and 18 more at midnight. A contract is 100 MWh.
     assert results.loc["always buy", "before costs"] == pytest.approx(200)
-    assert results.loc["always buy", "after costs"] == pytest.approx(200 - 32.5)
-    assert results.loc["always short", "after costs"] == pytest.approx(-200 - 32.5)
+    assert results.loc["always buy", "after costs"] == pytest.approx(200 - 47.5)
+    assert results.loc["always short", "after costs"] == pytest.approx(-200 - 47.5)
     assert results.loc["follow every hour", "after costs"] == 0  # the price never moved, so it never traded
+    clock = clock_results(rows, "Price")["after costs"]
+    assert len(clock) == 342 and clock["buy from 9:00 to 24:00"] == pytest.approx(200 - 47.5)
+    assert clock["short from 9:00 to 10:00"] == pytest.approx(-2 * 29.5)  # the gap, the rounding and the fee, twice
 
 
 @pytest.mark.skipif(not (PRICES_FILE.exists() and QUARTERS_FILE.exists()), reason="needs the downloaded prices")
@@ -103,5 +115,7 @@ def test_no_simple_habit_earns_money_on_the_fair_price():
     # The two problems of the simple price: following it pays, and so does always selling.
     simple = habit_results(practice, "Simple")["after costs"]
     assert simple["follow every hour"] > 300 and simple["always short"] > 0
-    # On the fair price every one of them loses.
+    # On the fair price every one of them loses, and no hour of the day is worth more than luck.
     assert (habit_results(practice, "Fair")["after costs"] < 0).all()
+    clock = clock_results(practice, "Fair")
+    assert (clock["after costs"] <= clock["luck"]).all()

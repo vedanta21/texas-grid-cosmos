@@ -17,7 +17,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, ONE_DAY, add_fair_price, cost_of_one, load_rows
+from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, ONE_DAY, add_fair_price, cost_of_one, fee, load_rows
 from places import CITIES, WIND_AREAS
 from prices import load_weather
 
@@ -40,11 +40,11 @@ class Setup(NamedTuple):
 
 
 SETUPS = {
-    "calm": Setup("Calm wind", 1, f"The wind country's forecast wind is under {CALM:.0%} of what's usual. Buy at 6 AM, hold to midnight."),
-    "cold": Setup("Cold snap", 1, f"The zone's forecast low is {FREEZING}°F or less. Buy at 6 AM, hold to midnight."),
-    "solar": Setup("Noon solar", -1, "More sun than usual is forecast for midday. Sell at 10 AM, buy back at 2 PM."),
-    "sunset": Setup("Sunset squeeze", 1, f"Two hours before dark, and the auction's dearest evening hour costs {SQUEEZE} times the usual price. Buy, hold to midnight."),
-    "jump": Setup("Fading a jump", 0, f"The price just jumped by {JUMP:.0%} of the usual price or more. Take the other side for 2 hours."),
+    "calm": Setup("Calm wind", 1, f"The wind country's forecast wind is under {CALM:.0%} of what's usual. Tested by owning from 6 AM to midnight."),
+    "cold": Setup("Cold snap", 1, f"The zone's forecast low is {FREEZING}°F or less. Tested by owning from 6 AM to midnight."),
+    "solar": Setup("Noon solar", -1, "More sun than usual is forecast for midday. Tested by being short from 10 AM to 2 PM."),
+    "sunset": Setup("Sunset squeeze", 1, f"Two hours before dark, and the auction's dearest evening hour costs {SQUEEZE} times the usual price. Tested by owning until midnight."),
+    "jump": Setup("Fading a jump", 0, f"The price just jumped by {JUMP:.0%} of the usual price or more. Tested by taking the other side for 2 hours."),
 }
 
 
@@ -88,7 +88,7 @@ def find_trades(rows, weather):
     for key, fit in fits.items():
         side = SETUPS[key].side or -np.sign(jump)
         out = rows["Settle"] if held[key] is None else day["Fair"].shift(-held[key]).fillna(rows["Settle"])
-        paid = cost_of_one(rows) * (1 if held[key] is None else 2)  # midnight costs nothing
+        paid = cost_of_one(rows) + (fee(rows["Size"]) if held[key] is None else cost_of_one(rows))  # midnight only costs the fee
         result = (side * (out - rows["Fair"]) - paid) * CONTRACT
         trades.append(rows.loc[fit, ["Day", "Location", "Left"]].assign(Setup=key, Result=result[fit]))
     return pd.concat(trades, ignore_index=True)

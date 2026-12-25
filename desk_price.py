@@ -17,7 +17,8 @@ fair price adds what earlier days teach about the hours still to come, in two st
      last 6 hours? Ridge regression learned from the past year what usually follows. It has one
      small model for each number of hours left in the day, trained again every Monday.
   2. Over the last 60 days, did the rest of the day still come out dearer or cheaper than step 1
-     said? Add that average miss.
+     said at this time of day? Add that average miss. Without it, the price would drift the same
+     way at the same hour every day, and a clock would be enough to earn money.
 
 What's known, and when:
   the auction's prices      about 1:30 PM the day before
@@ -54,11 +55,12 @@ HALF_HOUR, SIX_HOURS = 2, 24  # in quarters of an hour
 # The Desk opens at 6 AM. 18 hours are left then, even on the days when the clocks change.
 AT_OPEN = 18 * 4
 
-# What a trade costs, as a share of the day's usual price: half the gap between buyers and
-# sellers, and the fee. Prices move in steps of 5 cents, so half the gap is at least that.
-HALF_GAP = 0.005
-FEE = 0.005
-TICK = 0.05
+# What a trade costs: half the gap between buyers and sellers, and a fee of twice that. Nobody
+# in the crowd trades further from the fair price than the fee (site/desk/crowd.js), so waiting
+# for them never earns more than it costs. A contract held to midnight pays the fee once more,
+# but there's no gap then.
+HALF_GAP = 0.003  # of the day's usual price
+TICK = 0.05  # dollars. Prices move in steps of this size, so half the gap is at least one.
 
 
 # --- One row for each zone and quarter of an hour ---
@@ -144,20 +146,28 @@ def add_fair_price(rows, first=None, last=LAST_DAY):
 
 
 def recent_miss(rows, learned):
-    """How much dearer the rest of the day came out than `learned` said at 6 AM, on average over the last 60 days."""
-    opening = rows["Left"] == AT_OPEN
-    miss = ((rows["Settle"] - learned) / share_to_come(rows))[opening]
-    by_day = miss.groupby(rows["Day"][opening]).mean().asfreq("D")
-    before = by_day.shift(1).rolling(RECENT, min_periods=FEWEST_RECENT).mean()  # shift(1): never the day itself
-    return rows["Day"].map(before)
+    """How much dearer the rest of the day came out than `learned` said at this time of day, on average over the last 60 days."""
+    left = rows["Left"].clip(upper=96)  # the extra hour of a 25-hour day counts as the start of a usual one
+    miss = (rows["Settle"] - learned) / share_to_come(rows)
+    by_day = miss.groupby([rows["Day"], left]).mean().unstack().asfreq("D")
+    before = by_day.shift(1).rolling(RECENT, min_periods=FEWEST_RECENT).mean().stack()  # shift(1): never the day itself
+    return pd.Series(before.reindex(pd.MultiIndex.from_arrays([rows["Day"], left])).to_numpy(), index=rows.index)
 
 
 # --- What simple habits earn ---
 
 
+def half_gap(size):
+    return np.maximum(HALF_GAP * size, TICK)
+
+
+def fee(size):
+    return 2 * half_gap(size)
+
+
 def cost_of_one(rows):
     """What it costs to buy or sell one contract, in dollars per MWh. Half a step is lost to rounding."""
-    return np.maximum(HALF_GAP * rows["Size"], TICK) + TICK / 2 + FEE * rows["Size"]
+    return half_gap(rows["Size"]) + TICK / 2 + fee(rows["Size"])
 
 
 def habit_results(rows, column):
@@ -193,6 +203,7 @@ def habit_results(rows, column):
     for name, held in habits.items():
         before = held.groupby([rows["Location"], rows["Day"]]).shift(1).fillna(0)
         gross, paid = held * gain, (held - before).abs() * cost_of_one(rows)
+        paid += held.abs().where(rows["Left"] == 1, 0) * fee(rows["Size"])  # what's left at midnight
         for side, label in ((1, name), (-1, opposite(name))):
             by_day = pd.DataFrame({"before costs": side * gross, "after costs": side * gross - paid}).groupby([rows["Location"], rows["Day"]]).sum() * 100
             days = by_day.groupby("Day").mean()
@@ -202,6 +213,23 @@ def habit_results(rows, column):
 
 def opposite(habit):
     return "always short" if habit == "always buy" else habit.replace("follow", "fade")
+
+
+def clock_results(rows, column):
+    """The same for habits that only need a clock: own a contract from one hour to a later one every day, or be short."""
+    hours = rows[(rows["Left"] <= AT_OPEN) & (rows["Left"] % 4 == 0)].assign(Hour=lambda table: 24 - table["Left"] // 4)
+    zones = hours.groupby(["Day", "Location"])
+    prices = hours.pivot(index=["Day", "Location"], columns="Hour", values=column)
+    prices[24] = zones["Settle"].first()
+    costs = zones[["Size"]].first()
+    results = {}
+    for start in range(6, 24):
+        for end in range(start + 1, 25):
+            paid = cost_of_one(costs) + (fee(costs["Size"]) if end == 24 else cost_of_one(costs))
+            for side, name in ((1, "buy"), (-1, "short")):
+                days = 100 * (side * (prices[end] - prices[start]) - paid).groupby("Day").mean()
+                results[f"{name} from {start}:00 to {end}:00"] = {"after costs": days.mean(), "luck": 2 * days.std() / np.sqrt(len(days))}
+    return pd.DataFrame(results).T
 
 
 def main():
@@ -214,6 +242,9 @@ def main():
         again = np.sign(moves).eq(np.sign(moves.groupby([practice["Location"], practice["Day"]]).shift(1)))[moves.notna()].mean()
         print(f"\n{title}. It ends lower than at 6 AM on {(opening['Settle'] < opening[column]).mean():.0%} of days. A move goes the same way as the one before {again:.0%} of the time.")
         print(habit_results(practice, column).to_string(float_format="{:+,.0f}".format))
+        clock = clock_results(practice, column)
+        print(f"Of {len(clock)} habits that only need a clock, {(clock['after costs'] > clock['luck']).sum()} earn more than luck explains.")
+        print(clock.sort_values("after costs", ascending=False).head(3).to_string(float_format="{:+,.0f}".format))
 
 
 if __name__ == "__main__":
