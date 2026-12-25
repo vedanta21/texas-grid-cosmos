@@ -10,7 +10,7 @@ import { availableParallelism } from 'node:os';
 import { test } from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-import { clockHabits, deskDays, FOLDER, gainsOn, HABITS, PATTERNS, playHabit, playPatient, playPatientFollower, profitOf, stoppedOut, summary } from './desk_habits.mjs';
+import { clockHabits, deskDays, FOLDER, gainsOn, HABITS, PATTERNS, playHabit, playPatient, playPatientFollower, playSuggestion, profitOf, stoppedOut, summary } from './desk_habits.mjs';
 
 const skip = !existsSync(new URL('index.json', FOLDER)); // the days are exported, not part of the repo
 const PARTS = Math.min(8, Math.max(1, availableParallelism() - 2));
@@ -28,6 +28,11 @@ const play = (habits) => (days) => days.map((day) => Object.fromEntries(Object.e
 const JOBS = {
   habits: play(HABITS),
   patterns: play(PATTERNS),
+  suggestion: (days) => days.map((day) => ['buy', 'sell'].map((side) => {
+    const game = playSuggestion(day, side);
+    const last = game.fills.at(-1);
+    return { side, profit: profitOf(game), fees: game.fees, end: last.role ?? 'midnight', given: last.role ? -gainsOn(day, game).at(-1).gain : 0 };
+  })),
   followers: (days) => days.map((day) => Object.fromEntries(Object.entries(FOLLOWERS).map(([name, way]) => [name, profitOf(playPatientFollower(day, way))]))),
   stops: (days) => days.flatMap(stoppedOut),
   patience: (days) => days.filter(({ number }) => number % 4 === 0).map((day) => WAYS.map((far) => {
@@ -58,6 +63,23 @@ if (isMainThread) {
       const { days, mean, luck, worst } = summary(profits);
       t.diagnostic(`${name.padEnd(24)} ${mean.toFixed(0).padStart(6)} a day, luck ${luck.toFixed(0)}, worst ${worst.toFixed(0)}, traded on ${profits.filter(Boolean).length} of ${days} days`);
       assert.ok(days > 350 && mean <= luck, `${name} earns ${mean.toFixed(0)} a day, and luck explains ${luck.toFixed(0)}`);
+    }
+  });
+
+  test("the ticket's own suggestion earns no more than luck", { skip }, async (t) => {
+    const played = (await everyDay('suggestion')).flat();
+    const mean = (numbers) => numbers.reduce((sum, number) => sum + number, 0) / numbers.length;
+    for (const side of ['buy', 'sell']) {
+      const result = summary(played.filter((trade) => trade.side === side).map(({ profit }) => profit));
+      t.diagnostic(`${side}: ${result.mean.toFixed(0)} a day, luck ${result.luck.toFixed(0)}, won ${Math.round(100 * result.won)}%, worst ${result.worst.toFixed(0)}`);
+      assert.ok(result.days > 350 && result.mean <= result.luck, `${side} earns ${result.mean.toFixed(0)} a day`);
+    }
+    // Both ways together, the price's own moves cancel out. So what's left is what trading takes.
+    const both = summary(played.map(({ profit }) => profit));
+    t.diagnostic(`both: ${both.mean.toFixed(0)} a day, luck ${both.luck.toFixed(0)}, ${mean(played.map(({ fees }) => fees)).toFixed(0)} of it fees`);
+    for (const end of ['loss', 'take']) {
+      const some = played.filter((trade) => trade.end === end);
+      t.diagnostic(`${end}: ${Math.round((100 * some.length) / played.length)}% of trades, closed ${mean(some.map(({ given }) => given)).toFixed(0)} worse than the fair price`);
     }
   });
 

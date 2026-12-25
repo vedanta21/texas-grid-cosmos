@@ -123,6 +123,8 @@ test('the lesson fits what happened', () => {
   const crash = gap(2500, { terms: COSTS });
   assert.match(lesson(play(crash)), /^One contract bought at 6 AM would have ended \u2212\$500 before costs, and one sold \+\$500\./);
   assert.match(lesson(play(crash, place('buy', 1, { loss: 2950 }))), /^Your stop-loss waited at \$29\.50 but closed at \$2/);
+  const cappedAt = /^Your take-profit closed at \$27\.50, but the price had jumped on to \$2[45]\.\d\d\. It fills at its own price, so it caps a win\./;
+  assert.match(lesson(play(crash, place('sell', 1, { take: 2750 }))), cappedAt);
   assert.match(lesson(play(crash, place('buy', 1))), /^You traded without a stop-loss/);
   assert.match(lesson(play(gap(2300, { terms: COSTS }), place('buy', 9))), /^You held 9 contracts, so each dollar of price moved your account by \$900\./);
   assert.match(lesson(play(gap(9000, { terms: COSTS }), place('sell', 9))), /^You lost more than the \$10,000 you started with\./);

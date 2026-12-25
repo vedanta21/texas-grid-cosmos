@@ -73,6 +73,10 @@ export function lessonOf(game, { opened, usualMove }) {
   if (slipped) {
     return `Your stop-loss waited at ${price(slipped.line)} but closed at ${price(slipped.price)}, because the price jumped past it. A stop-loss picks the moment, not the price.`;
   }
+  const capped = fills.find(({ role, side, minute, price: at }) => role === 'take' && SIGN[side] * (at - prices[minute]) > 3 * terms.halfGap);
+  if (capped) {
+    return `Your take-profit closed at ${price(capped.price)}, but the price had jumped on to ${price(prices[capped.minute])}. It fills at its own price, so it caps a win. A stop-loss can't cap a loss like that.`;
+  }
   if (!fills.length) {
     const move = game.pays - opened;
     return `One contract bought at 6 AM would have ended ${signed(move)} before costs, and one sold ${signed(-move)}. Nobody could know which, and waiting is a decision too.`;

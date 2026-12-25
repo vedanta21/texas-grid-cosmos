@@ -122,6 +122,14 @@ export function playPatientFollower(day, { quarters = 4, size = 0.03, only = 0 }
   return game;
 }
 
+// A beginner takes the ticket's first suggestion right away: one contract, with a take-profit 12% of
+// the usual price away and a stop-loss 6% away. The rest of the day they only watch.
+export function playSuggestion(day, side) {
+  const game = advance(openDesk(day, day.number), day, 1);
+  const away = (share) => TICK * Math.round((priceNow(game) + (side === 'buy' ? share : -share) * day.terms.usual) / TICK);
+  return advance(act(game, { do: 'place', side, type: 'market', size: 1, take: away(0.12), loss: away(-0.06) }), day, minutesIn(day));
+}
+
 // One contract with the ticket's own stop-loss, 6% of the usual price away, opened at a few times of
 // the day. For each one that was stopped: the loss the ticket showed, and the real one.
 export function stoppedOut(day) {

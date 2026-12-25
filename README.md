@@ -298,6 +298,10 @@ two standard errors: how far luck alone could move the average.
 - The "worst planned loss" on the ticket counts how far a price usually jumps past a stop-loss:
   3.2% of the usual price, measured on 2024. In 1,863 trades that were stopped out, it planned
   $397 on average and the real loss was $395. Three in ten still lost more than planned.
+- A beginner who takes the ticket's first suggestion every day, one contract with its take-profit
+  and stop-loss, loses $131 a day (+/- 37). Fees are $44 of that. Most of the rest goes at the
+  end. A take-profit fills at its own price even when the market jumps past it, which gives up
+  $110 each time. And a stop-loss trades right after a jump, when the gap is wider.
 - The other traders, the order book and the volume are simulated, and the page says so. The same
   day, seed and moves always give the same game, to the cent.
 
