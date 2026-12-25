@@ -1,21 +1,10 @@
 // Everyone at the table, best first, with what they'd have if the day ended now. Press a
 // rival to see its habit: its prices light up on the chart.
 
-import { STAR } from '../js/polaris.js';
 import { RIVALS } from '../market/rules.js';
 import { YOU } from '../market/year.js';
+import { signFor } from './signs.js';
 import { colorOf, signedWhole } from './words.js';
-
-const glyph = (shapes) => `<svg class="glyph" viewBox="-12 -12 24 24" aria-hidden="true">${shapes}</svg>`;
-
-// Each trader's own mark. Polaris keeps its star.
-export const GLYPHS = {
-  you: glyph('<circle r="5"/>'),
-  polaris: STAR.replace('class="polaris"', 'class="glyph solid"'),
-  echo: glyph('<circle r="3"/><circle r="8"/>'),
-  comet: glyph('<circle class="solid" cx="5" cy="-5" r="3.2"/><path d="M2-1-8 9M5 0-1 7M0-4-7 3"/>'),
-  saturn: glyph('<circle r="4.5"/><ellipse rx="10.5" ry="3" transform="rotate(-20)"/>'),
-};
 
 const SLIDE = 260; // milliseconds
 
@@ -26,7 +15,7 @@ export function createTable(list, rivals, onWatch, signal) {
     const row = document.createElement('li');
     const body = document.createElement(trader === YOU ? 'span' : 'button');
     body.className = 'player';
-    body.innerHTML = `${GLYPHS[id]}<span class="name">${trader === YOU ? 'You' : RIVALS[id].name}</span><span class="worth"></span>`;
+    body.innerHTML = `${signFor(id)}<span class="name">${trader === YOU ? 'You' : RIVALS[id].name}</span><span class="worth"></span>`;
     if (trader !== YOU) {
       body.type = 'button';
       body.setAttribute('aria-pressed', 'false');

@@ -4,7 +4,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  max-width: calc(76rem + 2 * var(--side));
   padding-top: 0.25rem;
   padding-bottom: 2rem;
 }
@@ -174,7 +173,7 @@
   font-weight: 600;
 }
 
-.trade .glyph {
+.trade .sign {
   flex: none;
   width: 1.15rem;
   height: 1.15rem;
@@ -183,8 +182,7 @@
   stroke-width: 1.6;
 }
 
-.trade .glyph.solid,
-.trade .glyph .solid {
+.trade .sign .solid {
   fill: var(--starlight);
   stroke: none;
 }

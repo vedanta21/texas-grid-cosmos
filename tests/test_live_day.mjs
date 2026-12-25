@@ -124,7 +124,7 @@ test('a game with no trades ends at exactly $0, and still says something true', 
   assert.equal(momentOf(end), null);
   assert.deepEqual(marksOf(end), flat(0, 8));
   assert.deepEqual(accountOf(end), { gap: 0, move: 0, profit: 0, informed: { trades: 0, gain: 0 } });
-  assert.match(resultOf(end), /with \$0\.00$/);
+  assert.match(resultOf(end), /with\s\$0\.00$/);
   const halfway = play(newGame(DAYS[0]), () => NOBODY, 4);
   assert.equal(linesNow(halfway, TOWN)[0], 'Nobody took your prices. Try a smaller gap.');
   assert.match(describeTurn(halfway, TOWN), /^No visitor traded with you\./);
@@ -241,10 +241,10 @@ function endedWith(...amounts) {
 test('the result says your place, and ties share one', () => {
   assert.equal(resultOf(endedWith(5000, 100, -200, 300)), 'You won, with +$50.00');
   assert.equal(resultOf(endedWith(-100, -300, -200)), 'You won, with \u2212$1.00');
-  assert.equal(resultOf(endedWith(200, 300, 100, 0)), 'You came 2nd of 4, with +$2.00');
-  assert.equal(resultOf(endedWith(-900, 300, 100, 0)), 'You came 4th of 4, with \u2212$9.00');
+  assert.equal(resultOf(endedWith(200, 300, 100, 0)), 'You came 2nd of\u00a04, with\u00a0+$2.00');
+  assert.equal(resultOf(endedWith(-900, 300, 100, 0)), 'You came 4th of\u00a04, with\u00a0\u2212$9.00');
   assert.equal(resultOf(endedWith(300, 300, 100)), 'You tied for 1st, with +$3.00');
-  assert.equal(resultOf(endedWith(100, 300, 100, 0)), 'You came joint 2nd of 4, with +$1.00');
+  assert.equal(resultOf(endedWith(100, 300, 100, 0)), 'You came joint 2nd of\u00a04, with\u00a0+$1.00');
   assert.deepEqual(standings(endedWith(100, 300, 100, 0)).map(({ trader, place }) => [trader, place]), [[1, 1], [0, 2], [2, 2], [3, 4]]);
 });
 

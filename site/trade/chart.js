@@ -13,12 +13,12 @@ import { clockOf, expected } from '../market/day.js';
 import { YOU } from '../market/year.js';
 import { whenLeaving, watchSize } from '../js/leaving.js';
 import { cssColor, formatPrice, squeeze } from '../js/scale.js';
+import { drawSign } from './signs.js';
 
 const TOP = 26; // pixels above each picture, for its name
 const BOTTOM = 26; // below the lower one, for the hours
 const BETWEEN = 34; // between the two pictures
 const UPPER = 0.3; // the upper picture's share of the height
-const LAYERS = 30; // of light in the beam, each a little narrower and laid over the last
 const REACH = 1.6; // how far the light goes, where 1 is the edge of the likely range
 const LAND = 0.88; // a turn's last price lands a little before the turn ends, and settles
 const RISE = 0.14; // of a turn, for a star or a trade to settle
@@ -29,8 +29,8 @@ const unsqueeze = (level) => Math.sinh(level) * 25; // the other way round from 
 const settle = (share) => 1 - (1 - Math.min(1, Math.max(0, share))) ** 3; // start fast, then ease
 
 // side says how many pixels to leave free on the right.
-// marks has a rival's name for each trader after you, to draw its sign above its prices.
-export function createChart(holder, { day, turns, side, marks = [], signal }) {
+// rivals names each trader after you, to draw their signs above their prices.
+export function createChart(holder, { day, turns, side, rivals = [], signal }) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   holder.prepend(canvas);
@@ -58,7 +58,9 @@ export function createChart(holder, { day, turns, side, marks = [], signal }) {
 
   // --- Where things go ---
 
-  const left = () => (size.width < 560 ? 40 : 46);
+  // Room for the widest price label. It's the same every day, because room that only grew on
+  // some days would give away that a big price is coming.
+  const left = () => (size.width < 560 ? 52 : 58);
   const right = () => size.width - side(size.width);
   const x = (at) => left() + (at / turns) * (right() - left());
   const upper = () => ({ top: TOP, bottom: TOP + (size.height - TOP - BETWEEN - BOTTOM) * UPPER });
@@ -166,10 +168,10 @@ export function createChart(holder, { day, turns, side, marks = [], signal }) {
     }
   }
 
-  function drawPrices(box, range, put) {
-    for (const price of roundPrices(range, (one) => put(one), 30)) {
+  function drawPrices(box, [low, high], put) {
+    const edge = (high - low) * (4 / (box.bottom - box.top)); // a label right at an edge would be cut off
+    for (const price of roundPrices([low + edge, high - edge], put, 30)) {
       const down = Math.round(put(price)) + 0.5;
-      if (down < box.top + 4 || down > box.bottom - 2) continue;
       line([[left(), down], [right(), down]], color.at(price === 0 ? 0.3 : 0.08));
       words(formatPrice(price, true), left() - 8, down + 5, { align: 'right' });
     }
@@ -257,20 +259,15 @@ export function createChart(holder, { day, turns, side, marks = [], signal }) {
   // midnight marks that range.
   function drawBeam({ across, low, middle, high }) {
     const end = x(turns);
-    const light = (share) => 0.5 * Math.exp(-((share / 0.78) ** 2));
-    const [from, up, down] = [y(middle), y(middle) - y(high), y(low) - y(middle)];
-    for (let layer = 1; layer <= LAYERS; layer++) {
-      const share = (layer / LAYERS) * REACH;
-      const strength = light(share) - light(share + REACH / LAYERS);
-      const fill = pen.createLinearGradient(across, 0, end, 0);
-      fill.addColorStop(0, color.at(strength * 1.5));
-      fill.addColorStop(1, color.at(strength * 0.7));
-      pen.beginPath();
-      pen.moveTo(across, from);
-      pen.lineTo(end, from - up * share);
-      pen.lineTo(end, from + down * share);
-      pen.fillStyle = fill;
-      pen.fill();
+    const from = y(middle);
+    beam ??= paintBeam();
+    for (const [price, way] of [[high, 1], [low, -1]]) {
+      const far = Math.abs(from - y(price)) * REACH;
+      pen.save();
+      pen.translate(across, from);
+      pen.scale(1, way); // the lower half is the upper one upside down
+      pen.drawImage(beam, 0, -far, end - across, far);
+      pen.restore();
     }
     line([[end, y(high)], [end, y(low)]], color.at(0.55), 1.5);
     for (const price of [low, high]) line([[end - 5, y(price)], [end + 5, y(price)]], color.at(0.55), 1.5);
@@ -308,7 +305,7 @@ export function createChart(holder, { day, turns, side, marks = [], signal }) {
     line([[across - 3.5, high], [across + 3.5, high]], color.at(strength), 1.25);
     line([[across, high], [across, low]], color.at(strength * 0.55));
     line([[across - 3.5, low], [across + 3.5, low]], color.at(strength), 1.25);
-    if ((newest || watched === trader) && x(1) - x(0) > 70) drawSign(marks[trader - 1], across, high - 13, strength);
+    if ((newest || watched === trader) && x(1) - x(0) > 70) drawSign(pen, rivals[trader - 1], across, high - 13, color.starlight, Math.min(1, strength * 1.6));
 
     // Each customer it won, as a dot outside the price they took
     const { market } = shown;
@@ -319,32 +316,6 @@ export function createChart(holder, { day, turns, side, marks = [], signal }) {
       if (visit.trader !== trader || arrivalOf(i, each) > time) continue;
       won[visit.side]++;
       dot(across, visit.side === 1 ? low + 1 + won[1] * 4 : high - 1 - won[-1] * 4, 1.4, color.at(Math.min(1, strength * 1.8)));
-    }
-  }
-
-  // The same signs as beside their names, a little smaller
-  function drawSign(name, across, down, strength) {
-    const stroke = color.at(Math.min(1, strength * 1.7));
-    const ring = (radius, flat = radius, turned = 0) => {
-      pen.beginPath();
-      pen.ellipse(across, down, radius, flat, turned, 0, Math.PI * 2);
-      pen.strokeStyle = stroke;
-      pen.lineWidth = 1;
-      pen.stroke();
-    };
-    if (name === 'polaris') {
-      line([[across - 6, down], [across + 6, down]], stroke);
-      line([[across, down - 6], [across, down + 6]], stroke);
-      dot(across, down, 1.8, stroke);
-    } else if (name === 'echo') {
-      ring(2);
-      ring(5);
-    } else if (name === 'comet') {
-      dot(across + 2.5, down - 2.5, 2, stroke);
-      line([[across, down], [across - 5, down + 5]], stroke);
-    } else if (name === 'saturn') {
-      ring(2.6);
-      ring(6, 1.8, -0.35);
     }
   }
 
@@ -436,14 +407,41 @@ export function createChart(holder, { day, turns, side, marks = [], signal }) {
 
 const nameOf = (hour) => (hour % 24 === 0 ? '12 AM' : hour === 12 ? 'Noon' : `${hour % 12} ${hour < 12 ? 'AM' : 'PM'}`);
 
-// Round prices to label, at least so many pixels apart. The roundest get in first.
+// The upper half of the beam, painted once and then only stretched. It starts from a point at
+// the bottom left and spreads to the right. The light falls off from the middle like a bell
+// curve, and a little noise keeps the darkest part from showing stripes.
+let beam = null;
+function paintBeam() {
+  const [wide, tall] = [512, 256];
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [wide, tall];
+  const pen = canvas.getContext('2d');
+  const picture = pen.createImageData(wide, tall);
+  for (let row = 0; row < tall; row++) {
+    for (let column = 0; column < wide; column++) {
+      const along = (column + 0.5) / wide;
+      const share = ((tall - row - 0.5) / tall / along) * REACH; // 1 is the edge of the likely range
+      const light = share > REACH ? 0 : (0.62 - 0.3 * along) * (Math.exp(-((share / 0.78) ** 2)) - Math.exp(-((REACH / 0.78) ** 2)));
+      const at = (row * wide + column) * 4;
+      picture.data.set([244, 239, 230, light * 255 + Math.random() - 0.5], at);
+    }
+  }
+  pen.putImageData(picture, 0, 0);
+  return canvas;
+}
+
+// Prices to label, at least so many pixels apart. The roundest get in first: $100 before $50,
+// and $50 before $20. A price like $39 only gets in when nothing rounder fits.
 export function roundPrices([low, high], put, apart) {
   const [bottom, top] = [unsqueeze(low), unsqueeze(high)];
   const chosen = bottom <= 0 && top >= 0 ? [0] : [];
-  for (const step of [5000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1]) {
-    if (chosen.length >= 4 || (top - bottom) / step > 60) break;
-    for (let price = Math.ceil(bottom / step) * step; price <= top; price += step) {
-      if (chosen.every((other) => Math.abs(put(other) - put(price)) >= apart)) chosen.push(price);
+  for (const anyNumber of [false, true]) {
+    for (const step of [5000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1]) {
+      if (chosen.length >= (anyNumber ? 2 : 4) || (top - bottom) / step > 1000) break;
+      for (let price = Math.ceil(bottom / step) * step; price <= top; price += step) {
+        const isRound = Math.abs(price) <= 10 * step;
+        if ((isRound || anyNumber) && chosen.every((other) => Math.abs(put(other) - put(price)) >= apart)) chosen.push(price);
+      }
     }
   }
   return chosen;

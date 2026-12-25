@@ -27,6 +27,7 @@ export async function mount(root, page = FIRST) {
   const { name, inside, load } = PAGES[page];
   document.title = `${name} | Texas Grid Cosmos`;
   const box = document.createElement('div');
+  root.className = 'play';
   root.append(menuFor(page, inside), box);
 
   const section = await load();

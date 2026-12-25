@@ -19,7 +19,8 @@ import { cardOf, challengeOf, keepTry, keptTry, todayInTexas } from './daily.js'
 import { isOver, knownNow, knownSoFar, newGame, packed, playTurn, standings, startingPrices, turnsOver, unpacked, worthNow } from './game.js';
 import { createHandles } from './handles.js';
 import { playBack } from './replay.js';
-import { createTable, GLYPHS } from './table.js';
+import { signFor } from './signs.js';
+import { createTable } from './table.js';
 import {
   accountOf, colorOf, describeTurn, endOf, introduce, lessonFrom, linesNow, money, openingLines, resultOf, revealOf, signed,
   spreadLesson, styleOf,
@@ -56,7 +57,7 @@ const PAGE = /* html */ `
     <section class="rivals"></section>
     <section class="rules">
       <h2>How it works</h2>
-      <p class="about"></p>
+      <p class="pays"></p>
       <p>Everyone posts two prices at the same moment, and each visitor takes the best one. A wide gap earns more from each trade and wins fewer of them. You can own or owe up to 10 contracts.</p>
       <p>About 1 visitor in 5 is better informed, and nearly knows how the day will end. The others guess around the point of light. The bar at midnight is where the average should land 8 times in 10, judging by the 90 days before.</p>
       <p class="small">Real prices, play money. The hidden days run from December 24, 2024 to December 23, 2025, in dollars per megawatt-hour. Polaris's settings were chosen on that year too, so it may do a little better here than on new days. Nothing here says what real trading would earn.</p>
@@ -110,7 +111,7 @@ export async function mount(root, page) {
   let stop = null; // stops the chart of the game before
   whenLeaving(signal, () => stop?.abort());
 
-  find('.about').textContent = isSpread ? ABOUT.spread : ABOUT.zone;
+  find('.pays').textContent = isSpread ? ABOUT.spread : ABOUT.zone;
   setUpRivals();
 
   // --- Starting ---
@@ -123,7 +124,7 @@ export async function mount(root, page) {
 
     const holder = find('.chart');
     holder.replaceChildren();
-    chart = createChart(holder, { day: game.day, turns, side: (width) => (width < 560 ? 84 : 120), marks: game.rivals, signal: stop.signal });
+    chart = createChart(holder, { day: game.day, turns, side: (width) => (width < 560 ? 84 : 120), rivals: game.rivals, signal: stop.signal });
     handles = createHandles(holder, chart, {
       signal: stop.signal,
       onChange(yours) {
@@ -279,7 +280,7 @@ export async function mount(root, page) {
       if (isDaily && !TABLE.includes(id)) continue;
       const line = document.createElement(isDaily ? 'p' : 'label');
       line.className = 'rival';
-      line.innerHTML = `${isDaily ? '' : `<input type="checkbox" value="${id}">`}${GLYPHS[id]}<span><strong>${name}</strong> ${says}</span>`;
+      line.innerHTML = `${isDaily ? '' : `<input type="checkbox" value="${id}">`}${signFor(id)}<span><strong>${name}</strong> ${says}</span>`;
       box.append(line);
     }
     box.insertAdjacentHTML('beforeend', '<p class="small" hidden>They join your next game.</p>');

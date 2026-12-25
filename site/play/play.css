@@ -1,9 +1,13 @@
-/* The Play tab's own small menu */
+/* The Play tab. Every page in it is as wide as the small menu above it. */
+
+.play {
+  --page-width: 76rem;
+}
 
 .choices {
   display: flex;
   gap: 1.75rem;
-  max-width: calc(76rem + 2 * var(--side));
+  max-width: calc(var(--page-width) + 2 * var(--side));
   margin: 0 auto;
   padding: 0 var(--side);
 }

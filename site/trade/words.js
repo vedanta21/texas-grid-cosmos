@@ -103,7 +103,7 @@ export function resultOf(game) {
   if (count === 1) return `You finished with ${amount}`;
   const ties = standings(game).filter(({ place }) => place === mine.place).length > 1;
   if (mine.place === 1) return ties ? `You tied for 1st, with ${amount}` : `You won, with ${amount}`;
-  return `You came ${ties ? 'joint ' : ''}${nth(mine.place)} of ${count}, with ${amount}`;
+  return `You came ${ties ? 'joint ' : ''}${nth(mine.place)} of\u00a0${count}, with\u00a0${amount}`; // no line ends inside these
 }
 
 export function revealOf({ day, market }, place) {
