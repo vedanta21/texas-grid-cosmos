@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ARROW, candlesOf, clockAt, libraryTime, newestCandle, placeWords, pricesToShow, spanOf, timeLabels, usualView } from '../site/desk/candles.js';
+import { ARROW, candlesOf, clockAt, libraryTime, placeWords, pricesToShow, spanOf, timeLabels, usualView } from '../site/desk/candles.js';
 import { seededRandom } from '../site/js/random.js';
 
 const SIZES = [5, 15, 60];
@@ -42,16 +42,14 @@ test('a candle has the first, highest, lowest and last price of its minutes', ()
   ]);
 });
 
-test("the newest candle counts only the minutes that are over", () => {
-  const candle = newestCandle([100, 102, 99, 101, 95], [0, 1, 2, 3, 4], 3);
+test('the newest candle counts only the minutes that are over', () => {
+  const candle = candlesOf([100, 102, 99, 101, 95], [0, 1, 2, 3, 4], 3).at(-1);
   assert.deepEqual(candle, { minute: 4, open: 101, high: 101, low: 95, close: 95, volume: 4 });
 });
 
 test('before the first minute is over there are no candles', () => {
   assert.deepEqual(candlesOf([100], [0], 15), []);
   assert.deepEqual(candlesOf([], [], 15), []);
-  assert.equal(newestCandle([100], [0], 15), null);
-  assert.equal(newestCandle([], [], 15), null);
 });
 
 test('every candle opens where the one before it closed, so there are no false gaps', () => {
@@ -80,12 +78,15 @@ test('all three sizes have the same day in them', () => {
   }
 });
 
-test('the newest candle is always the last one of the whole list', () => {
+test('a candle that is over never changes, so the chart only has to redraw the newest one', () => {
   const { prices, volumes } = pretendPrices(9);
   for (const size of SIZES) {
-    for (let minute = 1; minute <= 1440; minute++) {
-      const [some, traded] = [prices.slice(0, minute + 1), volumes.slice(0, minute + 1)];
-      assert.deepEqual(newestCandle(some, traded, size), candlesOf(some, traded, size).at(-1));
+    const all = candlesOf(prices, volumes, size);
+    for (let minute = 1; minute <= 1440; minute += 7) {
+      const sofar = candlesOf(prices.slice(0, minute + 1), volumes.slice(0, minute + 1), size);
+      const over = Math.floor(minute / size);
+      assert.equal(sofar.length, Math.ceil(minute / size));
+      assert.deepEqual(sofar.slice(0, over), all.slice(0, over));
     }
   }
 });

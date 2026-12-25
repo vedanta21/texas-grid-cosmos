@@ -20,7 +20,7 @@ import { minutesIn, opensAt, QUARTER, reveal, whatIsKnown } from './known.js';
 
 export const START = 10000; // dollars
 export const KEEP = 0.5; // the share of your margin that your account has to stay above
-export const MOST = 999; // contracts in one order
+const MOST = 999; // contracts in one order
 // An order needs its full margin when you place it, and this share of it when it fills. By then
 // its own fees, and small moves of the price, have shrunk your account a little.
 export const AT_FILL = 0.8;

@@ -15,12 +15,6 @@ export function candlesOf(prices, volumes, size) {
   return Array.from({ length: countOf(prices, size) }, (_, i) => candleAt(i, prices, volumes, size));
 }
 
-// Only the last one, which is all that changes while time runs. Null before the first minute.
-export function newestCandle(prices, volumes, size) {
-  const count = countOf(prices, size);
-  return count > 0 ? candleAt(count - 1, prices, volumes, size) : null;
-}
-
 // Candles that have begun. The newest one is usually not finished yet.
 export const countOf = (prices, size) => Math.max(0, Math.ceil((prices.length - 1) / size));
 

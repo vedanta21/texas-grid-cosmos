@@ -67,23 +67,34 @@ export function makeLines(holder, { signal, color, price, yOf, priceAt, priceNow
 
   // The page calls this with every step, so a line that's the same as before costs nothing.
   function set(list) {
-    const ids = new Set(list.map(({ id }) => id));
-    const gone = [...tags.values()].filter(({ id }) => !ids.has(id));
-    for (const { id, box } of gone) {
-      tags.delete(id);
-      box.remove();
-    }
+    const gone = [...tags.values()].filter((tag) => !list.some(({ id }) => id === tag.id));
     let changed = gone.length > 0;
     for (const line of list) {
-      const tag = tags.get(line.id) ?? add(line.id);
+      const tag = tags.get(line.id) ?? keepMoved(line, gone) ?? add(line.id);
       if (tag.line && Object.keys(line).every((name) => tag.line[name] === line[name])) continue;
       tag.line = line;
       write(tag);
       changed = true;
     }
+    for (const { id, box } of gone) {
+      tags.delete(id);
+      box.remove();
+    }
     if (changed) redraw();
     // An order can fill while you're moving it. Then the move ends where the order was.
     if (moving && !tags.has(moving.tag.id)) finish(moving.tag.line.price);
+  }
+
+  // Moving a take-profit or a stop-loss makes a new order at the new price, with its own id. It
+  // keeps the old one's tag, so somebody who moved it by keyboard is still on it.
+  function keepMoved(line, gone) {
+    const i = gone.findIndex(({ line: was }) => ['kind', 'side', 'price'].every((name) => was[name] === line[name]));
+    if (i < 0) return null;
+    const [tag] = gone.splice(i, 1);
+    tags.delete(tag.id);
+    tag.id = line.id;
+    tags.set(tag.id, tag);
+    return tag;
   }
 
   function add(id) {
@@ -98,7 +109,7 @@ export function makeLines(holder, { signal, color, price, yOf, priceAt, priceNow
     on(hold, 'pointercancel', () => putBack(tag));
     on(hold, 'keydown', (event) => useKeys(tag, event));
     on(hold, 'blur', () => leave(tag));
-    on(cancel, 'click', () => onCancel(id));
+    on(cancel, 'click', () => onCancel(tag.id));
     holder.append(box);
     return tag;
   }
