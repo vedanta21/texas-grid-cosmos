@@ -11,7 +11,7 @@ import { seededRandom } from '../site/js/random.js';
 import {
   addUpEveryone, explainProfit, HIGHEST, LIMIT, LOWEST, nextVisitor, openMarket, playOut, postPrices, settle, visitorsPerRound,
 } from '../site/market/market.js';
-import * as firstRules from '../site/trade/market.js';
+import * as firstRules from './first_rules.mjs';
 import { playOldGames } from './old_games.mjs';
 
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);

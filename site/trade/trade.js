@@ -1,441 +1,346 @@
-// The Trading Floor section: run a tiny market for a hidden day, against Polaris.
+// Live Day: trade one contract that pays a hidden day's average price, while the day plays
+// out in turns. The same page runs the Daily Challenge and the spread game.
 //
-// The rules are in market.js. This file picks a day, passes your moves to the
-// rules, and shows what happened.
+// The rules are in game.js and ../market/. This file shows them and passes on your moves.
 
-import { formatDay, loadIndex, loadTradingDays } from '../js/data.js';
-import { isWhole, keepWhenHidden, recall } from '../js/keep.js';
-import { POLARIS } from '../js/polaris.js';
+import { loadIndex, loadPlayDays, loadSpreadDays } from '../js/data.js';
+import { keepWhenHidden, recall } from '../js/keep.js';
+import { whenLeaving } from '../js/leaving.js';
 import { onPress } from '../js/press.js';
-import { breathe, hushSky } from '../sky/sky.js';
+import { ask } from '../market/ask.js';
+import { expected, TURNS } from '../market/day.js';
+import { keepLastGame } from '../market/last_game.js';
+import { RIVALS } from '../market/rules.js';
+import { measureStyle } from '../market/style.js';
+import { TABLE, YOU } from '../market/year.js';
+import { breathe } from '../sky/sky.js';
+import { createChart } from './chart.js';
+import { cardOf, challengeOf, keepTry, keptTry, todayInTexas } from './daily.js';
+import { isOver, knownNow, knownSoFar, newGame, packed, playTurn, standings, startingPrices, turnsOver, unpacked, worthNow } from './game.js';
+import { createHandles } from './handles.js';
+import { playBack } from './replay.js';
+import { createTable, GLYPHS } from './table.js';
 import {
-  explainProfit, lookBack, nextVisitor, openForTrading, playPolaris, reveal, ROUNDS, startGame, startingPrices, toCents,
-} from './market.js';
-import { createMarks } from './marks.js';
-import { createRuler } from './ruler.js';
-import {
-  colorOf, describeAdvice, describePosition, describeRound, describeSettlement, describeTrades, describeWinner, money, nameClue,
-  signed,
+  accountOf, colorOf, describeTurn, endOf, introduce, lessonFrom, linesNow, money, openingLines, resultOf, revealOf, signed,
+  spreadLesson, styleOf,
 } from './words.js';
 
-// data-in says which parts of the game show each piece.
+const TURN = 2200; // milliseconds for 3 hours to pass
+
 const PAGE = /* html */ `
   <div class="words">
-    <p class="where" data-in="play"></p>
-    <h1 class="latest" tabindex="-1" aria-live="polite"></h1>
-    <div class="pitch" data-in="start">
-      <p class="lede">
-        One day from the last 12 months is hidden, picked at random. A contract pays that day's average power price,
-        and nobody knows it until the end.
-      </p>
-      <p class="lede">
-        For ${ROUNDS} rounds, set a price to buy at and a price to sell at. Visitors take whichever suits them, and some
-        nearly know the answer. End with more money than ${POLARIS}, the bot, and you win.
-      </p>
+    <h1></h1>
+    <p class="hint"></p>
+  </div>
+  <div class="chart"></div>
+  <div class="ending" hidden>
+    <p class="moment"></p>
+    <p class="lesson"></p>
+    <div class="card" hidden><pre></pre><button class="action copy" type="button">Copy my result</button></div>
+  </div>
+  <div class="foot">
+    <div class="do">
+      <button class="action" type="button"></button>
+      <button class="quiet center" type="button">Center on the light</button>
     </div>
-    <p class="earlier" data-in="play"></p>
-    <div class="guide" data-in="play" role="status" hidden>
-      <p></p>
-      <button class="next-tip quiet" type="button">Next</button>
-      <button class="skip quiet" type="button">Skip the guide</button>
+    <div class="next" hidden>
+      <a class="action test" href="#/play/lab"></a>
+      <button class="again" type="button"></button>
+      <button class="quiet watch" type="button">Watch again</button>
     </div>
-    <p class="outcome" data-in="end"></p>
+    <ol class="players" aria-label="Everyone at the table, best first"></ol>
   </div>
-
-  <div class="scale">
-    <div class="marks">
-      <i class="line buy"></i>
-      <i class="line sell"></i>
-      <label class="buy"><span>Buy at</span><input name="buy" role="spinbutton" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-      <div class="both" role="slider" tabindex="0" aria-label="Move both prices"></div>
-      <label class="sell"><span>Sell at</span><input name="sell" role="spinbutton" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-    </div>
-  </div>
-
-  <p class="key small" data-in="end">
-    Each row is a round, from the real price to yours. Green made money and red lost it. Stars are better-informed
-    traders.
-  </p>
-  <div class="scores" data-in="end">
-    <dl class="figures">
-      <div><dt>you</dt><dd class="yours"></dd></div>
-      <div><dt>${POLARIS}</dt><dd class="polaris-profit"></dd></div>
-    </dl>
-    <p class="verdict"><strong></strong><br><span></span></p>
-  </div>
-
-  <div class="do">
-    <button class="action" type="button"></button>
-    <p class="news" role="status"></p>
-  </div>
-
-  <div class="account" data-in="play">
-    <dl class="figures">
-      <div><dt>cash</dt><dd class="cash"></dd></div>
-      <div><dt>contracts</dt><dd class="contracts"></dd></div>
-      <div><dt>trades</dt><dd class="trades"></dd></div>
-      <div><dt>locked in</dt><dd class="locked"></dd></div>
-    </dl>
-    <p class="position"></p>
-  </div>
-
-  <div class="reasons" data-in="end">
-    <dl class="figures"></dl>
-    <p>Better-informed traders nearly know the real price, so they only trade when yours is wrong.</p>
-  </div>
-  <p class="strategy" data-in="end"></p>
-  <p class="advice" data-in="end"></p>
-  <details data-in="end">
-    <summary>Show the numbers</summary>
-    <table>
-      <thead>
-        <tr><th scope="col">Round</th><th scope="col">You bought</th><th scope="col">You sold</th><th scope="col">Made</th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+  <details class="more">
+    <summary>More</summary>
+    <div class="account"></div>
+    <section class="rivals"></section>
+    <section class="rules">
+      <h2>How it works</h2>
+      <p class="about"></p>
+      <p>Everyone posts two prices at the same moment, and each visitor takes the best one. A wide gap earns more from each trade and wins fewer of them. You can own or owe up to 10 contracts.</p>
+      <p>About 1 visitor in 5 is better informed, and nearly knows how the day will end. The others guess around the point of light. The bar at midnight is where the average should land 8 times in 10, judging by the 90 days before.</p>
+      <p class="small">Real prices, play money. The hidden days run from December 24, 2024 to December 23, 2025, in dollars per megawatt-hour. Polaris's settings were chosen on that year too, so it may do a little better here than on new days. Nothing here says what real trading would earn.</p>
+    </section>
   </details>
-
-  <p class="fine-print small" data-in="start">
-    Prices are wholesale, in dollars per megawatt-hour (MWh). Most homes don't pay them.
-  </p>
+  <p class="spoken" role="status"></p>
 `;
 
-// What the guide says in round 1, and what each step lights up.
-const GUIDE = [
-  { about: 'clue', text: 'This is your first clue. You get a new one every round.' },
-  { about: 'buy', text: 'The green line is what you pay for a contract. Drag it a bit below your best guess of the average, or type a price.' },
-  { about: 'sell', text: 'The red line is what you charge for one. Drag it a bit above your guess. The gap between them is how you earn.' },
-  { about: 'open', text: 'Now open for trading. If most visitors sell to you, your prices may be too high. If most buy, too low.' },
-];
+const ABOUT = {
+  zone: 'A contract pays the average of the real-time prices in one zone, over one day. The faint line is the auction from the day before, the market\'s own best guess at each hour. Real prices land on it as stars.',
+  spread: 'A spread is the difference between two prices. This contract pays West Texas\'s real-time price minus Houston\'s, averaged over one day. When West Texas has more wind than its power lines can carry away, power there gets cheaper than in Houston, and the spread drops below $0.',
+};
 
-let visit = null; // set while the trading floor is on screen
+let visit = null; // set while the page is on screen
 
-// The game in progress. It's kept here, so coming back from another section
-// brings back the same round. So does reloading the page.
-const KEPT_AS = 'texas-grid-cosmos-trade-1'; // give it a new number if a game's parts ever change
-const NEW = { game: null, seed: 0, yours: null, started: false }; // yours: your two prices, in cents
-let { game, seed, yours, started } = recall(KEPT_AS) ?? NEW;
-keepWhenHidden(KEPT_AS, () => ({ game, seed, yours, started }));
+// Games wait here while you're on another page, and through a reload.
+const KEPT_AS = 'texas-grid-cosmos-live-day-1'; // give it a new number if a game's parts ever change
+const RIVALS_AS = 'texas-grid-cosmos-rivals';
+const kept = recall(KEPT_AS) ?? {};
+const games = {}; // by page: trade, daily and spread
+keepWhenHidden(KEPT_AS, () => ({ ...kept, ...Object.fromEntries(Object.entries(games).map(([name, game]) => [name, packed(game)])) }));
 
 export function unmount() {
   visit.abort();
 }
 
-export async function mount(root) {
+export async function mount(root, page) {
   visit = new AbortController();
   const { signal } = visit;
   root.className = 'page trade';
   root.innerHTML = PAGE;
+  root.dataset.stage = 'loading';
   const find = (selector) => root.querySelector(selector);
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
 
-  const [days, { zones }] = await Promise.all([loadTradingDays(), loadIndex()]);
+  const isSpread = page === 'spread';
+  const isDaily = page === 'daily';
+  const turns = isSpread ? 4 : TURNS;
+  const [days, { zones }] = await Promise.all([isSpread ? loadSpreadDays() : loadPlayDays(), loadIndex()]);
   if (signal.aborted) return; // you left while the days were loading
-  const canGoOn = yours && isWhole(game, startGame(days[0], 0)) && isWhole(game.day, days[0]);
-  if (!canGoOn) ({ game, seed, yours, started } = NEW);
+  const placeOf = ({ zone }) => (isSpread ? { spread: true } : zones.find(({ id }) => id === zone));
 
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const ruler = createRuler(find('.scale'), { rounds: ROUNDS, calm, signal });
-  const marks = createMarks(find('.scale'), ruler, {
-    onChange: pricesChanged,
-    onEnter() {
-      if (tip !== null) moveGuide(GUIDE.length - 1);
-      find('.action').focus();
-    },
-    signal,
-  });
-  ruler.onDraw(marks.place);
+  const date = todayInTexas();
+  const challenge = isDaily ? challengeOf(date, days) : null;
+  let counts = isDaily; // is this the one daily try that counts?
+  let game = null;
+  let place = null;
+  let chart = null;
+  let handles = null;
+  let table = null;
+  let stop = null; // stops the chart of the game before
+  whenLeaving(signal, () => stop?.abort());
 
-  // Pick a day and a seed by luck. Everything after this follows from the two.
-  function pickGame() {
-    const others = days.filter(({ day }) => day !== game?.day.day); // not the same day twice in a row
-    seed = Math.floor(Math.random() * 2 ** 31);
-    game = startGame(others[Math.floor(Math.random() * others.length)], seed);
-    yours = startingPrices(game.day);
-    marks.set(yours);
-    ruler.startOver();
+  find('.about').textContent = isSpread ? ABOUT.spread : ABOUT.zone;
+  setUpRivals();
+
+  // --- Starting ---
+
+  function begin(fresh) {
+    stop?.abort();
+    stop = new AbortController();
+    game = fresh;
+    place = placeOf(game.day);
+
+    const holder = find('.chart');
+    holder.replaceChildren();
+    chart = createChart(holder, { day: game.day, turns, side: (width) => (width < 560 ? 84 : 120), marks: game.rivals, signal: stop.signal });
+    handles = createHandles(holder, chart, {
+      signal: stop.signal,
+      onChange(yours) {
+        chart.show({ yours });
+        markCenter();
+      },
+    });
+    table = createTable(find('.players'), game.rivals, watchRival, stop.signal);
+
+    const posted = game.market.prices.at(-1);
+    handles.fitTo(knownSoFar(game)[0].size);
+    chart.jump(turnsOver(game));
+    handles.set(posted ? posted[YOU] : startingPrices(game.day, turns));
+    if (isOver(game)) showEnd(false);
+    else showTurn();
   }
 
-  // --- Showing the game ---
-
-  const partNow = () => (game.state === 'revealed' ? 'end' : started ? 'play' : 'start');
-  const cluesSoFar = () => (started ? game.day.clues.slice(0, game.round) : []);
-
-  function zoneName() {
-    const { name, city } = zones.find(({ id }) => id === game.day.zone);
-    return name === city ? `${name} zone` : `${name} zone (${city})`;
+  function pickDay() {
+    const others = days.filter((day) => day !== game?.day);
+    return others[Math.floor(Math.random() * others.length)];
   }
 
-  function show() {
-    const part = partNow();
-    root.dataset.part = part;
-    find('.scale').inert = part !== 'play';
-    // An iPhone's number pad has no minus sign, so near $0 ask for the full keyboard.
-    for (const name of ['buy', 'sell']) find(`[name=${name}]`).inputMode = game.day.public < 15 ? 'text' : 'decimal';
-    if (part === 'start') showStart();
-    if (part === 'play') showRound();
-    if (part === 'end') showEnd();
-    hushSky(part === 'end' ? 0.7 : 0); // the end is a page to read
-    showNews();
-    return showScale();
+  // Your place in the game, kept in the one place it belongs
+  function keep() {
+    if (isDaily && counts) keepTry(date, packed(game));
+    else games[page] = game;
   }
 
-  function showStart() {
-    setTitle('Set two prices. Beat the bot.');
-    find('.action').textContent = 'Start round 1';
+  // --- A turn ---
+
+  function showTurn() {
+    root.dataset.stage = 'pricing';
+    const turn = turnsOver(game);
+    const [title, hint] = turn === 0 ? openingLines(place, isDaily && counts) : linesNow(game, place);
+    say(title, hint);
+    find('.do .action').textContent = `Open until ${endOf(turn, turns)}`;
+    find('.do').hidden = false;
+    find('.next').hidden = find('.ending').hidden = true;
+    find('.moment').replaceChildren();
+    find('.account').replaceChildren();
+    chart.onDrawn(() => handles.place());
+    chart.show({ knowns: knownSoFar(game), market: game.market, yours: handles.prices(), lines: true, mark: null });
+    handles.show(true);
+    handles.lock(false);
+    table.show(standings(game), turn > 0);
+    markCenter();
   }
 
-  function showRound() {
-    const clues = cluesSoFar();
-    find('.where').textContent = `Round ${game.round} of ${ROUNDS}, ${zoneName()}`;
-    setTitle(clues.at(-1).text);
-    // Earlier clues with a price stay on the scale. The rest stay here, in words.
-    find('.earlier').textContent = clues.slice(0, -1).filter(({ price }) => price === null).map(({ text }) => text).join(' ');
-    find('.action').textContent = game.state === 'closed' ? 'Reveal the hidden day' : 'Open for trading';
-    showAccount();
+  function say(title, hint) {
+    find('h1').textContent = title;
+    find('.hint').textContent = hint;
   }
 
-  function setTitle(text) {
-    const title = find('h1');
-    if (title.textContent === text) return;
-    title.textContent = text;
-    if (!calm.matches) title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+  // Is there anything for "Center on the light" to do?
+  function markCenter() {
+    if (!game || isOver(game)) return;
+    const { buy, sell } = handles.prices();
+    find('.center').disabled = Math.abs((buy + sell) / 2 - middle()) < 1;
   }
+  const middle = () => Math.round(expected(knownNow(game)) * 100);
 
-  function showAccount() {
-    const { cash, contracts, closedGain } = game.you;
-    find('.cash').textContent = money(cash);
-    find('.contracts').textContent = contracts === 0 ? '0' : `${Math.abs(contracts)} ${contracts > 0 ? 'owned' : 'owed'}`;
-    find('.trades').textContent = game.visits.filter(({ side }) => side !== 0).length;
-    find('.locked').textContent = signed(closedGain);
-    find('.locked').className = `locked ${colorOf(closedGain)}`;
-    find('.position').textContent = describePosition(contracts);
-  }
-
-  function showScale() {
-    // Last week's average is public, so it's on the scale from the start.
-    const clues = [{ name: 'Last 7 days', price: toCents(game.day.public) }];
-    for (const { text, price } of cluesSoFar()) if (price !== null) clues.push({ name: nameClue(text), price: toCents(price) });
-    const gains = game.state === 'revealed' ? explainProfit(game).rounds : [];
-    const rounds = game.prices.map((prices, i) => ({
-      prices,
-      visits: game.visits.filter(({ round }) => round === i + 1),
-      gain: gains[i]?.gain,
-    }));
-    return ruler.show({ part: partNow(), clues, yours: game.state === 'revealed' ? [] : [yours.buy, yours.sell], rounds, real: game.real });
-  }
-
-  // The line beside the button: what the last round's visitors did, or what's
-  // wrong with your prices.
-  function showNews() {
-    const visits = latestVisits();
-    if (!started) say(describeRecord());
-    else if (yours.buy >= yours.sell) say('Your buy price has to be below your sell price.');
-    else if (visits.length === 0) say('');
-    else if (game.state !== 'trading') say(describeRound(visits), lockedIn(visits));
-  }
-
-  // Everyone who has come by since you last opened for trading.
-  const latestVisits = () => game.visits.filter(({ round }) => round === game.prices.length);
-  const lockedIn = (visits) => visits.reduce((total, { closed }) => total + (closed ?? 0), 0);
-
-  function say(text, gain = 0) {
-    const news = find('.news');
-    const ending = gain === 0 ? '' : ` That locked in ${signed(gain)}.`;
-    if (news.textContent === text + ending) return; // it's there already, so don't have it read out again
-    news.textContent = text;
-    if (gain === 0) return;
-    const amount = document.createElement('strong');
-    amount.className = colorOf(gain);
-    amount.textContent = signed(gain);
-    news.append(' That locked in ', amount, '.');
-  }
-
-  // --- Playing ---
-
-  function pricesChanged(which, how) {
-    yours = marks.prices();
-    showNews();
-    showScale();
-    if (GUIDE[tip]?.about === which && how !== 'key') moveGuide(tip + 1);
-  }
-
-  function takeStep() {
-    if (!started) begin();
-    else if (game.state === 'pricing') openFloor();
-    else if (game.state === 'closed') revealDay();
-    else if (game.state === 'revealed') {
-      pickGame();
-      begin();
-    }
-  }
-  onPress(find('.action'), root, takeStep, signal);
-
-  function begin() {
-    started = true;
-    root.classList.remove('hushed', 'landing');
-    show();
-    moveGuide(record.games === 0 ? 0 : null); // you only need it once
-    lookAtTitle();
-  }
-
-  // Send the keyboard, and people using a screen reader, to the newest words.
-  function lookAtTitle() {
-    window.scrollTo(0, 0);
-    find('h1').focus({ preventScroll: true });
-  }
-
-  function openFloor() {
-    try {
-      game = openForTrading(game, yours);
-    } catch (error) {
-      say(error.message);
+  function open() {
+    if (chart.isRunning()) {
+      chart.hurry(); // you're ready before the hours are over
       return;
     }
-    moveGuide(null);
-    welcomeVisitors();
+    game = playTurn(game, handles.prices());
+    keep();
+    root.dataset.stage = 'trading';
+    handles.lock(true);
+    chart.show({ knowns: knownSoFar(game), market: game.market, lines: false });
+    chart.run(turnsOver(game), TURN, () => {
+      find('.spoken').textContent = describeTurn(game, place);
+      if (isOver(game)) showEnd(true);
+      else showTurn();
+    });
   }
 
-  async function welcomeVisitors() {
-    find('.action').setAttribute('aria-disabled', 'true');
-    while (game.state === 'trading') {
-      game = nextVisitor(game);
-      const latest = game.visits.at(-1);
-      await ruler.welcome(latest, game.prices.at(-1));
-      if (signal.aborted) return; // the rest arrive when you come back
-      showScale();
-      showAccount();
-      if (latest.closed) ruler.announce(lockedIn(latestVisits()), latest.round);
-    }
-    find('.action').removeAttribute('aria-disabled');
-    const gain = lockedIn(latestVisits());
-    if (gain !== 0) breathe(gain > 0 ? 'up' : 'down');
-    show();
-  }
-
-  async function revealDay() {
-    game = reveal(game);
-    const { profit } = playPolaris(game.day, seed);
-    record.games += 1;
-    if (game.profit > profit) record.wins += 1;
-    saveRecord();
-    root.classList.add('hushed');
-    lookAtTitle();
-    await show(); // the scale may have to slide to make room for the real price
-    if (signal.aborted) return;
-    root.classList.remove('hushed');
-    root.classList.toggle('landing', !calm.matches);
-    ruler.land();
-    if (game.settlement !== 0) breathe(game.settlement > 0 ? 'up' : 'down');
+  function watchRival(trader) {
+    chart.show({ watched: trader });
+    const id = game.rivals[trader - 1];
+    if (isOver(game)) return;
+    const [, hint] = turnsOver(game) === 0 ? openingLines(place, isDaily && counts) : linesNow(game, place);
+    find('.hint').textContent = trader === null ? hint : `${RIVALS[id].name}: ${introduce(id)}`;
   }
 
   // --- The end ---
 
-  function showEnd() {
-    const polaris = playPolaris(game.day, seed).profit;
-    setTitle(formatDay(game.day.day).replace(/ (\d+),/, '\u00a0$1,')); // keep "January 13" together
-    find('.outcome').textContent = `That day, power in the ${zoneName()} averaged ${money(game.real)} per MWh. ${describeSettlement(game)}`;
-    showGain(find('.yours'), game.profit);
-    showGain(find('.polaris-profit'), polaris);
-    find('.verdict strong').textContent = `${describeWinner(game.profit, polaris)}.`;
-    find('.verdict span').textContent = describeRecord();
-    find('.action').textContent = 'Play another day';
+  function showEnd(isFresh) {
+    root.dataset.stage = 'over';
+    handles.show(false);
+    find('.do').hidden = true;
+    find('.next').hidden = find('.ending').hidden = false;
+    say(resultOf(game), revealOf(game, place));
+    table.show(standings(game), true);
+    const profit = worthNow(game);
+    if (isFresh && profit !== 0) breathe(profit > 0 ? 'up' : 'down');
 
-    const { rounds, random, informed, best, worst } = explainProfit(game);
-    const count = ({ trades }) => `${trades} ${trades === 1 ? 'trade' : 'trades'}`;
-    const figures = [
-      [random.gain, `from random traders (${count(random)})`],
-      [informed.gain, `from better-informed ones (${count(informed)})`],
-    ];
-    if (best) figures.push([best.gain, `best round (round ${best.round})`]);
-    if (worst) figures.push([worst.gain, `worst round (round ${worst.round})`]);
-    find('.reasons dl').replaceChildren(...figures.map(([gain, label]) => figure(gain, label)));
-    find('.strategy').innerHTML =
-      `${POLARIS} priced around its own forecast of ${money(toCents(game.day.forecast))}, with a wider gap after ` +
-      'bigger misses, and moved both prices down as it bought and up as it sold.';
-    find('.advice').textContent = describeAdvice(lookBack(game, seed));
-    // The last chart, as numbers
-    find('tbody').innerHTML = rounds
-      .map(({ round, bought, buy, sold, sell, gain }) => `<tr><th scope="row">${round}</th>
-        <td>${describeTrades(bought, buy)}</td><td>${describeTrades(sold, sell)}</td>
-        <td class="${colorOf(gain)}">${signed(gain)}</td></tr>`)
-      .join('');
-  }
-
-  function showGain(element, gain) {
-    element.textContent = signed(gain);
-    element.classList.remove('up', 'down');
-    if (gain !== 0) element.classList.add(colorOf(gain));
-  }
-
-  function figure(gain, label) {
-    const row = document.createElement('div');
-    const name = document.createElement('dt');
-    name.textContent = label;
-    const value = document.createElement('dd');
-    showGain(value, gain);
-    row.append(name, value);
-    return row;
-  }
-
-  // --- The guide ---
-
-  let tip = null; // the step on show, or null
-
-  function moveGuide(step) {
-    const hadFocus = find('.guide').contains(document.activeElement);
-    tip = step !== null && step < GUIDE.length ? step : null;
-    find('.guide').hidden = tip === null;
-    if (tip === null) delete root.dataset.guide;
-    else {
-      root.dataset.guide = GUIDE[tip].about;
-      find('.guide p').textContent = GUIDE[tip].text;
+    find('.card').hidden = !(isDaily && counts);
+    find('.chart').classList.toggle('with-card', isDaily && counts);
+    if (isDaily && counts) find('.card pre').textContent = cardOf(date, game);
+    const again = find('.again');
+    again.textContent = isDaily ? 'Play it again for practice' : isSpread ? 'Play another spread' : 'Play another day';
+    again.className = `again ${isSpread ? 'action' : 'quiet'}`;
+    find('.test').hidden = isSpread;
+    find('.test').textContent = 'Test my style on a year';
+    find('.test').className = `test ${isDaily && counts ? 'quiet' : 'action'}`;
+    find('.lesson').textContent = isSpread ? spreadLesson() : '';
+    if (!isSpread) learn(game, profit);
+    explain(profit);
+    playBack(chart, game, find('.moment'));
+    if (isFresh) {
+      find('h1').tabIndex = -1;
+      find('h1').focus({ preventScroll: true });
     }
-    const isLast = tip === GUIDE.length - 1;
-    find('.next-tip').hidden = isLast;
-    find('.skip').hidden = isLast;
-    if (hadFocus && (tip === null || isLast)) find('.action').focus();
   }
-  on(find('.next-tip'), 'click', () => moveGuide(tip + 1));
-  on(find('[name=sell]'), 'focus', () => tip !== null && GUIDE[tip].about === 'buy' && moveGuide(tip + 1)); // you've moved on
-  on(find('.skip'), 'click', () => moveGuide(null));
 
-  // --- Coming in ---
-
-  if (game === null) pickGame();
-  else marks.set(yours);
-  show();
-  if (game.state === 'trading') welcomeVisitors();
-  if (game.state === 'revealed') ruler.land();
-}
-
-// --- Your record against Polaris ---
-//
-// It's kept in this browser. Some browsers don't allow that, and then it only
-// lasts until the page is closed.
-
-const RECORD = 'trading-floor-record';
-const record = loadRecord();
-
-function loadRecord() {
-  try {
-    const { games, wins } = JSON.parse(localStorage.getItem(RECORD));
-    if (Number.isInteger(games) && Number.isInteger(wins)) return { games, wins };
-  } catch {
-    // Nothing saved yet, or saving isn't allowed.
+  // Measure the way you played, and try one change at a time over the whole year.
+  async function learn(finished, profit) {
+    const rule = measureStyle(finished.market, finished.day);
+    const practice = await loadPlayDays();
+    const result = await ask('improve', practice, { rule }).catch((error) => {
+      console.error(error);
+      return null;
+    });
+    if (result === null || signal.aborted || game !== finished) return;
+    const { before, change } = result;
+    find('.lesson').textContent = lessonFrom(result, rule);
+    find('.test').textContent = change ? 'Try it on a year' : 'Test my style on a year';
+    const style = document.createElement('p');
+    style.textContent =
+      `Your style, measured from this game: ${styleOf(rule)}. Over ${before.games} past days it averages ${signed(Math.round(before.average))} a game, ` +
+      `give or take ${money(Math.round(before.luck))} of luck, and its worst day is ${signed(before.worst)}.`;
+    find('.account').append(style);
+    keepLastGame({ day: finished.day.day, zone: finished.day.zone, profit, rule, change: change?.rule ?? null });
   }
-  return { games: 0, wins: 0 };
-}
 
-function saveRecord() {
-  try {
-    localStorage.setItem(RECORD, JSON.stringify(record));
-  } catch {
-    // The count still works until the page is closed.
+  function explain(profit) {
+    const { gap, move, informed } = accountOf(game);
+    const row = (name, cents) => `<div><dt>${name}</dt><dd class="${colorOf(cents)}">${signed(cents)}</dd></div>`;
+    find('.account').innerHTML = `
+      <h2>Where the money came from</h2>
+      <dl class="figures">${row('Earned by your gap', gap)}${row('Prices moving while you held contracts', move)}${row('Your profit', profit)}</dl>
+      <p>${informed.trades ? `Better-informed visitors made ${informed.trades} of your trades, and those came to ${signed(informed.gain)}.` : 'No better-informed visitor traded with you.'}</p>`;
   }
-}
 
-function describeRecord() {
-  if (record.games === 0) return '';
-  return `You've beaten Polaris in ${record.wins} of ${record.games} ${record.games === 1 ? 'game' : 'games'}.`;
+  // --- Who plays ---
+
+  function setUpRivals() {
+    const box = find('.rivals');
+    box.innerHTML = `<h2>${isDaily ? 'Your rivals' : 'Choose up to 3 rivals'}</h2>`;
+    for (const [id, { name, says }] of Object.entries(RIVALS)) {
+      if (isDaily && !TABLE.includes(id)) continue;
+      const line = document.createElement(isDaily ? 'p' : 'label');
+      line.className = 'rival';
+      line.innerHTML = `${isDaily ? '' : `<input type="checkbox" value="${id}">`}${GLYPHS[id]}<span><strong>${name}</strong> ${says}</span>`;
+      box.append(line);
+    }
+    box.insertAdjacentHTML('beforeend', '<p class="small" hidden>They join your next game.</p>');
+    const boxes = [...box.querySelectorAll('input')];
+    const chosen = () => boxes.filter(({ checked }) => checked).map(({ value }) => value);
+    const update = () => boxes.forEach((one) => (one.disabled = !one.checked && chosen().length === 3));
+    for (const one of boxes) one.checked = rivalsWanted().includes(one.value);
+    update();
+    on(box, 'change', () => {
+      update();
+      try {
+        localStorage.setItem(RIVALS_AS, JSON.stringify(chosen()));
+      } catch {
+        // It can't be kept, so the usual three come back next time.
+      }
+      // Before the first turn nothing has happened yet, so they can sit down right away.
+      if (turnsOver(game) === 0) begin(newGame(game.day, { turns, rivals: chosen() }));
+      else find('.rivals .small').hidden = false;
+    });
+  }
+
+  function rivalsWanted() {
+    if (isDaily) return TABLE;
+    try {
+      const wanted = JSON.parse(localStorage.getItem(RIVALS_AS));
+      return Array.isArray(wanted) && wanted.length <= 3 && wanted.every((id) => id in RIVALS) ? wanted : TABLE;
+    } catch {
+      return TABLE;
+    }
+  }
+
+  // --- Your moves ---
+
+  onPress(find('.do .action'), root, open, signal);
+  on(find('.center'), 'click', () => handles.centerOn(middle()));
+  on(find('.watch'), 'click', () => playBack(chart, game, find('.moment')));
+  onPress(find('.again'), root, () => {
+    if (isDaily) {
+      counts = false;
+      begin(newGame(challenge.day, { seed: challenge.seed }));
+    } else {
+      begin(newGame(pickDay(), { turns, rivals: rivalsWanted() }));
+    }
+    keep();
+  }, signal);
+  on(find('.copy'), 'click', async () => {
+    const button = find('.copy');
+    try {
+      await navigator.clipboard.writeText(find('.card pre').textContent);
+      button.textContent = 'Copied';
+    } catch {
+      window.getSelection().selectAllChildren(find('.card pre'));
+      button.textContent = 'Selected, now copy it';
+    }
+  });
+
+  if (isDaily) {
+    const before = keptTry(date);
+    begin((before && unpacked(before, days)) ?? newGame(challenge.day, { seed: challenge.seed }));
+  } else {
+    begin(games[page] ?? (kept[page] && unpacked(kept[page], days)) ?? newGame(pickDay(), { turns, rivals: rivalsWanted() }));
+    keep();
+  }
 }

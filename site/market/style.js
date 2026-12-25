@@ -1,11 +1,8 @@
 // Turns the way you played into a rule, and looks for one change that would help it.
 
 import { whatIsKnown } from './day.js';
-import { LEANS, pricesFrom, STARTS } from './rules.js';
+import { GAPS, LEANS, pricesFrom, STARTS } from './rules.js';
 import { compare, playYear, sumUp, TABLE, YOU } from './year.js';
-
-// The gaps a rule can have. Each step is about a fifth wider than the last.
-export const GAPS = [0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8];
 
 // The simplest choices come first, because the first one wins a tie. One game can't show
 // what you'd do on another kind of day, so a stormy day gets no change of its own.

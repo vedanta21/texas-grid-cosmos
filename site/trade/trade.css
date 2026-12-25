@@ -1,577 +1,406 @@
-/* The Trading Floor section. One column for the whole game: words on top, the
-   price scale across the middle, and the one button under it. */
+/* Live Day. One column: what to know, the chart, everyone at the table, and the one button. */
 
 .trade {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  row-gap: clamp(0rem, 6vh - 2.7rem, 1.25rem); /* nothing extra on a laptop, so it all fits */
   max-width: calc(76rem + 2 * var(--side));
-  padding-top: clamp(0.5rem, 6vh - 2.2rem, 3.5rem);
-  padding-bottom: 1rem;
+  padding-top: 0.25rem;
+  padding-bottom: 2rem;
 }
 
-/* data-part is where you are in the game, and data-in is where a piece belongs. */
-.trade[data-part="start"] [data-in]:not([data-in~="start"]),
-.trade[data-part="play"] [data-in]:not([data-in~="play"]),
-.trade[data-part="end"] [data-in]:not([data-in~="end"]) {
-  display: none;
-}
-
-.trade:not([data-part]) {
+.trade[data-stage="loading"] {
   visibility: hidden; /* until the days have loaded */
 }
 
-.trade [hidden] {
-  display: none;
+.trade .words {
+  min-height: 5rem;
 }
 
 .trade h1 {
   max-width: none;
+  font-size: 2.5rem;
 }
 
-.trade .do {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem 1.75rem;
-  min-height: 3rem;
-}
-
-.trade .action {
-  flex: none;
-}
-
-.trade .news {
-  color: var(--starlight);
-}
-
-.trade dd.up {
-  color: var(--up);
-}
-
-.trade dd.down {
-  color: var(--down);
-}
-
-/* Before the game. The button comes before the scale, so it's never out of sight. */
-
-.trade .pitch {
-  max-width: 47rem;
-}
-
-.trade .pitch .lede {
-  max-width: none;
-  margin-top: 0.75rem;
-}
-
-.trade[data-part="start"] .do {
-  order: 1;
-  margin-top: 1.5rem;
-}
-
-.trade[data-part="start"] .scale {
-  order: 2;
-  margin-top: 1.5rem;
-}
-
-.trade .fine-print {
-  order: 3;
-  margin-top: 1.5rem;
-}
-
-/* During the game, the newest clue is the largest thing to read. */
-
-.trade[data-part="play"] .words {
-  min-height: 12.25rem; /* room for the longest clue, so the scale never jumps */
-}
-
-.trade .where {
-  color: var(--muted);
-}
-
-.trade[data-part="play"] h1 {
-  max-width: 54rem;
-  font-size: 2.75rem;
-  line-height: 1.05;
-}
-
-.trade :is(.earlier, .guide) {
-  max-width: 48rem;
-  margin-top: 0.5rem;
-}
-
-.trade .earlier {
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-
-.trade .account {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 3rem;
-  margin-top: 1rem;
-}
-
-.trade .account dd {
-  min-width: 5rem;
-  font-size: 1.5rem;
-}
-
-/* The guide lights up one thing at a time. The rest dims but keeps working. */
-
-.trade .guide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
-}
-
-.trade .guide[hidden],
-.trade[data-guide] .earlier {
-  display: none;
-}
-
-.trade .guide p {
-  flex-basis: 100%;
-  color: var(--starlight);
+.trade .hint {
+  min-height: 1.7rem;
+  margin-top: 0.35rem;
   font-size: 1.125rem;
 }
 
-.trade :is(h1, .account, .line, label, .both, .action, .news) {
-  transition: opacity var(--quick), background-color var(--quick);
+.trade :is(h1, .hint) {
+  transition: opacity var(--quick);
 }
 
-.trade[data-guide] :is(h1, .account, .line, label, .both, .action) {
-  opacity: 0.85; /* any dimmer, and the small labels are hard to read */
+.trade[data-stage="trading"] :is(h1, .hint) {
+  opacity: 0.5; /* they're about the turn before */
 }
 
-.trade[data-guide="clue"] h1.latest,
-.trade[data-guide="buy"] .marks .buy,
-.trade[data-guide="sell"] .marks .sell,
-.trade[data-guide="open"] .do .action {
-  opacity: 1;
-}
+/* The chart, and your two prices on top of it */
 
-/* While visitors arrive, the button and the last round's news wait. */
-.trade .action[aria-disabled="true"],
-.trade .action[aria-disabled="true"] + .news {
-  opacity: 0.45;
-}
-
-/* The price scale. Its layers, from the back: your two lines, the engraving, the
-   names of the clues, your price boxes, and visitors on their way. */
-
-.trade .scale {
+.trade .chart {
   position: relative;
-  isolation: isolate;
+  height: clamp(17rem, calc(100svh - 19.5rem), 36rem);
+  margin-top: 0.5rem;
+  touch-action: pan-y; /* a finger can still scroll the page from here */
   user-select: none;
-  touch-action: pan-y;
 }
 
-.trade .scale > svg {
+/* At the end it makes room for the words under it. */
+.trade[data-stage="over"] .chart {
+  height: clamp(17rem, calc(100svh - 20.5rem), 36rem);
+}
+
+.trade[data-stage="over"] .chart.with-card {
+  height: clamp(17rem, calc(100svh - 22.5rem), 36rem);
+}
+
+.trade .chart canvas,
+.replay canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  pointer-events: none;
 }
 
-.trade .engraving {
-  z-index: 1;
-}
-
-.trade .air {
-  z-index: 4;
-}
-
-/* Darkness around the words, so lines and clouds break off behind them */
-.trade .scale text {
-  fill: var(--muted);
-  font-size: var(--small-size);
-  paint-order: stroke;
-  stroke: var(--void);
-  stroke-linejoin: round;
-  stroke-width: 6px;
-}
-
-.trade .scale text.up {
-  fill: var(--up);
-}
-
-.trade .scale text.down {
-  fill: var(--down);
-}
-
-.trade .edge {
-  stroke: var(--starlight);
-  stroke-opacity: 0.75;
-}
-
-.trade .named {
-  stroke: var(--starlight);
-  stroke-opacity: 0.6;
-}
-
-.trade :is(.middle, .fine) {
-  stroke: var(--starlight);
-  stroke-opacity: 0.32;
-}
-
-.trade .clue {
-  stroke: var(--starlight);
-  stroke-opacity: 0.4;
-}
-
-.trade .tags p {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 0;
-  background: rgb(3 3 5 / 0.75);
-  color: var(--muted);
-  font-size: var(--small-size);
-  line-height: 19px;
-  white-space: nowrap;
-}
-
-.trade .range {
-  stroke: var(--starlight);
-  stroke-opacity: 0.22;
-}
-
-.trade :is(.trade-dot, .air circle) {
-  fill: var(--starlight);
-}
-
-.trade .trade-dot.buy {
-  fill: var(--up);
-}
-
-.trade .trade-dot.sell {
-  fill: var(--down);
-}
-
-.trade .air text {
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-/* Your two prices */
-
-.trade .marks {
-  position: absolute;
-  inset: 0;
-}
-
-.trade[data-part="end"] .marks {
-  display: none;
-}
-
-.trade .buy {
-  --color: var(--up);
-}
-
-.trade .sell {
-  --color: var(--down);
-}
-
-.trade .line {
-  position: absolute;
-  top: 0;
-  bottom: 3.6rem; /* your prices hang below the lines */
-  left: -0.75px;
-  width: 1.5px;
-  background: var(--color);
-}
-
-.trade .scale label {
-  position: absolute;
-  z-index: 3;
-  bottom: 0;
-  left: 0;
-  padding: 0 0.6rem;
-  line-height: 1.2;
-}
-
-.trade .scale label.buy {
-  text-align: right;
-}
-
-.trade .scale label span {
-  display: block;
-  color: var(--color);
-  font-size: 0.9375rem;
-}
-
-.trade .scale input {
-  display: block;
-  height: 2rem;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--hairline);
-  border-radius: 0;
-  background: none;
-  font-size: 1.5rem;
-  font-weight: 500;
-  text-align: inherit;
-  transition: border-color var(--quick);
-}
-
-.trade .scale input:is(:hover, :focus) {
-  border-color: var(--color);
-}
-
-/* The space between them, joined by a line like a measurement on a drawing */
-.trade .both {
-  position: absolute;
-  z-index: 3;
-  top: var(--edge);
-  bottom: 0;
-  left: 0;
-  background: linear-gradient(var(--muted), var(--muted)) center calc(100% - 3.6rem) / 100% 1px no-repeat;
-}
-
-.trade .scale[data-grab] {
-  cursor: ew-resize;
-}
-
-.trade .scale[data-grab="both"] {
-  cursor: grab;
-}
-
-.trade .scale.dragging {
+.trade .chart[data-dragging] {
   cursor: grabbing;
 }
 
-/* The end: the real price drops onto the scale, and every trade reaches out from it. */
-
-.trade[data-part="end"] h1 {
-  font-size: clamp(2.5rem, 1.6rem + 2vw, 3.25rem);
+.trade .grip {
+  position: absolute;
+  right: 0;
+  left: 0;
+  cursor: ns-resize;
+  touch-action: none;
 }
 
-.trade .outcome {
-  margin-top: 0.3rem;
+.trade .handles label {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  width: 6.9rem;
+  height: 2.75rem; /* tall enough for a finger */
+  column-gap: 0.4rem;
+  cursor: ns-resize;
+  touch-action: none;
 }
 
-.trade[data-part="end"] .scale {
-  margin-top: 0.5rem;
+.trade .handles label.sell {
+  align-content: end;
+  padding-bottom: 0.2rem;
 }
 
-.trade[data-part="end"] .news {
-  display: none;
+.trade .handles label.buy {
+  align-content: start;
+  padding-top: 0.3rem;
 }
 
-.trade .real-line {
-  stroke: var(--starlight);
-  stroke-width: 1.5;
+.trade .handles span {
+  font-size: 0.9375rem;
 }
 
-.trade .scale .real text {
-  fill: var(--starlight);
+.trade .handles .sell span {
+  color: var(--down);
+}
+
+.trade .handles .buy span {
+  color: var(--up);
+}
+
+.trade .handles input {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   font-size: 1.125rem;
   font-weight: 600;
+  text-align: right;
 }
 
-.trade .ray.up {
-  stroke: var(--up);
+.trade .handles[data-locked] {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
-.trade .ray.down {
-  stroke: var(--down);
-}
+/* Under the chart: the button, and everyone at the table */
 
-.trade .key {
-  margin-top: 0.25rem;
-}
-
-.trade .scores {
+.trade .foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 2.75rem;
-  margin-top: 0.75rem;
+  justify-content: space-between;
+  gap: 0 2rem;
+  margin-top: 0.4rem;
 }
 
-.trade .scores dd {
-  font-size: 2.25rem;
-  line-height: 1.1;
-}
-
-.trade .reasons {
+.trade .players {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  min-height: 2.75rem;
+}
+
+.trade .player {
+  display: inline-flex;
   align-items: center;
-  gap: 2.25rem;
-  margin-top: 0.75rem;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-shadow: inherit;
 }
 
-.trade .reasons .figures {
+.trade button.player:hover .name,
+.trade button.player[aria-pressed="true"] .name {
+  text-decoration: underline 1px;
+  text-underline-offset: 0.3em;
+}
+
+.trade .player .worth {
+  min-width: 2.75rem;
+  font-weight: 600;
+}
+
+.trade span.player .name {
+  color: var(--starlight);
+  font-weight: 600;
+}
+
+.trade .glyph {
   flex: none;
-  gap: 0.75rem 2.25rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: var(--starlight);
+  stroke-width: 1.6;
 }
 
-.trade .reasons dd {
-  font-size: 1.375rem;
+.trade .glyph.solid,
+.trade .glyph .solid {
+  fill: var(--starlight);
+  stroke: none;
 }
 
-.trade :is(.reasons p, .strategy, .advice) {
-  font-size: 0.9375rem;
+/* The one thing to do */
+
+.trade .do,
+.trade .next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.75rem;
+}
+
+.trade .do .action {
+  min-width: 13.5rem;
+  justify-content: center;
+}
+
+.trade .center:disabled {
+  color: var(--muted);
+  text-decoration-color: transparent;
+  cursor: default;
+}
+
+/* The end */
+
+.moment {
+  min-height: 1.5rem;
+  opacity: 0;
+  transition: opacity 400ms;
+}
+
+.moment.shown {
+  opacity: 1;
+}
+
+.moment strong {
+  white-space: nowrap; /* so a minus sign stays with its number */
+}
+
+.trade .lesson {
+  min-height: 1.7rem;
+  color: var(--starlight);
+  font-size: 1.125rem;
   text-wrap: pretty;
 }
 
-.trade :is(.strategy, .advice) {
-  margin-top: 0.5rem;
+.trade .ending:has(.card:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 3rem;
+  margin-bottom: 0.4rem;
 }
 
-.trade .advice {
+.trade .card {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+.trade .card pre {
+  margin: 0;
+  padding-left: 1rem;
+  border-left: 1px solid var(--muted);
   color: var(--starlight);
+  font: inherit;
+  line-height: 1.55;
 }
 
-.trade details {
-  margin-top: 0.5rem;
+/* Everything else */
+
+.trade .more {
+  max-width: 44rem;
+  margin-top: 1rem;
 }
 
-.trade table {
-  max-width: 38rem;
-  font-size: var(--small-size);
+.trade .more :is(p, dl) {
+  margin-top: 0.6rem;
 }
 
-.trade :is(th, td) {
-  padding: 0.3rem 0.5rem 0.25rem 0;
+.trade .more :is(section, .account):not(:empty) {
+  margin-bottom: 1.75rem;
 }
 
-.trade tr :last-child {
-  padding-right: 0;
+.trade .account dd {
+  font-size: 1.375rem;
 }
 
-/* Nothing says how you did until the price has landed. Then it comes in order:
-   the price, what each trade was worth, your score, and why. */
-
-.trade.hushed :is(.outcome, .key, .scores, .reasons, .strategy, .advice, details) {
-  opacity: 0;
+.trade .rival {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.75rem;
 }
 
-.trade.landing .real-line {
-  animation: trade-drop 900ms var(--settle) both;
-  transform-origin: top;
+.trade .rival input {
+  width: 1.15rem;
+  min-height: 0;
+  height: 1.15rem;
+  accent-color: var(--starlight);
 }
 
-.trade.landing :is(.outcome, .scale .real text) {
-  animation: trade-appear 400ms 400ms both;
+.trade label.rival {
+  cursor: pointer;
 }
 
-.trade.landing .ray {
-  animation: trade-reach 700ms 600ms var(--settle) both;
+.trade label.rival:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
 }
 
-.trade.landing .gain {
-  animation: trade-appear 400ms 900ms both;
+/* The replay on its own, in the Strategy Lab */
+
+.replay .picture {
+  position: relative;
+  height: clamp(16rem, 52svh, 28rem);
 }
 
-.trade.landing :is(.key, .scores, .reasons, .strategy, .advice, details) {
-  animation: trade-appear 500ms 1100ms both;
-}
-
-@keyframes trade-drop {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-@keyframes trade-reach {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@keyframes trade-appear {
-  from {
-    opacity: 0;
-  }
-}
-
-/* On a wide screen, the next game starts on the same line as the result. */
-@media (min-width: 860px) {
-  .trade[data-part="end"] {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .trade[data-part="end"] > :not(.scores, .do) {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 859px) {
-  .trade {
-    row-gap: 0;
-  }
-
-  /* The earlier clues go last, so the button stays near the prices. */
+@media (max-width: 640px) {
   .trade .words {
-    display: contents;
+    min-height: 7.6rem;
   }
 
-  .trade .earlier {
-    order: 1;
-    margin-top: 1rem;
+  .trade h1 {
+    line-height: 1.02;
   }
 
-  .trade .where {
-    font-size: var(--small-size);
-  }
-
-  .trade[data-part="play"] h1 {
-    min-height: 3.75em; /* three lines */
-    font: 600 1.375rem/1.25 var(--words);
+  .trade:not([data-stage="over"]) h1 {
+    font: 600 1.4375rem/1.25 var(--words);
     letter-spacing: 0;
   }
 
-  .trade[data-part="play"][data-guide] h1 {
+  .trade .hint {
+    font-size: 1rem;
+  }
+
+  .trade .chart {
+    height: clamp(17rem, calc(100svh - 24.5rem), 30rem);
+  }
+
+  .trade[data-stage="over"] .chart {
+    height: clamp(15rem, calc(100svh - 33.5rem), 30rem);
+  }
+
+  .trade[data-stage="over"] .words {
     min-height: 0;
   }
 
-  .trade .do {
-    align-items: start;
+  .trade .ending:has(.card:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trade .card {
     flex-direction: column;
-    margin-top: 0.75rem;
+    align-items: stretch;
+    gap: 0.6rem;
+    grid-row: 1;
+    grid-column: 1;
+    margin: 0.25rem 0 0.9rem;
   }
 
-  .trade[data-part="play"] .news {
-    min-height: 3rem; /* so your account doesn't jump when the news comes in */
+  .trade .card .action {
+    justify-content: center;
   }
 
-  .trade .account {
-    margin-top: 0.5rem;
+  .trade .handles label {
+    grid-template-columns: minmax(0, 1fr);
+    width: 5.25rem;
+    padding-left: 0.6rem;
+    row-gap: 0;
+    line-height: 1.15;
   }
 
-  .trade .account .figures {
+  .trade .handles input {
+    text-align: left;
+    font-size: 1.0625rem;
+  }
+
+  .trade .foot {
+    flex-direction: column-reverse; /* everyone first, and the button near your thumb */
+    align-items: stretch;
+  }
+
+  .trade .players {
+    justify-content: space-between;
+    gap: 0 0.5rem;
+  }
+
+  .trade .player {
     display: grid;
-    grid-template-columns: repeat(4, auto);
-    gap: 0.5rem 1.1rem;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 0 0.35rem;
+    text-align: left;
   }
 
-  .trade .account dd {
+  .trade .player .worth {
+    grid-column: 1 / -1;
+    line-height: 1.2;
+  }
+
+  .trade :is(.do, .next) .action {
+    flex: 1;
+    justify-content: center;
     min-width: 0;
-    font-size: 1.125rem;
+    padding-inline: 1rem;
   }
 
-  .trade .reasons {
-    display: block;
-    margin-top: 1.25rem;
-  }
-
-  .trade .reasons p {
-    margin-top: 1rem;
+  .trade .next .action {
+    flex-basis: 100%;
   }
 }
 
-@media (max-width: 359px) {
-  .trade[data-part="play"] h1 {
-    font-size: 1.25rem;
-  }
-
-  .trade[data-part="play"]:not([data-guide]) h1 {
-    min-height: 5em; /* four lines */
-  }
+.trade [hidden] {
+  display: none; /* after everything else, so it always wins */
 }

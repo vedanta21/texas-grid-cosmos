@@ -13,35 +13,13 @@ import {
 } from '../site/market/day.js';
 import { addUpEveryone, HIGHEST, LIMIT, LOWEST, playOut } from '../site/market/market.js';
 import { LEANS, pricesFrom, RIVALS, STARTS, STORMS } from '../site/market/rules.js';
-
-const flat = (price, hours = 24) => Array(hours).fill(price);
-
-// A pretend day. The auction says $20 for every hour, unless a test says otherwise.
-const pretend = (changes = {}) => ({
-  day: '2025-04-03', zone: 'LZ_WEST', auction: flat(20), real: flat(30), polaris: flat(24), yesterday: flat(12),
-  low: [10, 11, 12, 13, 14, 15, 16, 17], high: [30, 29, 28, 27, 26, 25, 24, 23], ...changes,
-});
+import { flat, noisy, pretend } from './pretend_days.mjs';
 
 const every = (parts) =>
   Object.entries(parts).reduce((all, [name, values]) => all.flatMap((one) => values.map((value) => ({ ...one, [name]: value }))), [{}]);
 const EVERY_RULE = every({
   start: Object.keys(STARTS), gap: [0.05, 0.2, 0.6], narrow: [true, false], lean: Object.keys(LEANS), storm: Object.keys(STORMS),
 });
-
-// A pretend day full of noise, for tests that try many
-function noisy(seed, hours = 24) {
-  const random = seededRandom(seed);
-  const near = (middle, reach) => Array.from({ length: hours }, () => Math.round((middle + (random() - 0.5) * reach) * 100) / 100);
-  const middle = random() < 0.1 ? 150 : random() * 60 - 5;
-  const wide = 2 + random() * 40;
-  const ends = Array.from({ length: 8 }, (_, turn) => wide * (1 - turn / 9));
-  const clock = hours === 24 ? {} : { clock: hours === 23 ? [0, 1, ...flat(0, 21).map((_, i) => i + 3)] : [0, 1, ...flat(0, 23).map((_, i) => i + 1)] };
-  return {
-    day: '2025-04-03', zone: 'LZ_WEST', ...clock,
-    auction: near(middle, 40), real: near(middle, 120), polaris: near(middle, 60), yesterday: near(middle, 90),
-    low: ends.map((end) => middle - end), high: ends.map((end) => middle + end),
-  };
-}
 
 test('at every turn, only the hours that are over are known', () => {
   const day = pretend({ real: Array.from({ length: 24 }, (_, hour) => hour) });

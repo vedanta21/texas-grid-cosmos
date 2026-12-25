@@ -7,25 +7,11 @@ import { test } from 'node:test';
 import { seededRandom } from '../site/js/random.js';
 import { hoursOver, openDay, realAverage, seenBy, TURNS } from '../site/market/day.js';
 import { playOut } from '../site/market/market.js';
-import { LEANS, pricesFrom, RIVALS, STARTS } from '../site/market/rules.js';
-import { bestChange, contractsBefore, GAPS, measureStyle, oneChange } from '../site/market/style.js';
+import { GAPS, isRule, LEANS, pricesFrom, RIVALS, STARTS } from '../site/market/rules.js';
+import { bestChange, contractsBefore, measureStyle, oneChange } from '../site/market/style.js';
 import { compare, playDay, playYear, seedOf, sumUp, TABLE, YOU } from '../site/market/year.js';
+import { pretendDays } from './pretend_days.mjs';
 
-// Pretend days: the auction is off by some amount, and the four ways of guessing disagree.
-function pretendDays(count, seed = 1) {
-  const random = seededRandom(seed);
-  return Array.from({ length: count }, (_, i) => {
-    const middle = 20 + random() * 40;
-    const near = (shift, reach) => Array.from({ length: 24 }, () => middle + shift + (random() - 0.5) * reach);
-    const wide = 5 + random() * 10;
-    return {
-      day: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), zone: 'LZ_WEST',
-      auction: near(0, 20), real: near((random() - 0.5) * 16, 30), polaris: near(5, 20), yesterday: near(-9, 30),
-      low: Array.from({ length: 8 }, (_, turn) => middle - wide * (1 - turn / 9)),
-      high: Array.from({ length: 8 }, (_, turn) => middle + wide * (1 - turn / 9)),
-    };
-  });
-}
 const DAYS = pretendDays(60);
 const RULE = { start: 'auction', gap: 0.22, narrow: true, lean: 'little', storm: 'same' };
 
@@ -98,6 +84,14 @@ test('every change to a rule touches one part and stays inside the choices', () 
         }
       }
     }
+  }
+});
+
+test('a kept rule is only used if every part of it still exists', () => {
+  for (const { rule } of Object.values(RIVALS)) assert.ok(isRule(rule));
+  assert.ok(isRule(JSON.parse(JSON.stringify(RULE))));
+  for (const broken of [null, undefined, {}, 'auction', { ...RULE, gap: 0.21 }, { ...RULE, start: 'moon' }, { ...RULE, lean: undefined }, { ...RULE, narrow: 1 }, { ...RULE, storm: '' }]) {
+    assert.ok(!isRule(broken), JSON.stringify(broken));
   }
 });
 

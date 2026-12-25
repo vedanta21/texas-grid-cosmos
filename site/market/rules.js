@@ -23,8 +23,14 @@ export const STARTS = {
   },
 };
 
+// The gaps a rule can have. Each step is about a fifth wider than the last.
+export const GAPS = [0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8];
 export const LEANS = { none: 0, little: 0.05, lot: 0.15 }; // of the gap, for each contract
-export const STORMS = { same: 1, double: 2, out: Infinity };
+export const STORMS = { same: 1, double: 2, out: Infinity }; // times the gap
+
+// Whether something kept in the browser is still a rule that this page knows
+export const isRule = (kept) =>
+  kept?.start in STARTS && GAPS.includes(kept.gap) && typeof kept.narrow === 'boolean' && kept.lean in LEANS && kept.storm in STORMS;
 
 // A rule: { start, gap, narrow, lean, storm }. The gap runs from the buy price to the sell
 // price, as a share of the day's price.
@@ -49,7 +55,7 @@ export const RIVALS = {
   polaris: {
     name: 'Polaris',
     says: 'Trusts its own forecast, even when the auction disagrees.',
-    rule: { start: 'polaris', gap: 0.34, narrow: true, lean: 'little', storm: 'double' },
+    rule: { start: 'polaris', gap: 0.35, narrow: true, lean: 'little', storm: 'double' },
   },
   echo: {
     name: 'Echo',
@@ -59,7 +65,7 @@ export const RIVALS = {
   comet: {
     name: 'Comet',
     says: 'Chases every new price, and expects it to last.',
-    rule: { start: 'newest', gap: 0.34, narrow: true, lean: 'little', storm: 'same' },
+    rule: { start: 'newest', gap: 0.35, narrow: true, lean: 'little', storm: 'same' },
   },
   saturn: {
     name: 'Saturn',

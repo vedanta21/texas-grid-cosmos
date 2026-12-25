@@ -1,4 +1,5 @@
-// The Trading Floor's rules.
+// The first Trading Floor's rules. The site no longer has this game: Live Day took its place.
+// The rules stay here so the tests can replay its old games on the shared market.
 //
 // You run a tiny market for one hidden day in one zone. A contract pays that
 // day's real average price, and nobody knows it until the end. Each round shows
@@ -19,11 +20,11 @@
 //
 // A move takes a game and returns the next one. It never changes the old one.
 
-import { seededRandom } from '../js/random.js';
-import * as engine from '../market/market.js';
+import { seededRandom } from '../site/js/random.js';
+import * as engine from '../site/market/market.js';
 
-export { HIGHEST, LIMIT, LOWEST, toCents } from '../market/market.js';
-const { HIGHEST, LOWEST, toCents } = engine;
+export { HIGHEST, LIMIT, LOWEST, toCents } from '../site/market/market.js';
+const { toCents } = engine;
 
 export const ROUNDS = 10;
 export const VISITORS = 5; // in each round
@@ -124,42 +125,6 @@ function allow(game, state, move) {
 
 // Where the money came from
 export const explainProfit = (game) => engine.explainProfit(asMarket(game));
-
-// --- After the reveal: what would have worked better ---
-
-// Two habits that pay on most days, in the order they're worth learning. Each takes the
-// middle of your two prices and half the gap between them, and changes one of the two.
-const HABITS = {
-  // Buy 20% below the middle and sell 20% above it. A narrower gap earns too little from
-  // each random trader, and a wider one sends too many of them away.
-  gap: ({ middle }) => ({ middle, half: 0.2 * Math.max(Math.abs(middle), SMALLEST_PRICE) }),
-  // Move both prices down while you own contracts and up while you owe some, by a tenth of
-  // the gap for each. That brings in the visitors who'd take you back toward zero.
-  lean: ({ middle, half }, contracts) => ({ middle: middle - 0.2 * half * contracts, half }),
-};
-const WORTH_SAYING = 500; // cents. Less than this could be chance.
-
-// Play a finished game again with your own prices, the same visitors and one habit changed.
-// Returns the first habit that would have earned clearly more, or null.
-export function lookBack(game, seed) {
-  allow(game, 'revealed', 'look back');
-  const halfGap = ({ buy, sell }) => (sell - buy) / 2;
-  for (const [habit, change] of Object.entries(HABITS)) {
-    const again = playOut(startGame(game.day, seed), ({ round, you }) => {
-      const mine = game.prices[round - 1];
-      const { middle, half } = change({ middle: (mine.buy + mine.sell) / 2, half: halfGap(mine) }, you.contracts);
-      const buy = between(LOWEST, Math.round(middle - half), HIGHEST - 1);
-      return { buy, sell: between(buy + 1, Math.round(middle + half), HIGHEST) };
-    });
-    if (again.profit - game.profit < WORTH_SAYING) continue;
-    const total = (prices) => prices.reduce((sum, round) => sum + halfGap(round), 0);
-    const name = habit === 'lean' ? 'lean' : total(again.prices) > total(game.prices) ? 'wider' : 'narrower';
-    return { habit: name, profit: again.profit };
-  }
-  return null;
-}
-
-const between = (low, value, high) => Math.max(low, Math.min(value, high));
 
 // --- Polaris ---
 
