@@ -20,7 +20,7 @@ export const PAGE = /* html */ `
       </dl>
       <p class="tested small">&nbsp;</p>
       <div class="ways">
-        <a class="action" href="#/trade">Play a round</a>
+        <a class="action" href="#/play/trade">Play a day</a>
         <a class="quiet" href="#/bot">Meet the bot</a>
         <button class="quiet new-here" type="button">New here?</button>
       </div>
@@ -54,14 +54,19 @@ export const PAGE = /* html */ `
     <h2>What you can do here</h2>
     <ul>
       <li>
-        <h3>Trading Floor</h3>
-        <p>Buy low and sell high for 10 rounds on a hidden day. Polaris trades the same day against you.</p>
-        <a href="#/trade">Play a round</a>
+        <h3>Trade</h3>
+        <p>Buy low and sell high on a hidden day as it plays out, against Polaris and two other rivals.</p>
+        <a href="#/play/trade">Play a day</a>
       </li>
       <li>
-        <h3>Prediction Market</h3>
-        <p>Read three clues, say how sure you are, and bet play money on what really happened.</p>
-        <a href="#/predict">Make a call</a>
+        <h3>Strategy Lab</h3>
+        <p>Turn the way you trade into one sentence, and watch it play a whole year of days at once.</p>
+        <a href="#/play/lab">Build a rule</a>
+      </li>
+      <li>
+        <h3>Predict</h3>
+        <p>Read three clues, say how sure you are, then see how sure Polaris was and what really happened.</p>
+        <a href="#/play/predict">Make a call</a>
       </li>
       <li>
         <h3>Bot</h3>
