@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from gridstatus import Ercot
 
-from download_realtime import hourly_prices
+from download_realtime import hourly_prices, quarter_prices
 from places import CITIES
 from prices import REALTIME_FILE, load_realtime
 from realtime import grade_real_time
@@ -28,8 +28,13 @@ def make_table(day, clock_hours, repeated=(), zones=ZONES):
     return pd.DataFrame(rows, columns=columns)
 
 
+def hours_from(table):
+    """From ERCOT's own table to hourly averages, in the same two steps as the download."""
+    return hourly_prices(quarter_prices(Ercot(), table))
+
+
 def test_an_hour_is_the_average_of_its_four_plain_prices():
-    hourly = hourly_prices(Ercot(), make_table("2026-06-01", range(24)))
+    hourly = hours_from(make_table("2026-06-01", range(24)))
     assert len(hourly) == 24 * len(ZONES) and set(hourly["Location"]) == set(ZONES)
     at_five = hourly[hourly["Interval Start"] == pd.Timestamp("2026-06-01 05:00", tz="US/Central")]
     assert (at_five["Real Time"] == 52.5).all()  # 51, 52, 53 and 54, with nothing weighted mixed in
@@ -38,16 +43,16 @@ def test_an_hour_is_the_average_of_its_four_plain_prices():
 def test_an_hour_without_all_four_prices_is_left_out():
     table = make_table("2026-06-01", range(24))
     lost = (table["Delivery Hour"] == 8) & (table["Delivery Interval"] == 2) & (table["Settlement Point Name"] == "LZ_WEST")
-    hourly = hourly_prices(Ercot(), table[~lost])
+    hourly = hours_from(table[~lost])
     west = hourly[hourly["Location"] == "LZ_WEST"]
     assert len(west) == 23 and 7 not in west["Interval Start"].dt.hour.tolist()
     assert len(hourly[hourly["Location"] == "LZ_NORTH"]) == 24
 
 
 def test_both_clock_changes_keep_every_hour_apart():
-    spring = hourly_prices(Ercot(), make_table("2026-03-08", [hour for hour in range(24) if hour != 2]))
+    spring = hours_from(make_table("2026-03-08", [hour for hour in range(24) if hour != 2]))
     assert spring["Interval Start"].nunique() == 23
-    fall = hourly_prices(Ercot(), make_table("2026-11-01", range(24), repeated=[1]))
+    fall = hours_from(make_table("2026-11-01", range(24), repeated=[1]))
     assert fall["Interval Start"].nunique() == 25
     west = fall[fall["Location"] == "LZ_WEST"].sort_values("Interval Start")
     assert west["Real Time"].tolist()[:4] == [2.5, 12.5, 1012.5, 22.5]  # 12 AM, the first 1 AM, the second one, 2 AM
@@ -55,8 +60,8 @@ def test_both_clock_changes_keep_every_hour_apart():
 
 def test_a_doubled_price_is_refused():
     table = make_table("2026-06-01", range(24))
-    with pytest.raises(ValueError, match="more than four"):
-        hourly_prices(Ercot(), pd.concat([table, table]))
+    with pytest.raises(ValueError, match="there twice"):
+        hours_from(pd.concat([table, table]))
 
 
 def test_each_guess_is_graded_on_the_same_hours():
