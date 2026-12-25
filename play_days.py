@@ -144,9 +144,7 @@ def make_days(table, first, last):
     ranges = likely_ranges(table)
     chosen = []
     for day, rows in table[table["Day"].between(first, last)].groupby("Day"):
-        zones = sorted(rows["Location"].unique())
-        # The same day always gets the same zone, however many days there are.
-        zone = zones[np.random.default_rng([SEED, day.toordinal()]).integers(len(zones))]
+        zone = zone_of(day, rows["Location"].unique())
         hours = rows[rows["Location"] == zone].sort_values("Interval Start")
         likely = ranges.loc[(day, zone)]
         if len(hours) != hours_in(day) or hours[PRICES].isna().any(axis=None) or likely.isna().any():
@@ -159,6 +157,11 @@ def make_days(table, first, last):
         entry |= {name: numbers(hours[column]) for name, column in zip(["auction", "real", "polaris", "yesterday"], PRICES)}
         chosen.append(entry | {"low": numbers(likely["Low"]), "high": numbers(likely["High"])})
     return chosen
+
+
+def zone_of(day, zones):
+    """The zone that's played on this day. The same day always gets the same one, in every game."""
+    return sorted(zones)[np.random.default_rng([SEED, day.toordinal()]).integers(len(zones))]
 
 
 def hours_in(day):
