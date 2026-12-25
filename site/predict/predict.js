@@ -1,45 +1,39 @@
-// The Prediction Market section: five yes or no questions about hidden past days,
-// and play money to bet on your own answers.
+// The prediction game: five yes or no questions about hidden past days. You say how sure you
+// are, then Polaris says its own chance, and then the answer comes.
 //
 // The rules and all the arithmetic are in market.js. This file shows them.
 
-import { formatDay, loadQuestions } from '../js/data.js';
+import { formatDay, loadIndex, loadQuestions } from '../js/data.js';
 import { isWhole, keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
-import { POLARIS, STAR } from '../js/polaris.js';
+import { POLARIS } from '../js/polaris.js';
 import { onPress } from '../js/press.js';
 import { formatPrice } from '../js/scale.js';
 import { breathe, hushSky } from '../sky/sky.js';
 import { createDayChart, loadDay } from './day.js';
 import {
-  START_MONEY, betTo, brierScore, chanceAt, extendStreak, newGame, nextQuestion, percentOf, placeBet, polarisOpens,
-  polarisReplies, questionOf, reachOf, readStreak, settle, winnerOf,
+  brierScore, newGame, nextQuestion, placeBet, polarisBets, questionOf, settle, totalMade, winnerOf, yourStakes,
 } from './market.js';
 import { DIAL, createDial, smallMoon } from './moon.js';
-import { describeBet } from './words.js';
+import { addCall, isSaved, loadRecord, saveRecord } from './record.js';
+import { CONTEST, HIDDEN_DAY, describeCloser, describeLesson, teachShares } from './words.js';
 
 const PAGE = /* html */ `
   <section class="play">
     <div class="read">
-      <ol class="progress"></ol>
-      <p class="when">On a hidden day in the past year:</p>
+      <div class="where"><span>${HIDDEN_DAY}</span><ol class="progress"></ol></div>
       <h1 id="predict-question"></h1>
-      <div class="facts">
-        <ul class="clues" id="predict-clues"></ul>
-        <div class="result"><h2></h2><p class="small"></p></div>
-      </div>
+      <dl class="clues figures" id="predict-clues"></dl>
     </div>
 
     <div class="act">
       <div class="sight">${DIAL}</div>
-      <div class="words">
-        <p class="offer"></p>
-        <dl class="figures"></dl>
-      </div>
-      <div class="go"><button class="action" type="button"></button><p class="small"></p></div>
+      <button class="action" type="button"></button>
     </div>
 
     <figure class="day">
+      <h2></h2>
+      <p class="date small"></p>
       <figcaption class="small">
         <span class="caption">What each hour cost that day</span>
         <span class="reading"></span>
@@ -52,42 +46,72 @@ const PAGE = /* html */ `
       </div>
       <p class="problem-here"></p>
     </figure>
+
+    <details class="more">
+      <summary>More</summary>
+      <p class="in-full"></p>
+      <p class="small"></p>
+    </details>
   </section>
 
   <section class="over" hidden>
-    <div>
-      <h1 tabindex="-1"></h1>
-      <table>
-        <thead><tr><td></td><th scope="col">You</th><th scope="col">${POLARIS}</th></tr></thead>
-        <tbody></tbody>
-      </table>
-      <p class="small">The Brier score is the average of how far each chance was from what happened, squared. 0 is perfect, always saying 50% scores 0.25, and the lower score wins.</p>
-      <p class="small">Profit isn't the contest, because Polaris always bets first. Each bet moves the odds by a logarithmic market scoring rule: the further you push them, the more it costs.</p>
-      <p class="streak"></p>
-      <button class="action" type="button">Play again</button>
-    </div>
-    <ol class="days"></ol>
+    <h1 tabindex="-1"></h1>
+    <p class="lede"></p>
+    <button class="action" type="button">Try it in another game</button>
+    <details class="more">
+      <summary>More</summary>
+      <div class="pages">
+        <section>
+          <h2>The score</h2>
+          <table class="score">
+            <thead><tr><td></td><th scope="col">You</th><th scope="col">${POLARIS}</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p>The Brier score is how far each call was from what happened, squared, then averaged. 0 is perfect, always
+          saying 50% scores 0.250, and the lower score wins.</p>
+          <p>Five questions are mostly luck, so one game can't tell you who's better.</p>
+        </section>
+        <section class="list">
+          <h2>The five days</h2>
+          <ol class="days"></ol>
+        </section>
+        <section>
+          <h2>All your calls so far</h2>
+          <table class="record">
+            <thead><tr><th scope="col">You said about</th><th scope="col">Came true</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p>A good forecaster's 70% happens about 7 times in 10. Saying 30% yes counts as 70% no.
+          <span class="unsaved" hidden>This browser won't save these after you close the page.</span></p>
+        </section>
+        <section>
+          <h2>How the odds move</h2>
+          <p>A yes share pays $1 if the answer is yes, so its price is the market's chance of yes. Every day opens at
+          50 cents. Buying shares pushes their price up, so the further you go, the more the next one costs.</p>
+          <p>Your bet moved the odds from 50% to your call, and Polaris's bet moved them on to its own. It's paid only for
+          what it adds to your call. That's why the profits don't decide who wins.</p>
+        </section>
+      </div>
+      <p class="small">
+        Play money, real days. Polaris worked out its chances afterward, using only what was known by 10 AM Texas time
+        the day before, like your clues.
+      </p>
+    </details>
   </section>
 
-  <p class="fine-print small">
-    Play money, real days: every question is about a day in the last 12 months, in one of Texas's 8 price zones. Prices are
-    wholesale dollars per megawatt-hour, which most homes don't pay. Polaris forecast these days afterward, using only what
-    was known by 10 AM the day before, just like your clues.
-  </p>
   <p class="spoken" role="status"></p>
 `;
 
-const GLIDE = 1100; // milliseconds for the light to settle
-const SAVED_AS = 'texas-grid-cosmos-streak';
+const GLIDE = 1000; // milliseconds for a light or a star to settle
 
-let visit = null; // set while the market is on screen
-let streak = null; // right calls in a row, and the best ever
+let visit = null; // set while the game is on screen
 
-// Kept here, so coming back from another section picks up where you left. So does
-// reloading the page. The hints go away once you've learned: after your first bet.
-const KEPT_AS = 'texas-grid-cosmos-predict-1'; // give it a new number if a game's parts ever change
-let { game, learned } = recall(KEPT_AS) ?? { game: null, learned: false };
-keepWhenHidden(KEPT_AS, () => ({ game, learned }));
+// Kept here, so coming back from another section picks up where you left. So does reloading
+// the page. percent is where your light is now. learned is true once you've placed a bet and
+// seen how it went, and then the hints stay away.
+const KEPT_AS = 'texas-grid-cosmos-predict-2'; // give it a new number if a game's parts ever change
+let { game, percent, learned } = recall(KEPT_AS) ?? { game: null, percent: 50, learned: false };
+keepWhenHidden(KEPT_AS, () => ({ game, percent, learned }));
 
 export function unmount() {
   visit.abort();
@@ -99,32 +123,25 @@ export async function mount(root) {
   root.className = 'page predict';
   root.innerHTML = PAGE;
   const find = (selector) => root.querySelector(selector);
-  const on = (target, event, action) => target.addEventListener(event, action, { signal });
 
-  const questions = await loadQuestions();
+  const [questions, { zones }] = await Promise.all([loadQuestions(), loadIndex()]);
   if (signal.aborted) return; // you left while the questions were loading
   if (!isWhole(game, newGame(questions, 0))) game = null;
-  streak ??= loadStreak();
 
+  const zoneOf = ({ zone }) => zones.find(({ id }) => id === zone).name;
   const play = find('.play');
-  const action = find('.go .action');
+  const action = find('.play .action');
   const dial = createDial(find('.sight'), slide, signal);
   const chart = createDayChart(find('.day'), signal);
   let day = null; // the hidden day's prices, on their way
 
-  // --- Moving the light ---
+  // --- Moving a light or a star ---
 
   let gliding = null; // the next frame, while something is moving
+  whenLeaving(signal, () => cancelAnimationFrame(gliding));
 
-  function stopGliding() {
-    cancelAnimationFrame(gliding);
-    gliding = null;
-  }
-  whenLeaving(signal, stopGliding);
-
-  // Ease from one share of light to another, or jump there if motion is reduced.
-  function glide(from, to, draw, done = () => {}) {
-    stopGliding();
+  // Ease from one percent to another, or jump there if motion is reduced.
+  function glide(from, to, draw, done) {
     const jump = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const start = performance.now();
     const step = (now) => {
@@ -144,11 +161,16 @@ export async function mount(root) {
     ask();
   }
 
-  // The odds open at 50%, and Polaris moves them to its own chance.
   function ask() {
-    game = polarisOpens(game);
+    percent = 50;
     showQuestion();
-    glide(0.5, questionOf(game).chance, dial.setOdds);
+  }
+
+  // The stage says which part of a question is on the screen. The stylesheet shows its pieces.
+  function setStage(stage, label) {
+    play.dataset.stage = stage;
+    action.textContent = label;
+    showProgress();
   }
 
   function showQuestion() {
@@ -158,162 +180,156 @@ export async function mount(root) {
 
     find('.over').hidden = true;
     play.hidden = false;
-    play.dataset.stage = 'betting';
     play.classList.toggle('first', !learned);
     find('h1').textContent = question.question;
-    find('.clues').replaceChildren(...question.clues.map((clue) => item(clue)));
-    find('.its-star').innerHTML = STAR;
-    find('.its-name').textContent = `Polaris ${percentOf(question.chance)}%`;
-    find('.odds span').textContent = 'chance of yes';
-    showProgress();
-    if (game.state !== 'betting') return;
-    dial.open(question.chance, reachOf(game));
-    makeOffer(percentOf(question.chance));
+    find('.clues').replaceChildren(...question.clues.map(clueBox));
+    find('.in-full').textContent = question.clues.map(({ more }) => more).join(' ');
+    find('.play .more .small').textContent =
+      `Wind farms have no fuel to buy, so windy days tend to be cheaper. This is a real day from the last 12 months, picked ` +
+      `at random. Prices are the day-ahead auction's for the whole ${zoneOf(question)} zone, in dollars per megawatt-hour. ` +
+      `They're wholesale, so most homes don't pay them. The clues were all known by 10 AM Texas time the day before.`;
+    find('.its span').innerHTML = learned ? `${POLARIS} says` : `${POLARIS}, the bot, says`;
+    dial.slider.disabled = game.state !== 'asking';
+    dial.setYours(percent);
+    play.classList.toggle('moved', percent !== 50);
+    showCall();
   }
 
-  function slide(percent) {
-    stopGliding();
-    dial.setOdds(chanceAt(percent, questionOf(game)));
-    makeOffer(percent);
+  function slide(newPercent) {
+    percent = newPercent;
+    dial.setYours(percent);
+    play.classList.add('moved');
+    showCall();
   }
 
-  // Put the bet for this percent into words.
-  function makeOffer(percent) {
-    const { lowest, highest } = reachOf(game);
-    const bet = betTo(chanceAt(percent, questionOf(game)), game.sold);
-    const stopped = bet && ((percent === highest && highest < 99) || (percent === lowest && lowest > 1));
-    const money = formatPrice(moneyShown());
-    const cost = formatPrice(bet?.cost ?? 0);
-    const pays = formatPrice(bet?.shares ?? 0);
-
-    find('.offer').innerHTML = bet
-      ? `You think ${percent}%. This bet costs <strong>${cost}</strong> and pays <strong>${pays}</strong> if it's ${bet.side}.
-         If it's ${bet.side === 'yes' ? 'no' : 'yes'}, you lose the ${cost}.`
-      : `${POLARIS}${learned ? '' : ', the bot,'}
-         ${percent === 50 ? 'left the odds at 50%' : `bet first and moved the odds from 50% to ${percent}%`}.
-         Slide the light if you disagree.`;
+  // Your call so far, and what you'd win or lose with it. At 50% there's no bet.
+  function showCall() {
+    const { ifYes, ifNo } = yourStakes(percent);
+    const bet = percent !== 50;
+    setStage('asking', bet ? `Lock in ${percent}%` : 'Stay at 50%');
+    showMoney(find('.end.no strong'), bet ? ifNo : null);
+    showMoney(find('.end.yes strong'), bet ? ifYes : null);
+    find('.lesson').textContent = bet && !learned ? teachShares(percent) : '';
     dial.slider.setAttribute(
       'aria-valuetext',
-      bet
-        ? `${percent}%. Costs ${cost}, pays ${pays} if it's ${bet.side}.${stopped ? ' Your money stops here.' : ''}`
-        : `${percent}%, the same as Polaris. No bet.`,
+      bet ? `${percent}%. ${signed(ifYes)} if it's yes, ${signed(ifNo)} if it's no.` : '50%. No bet.',
     );
-    action.textContent = bet ? `Bet ${cost} on ${bet.side}` : 'Agree, no bet';
-    find('.go p').textContent = stopped ? `That's as far as your ${money} goes` : `You have ${money} in play money`;
   }
 
-  function bet() {
-    const question = questionOf(game);
-    const yours = chanceAt(Number(dial.slider.value), question);
-    game = settle(polarisReplies(placeBet(game, yours)));
-    streak = extendStreak(streak, game.rounds.at(-1));
-    saveStreak();
-    learned = true;
+  // Polaris answers. Its star leaves your dot and settles on its own chance.
+  function lockIn() {
+    game = polarisBets(placeBet(game, percent));
     dial.slider.disabled = true;
-    play.classList.remove('first');
-    play.dataset.stage = 'revealing';
-    glide(yours, question.answer ? 1 : 0, dial.light, () => {
-      showResult();
-      const made = profitShown(game.rounds.at(-1).you);
-      if (made !== 0) breathe(made > 0 ? 'up' : 'down');
+    setStage('revealing', 'See the answer');
+    glide(percent, itsPercent(), dial.setIts, showReveal);
+  }
+
+  const itsPercent = () => game.bets[1].percent;
+
+  function showReveal() {
+    setStage('revealed', 'See the answer');
+    say(`You said ${percent}%. Polaris says ${itsPercent()}%.`);
+  }
+
+  // The moon fills up for a yes, or goes dark for a no.
+  function answer() {
+    game = settle(game);
+    const round = game.rounds.at(-1);
+    saveRecord(addCall(loadRecord(), round));
+    setStage('answering', nextLabel());
+    glide(percent, round.answer ? 100 : 0, dial.light, () => {
+      showAnswer();
+      if (round.you.made !== 0) breathe(round.you.made > 0 ? 'up' : 'down');
     });
   }
 
-  function showResult() {
+  const nextLabel = () => (game.at + 1 < game.questions.length ? 'Next question' : 'See who won');
+
+  function showAnswer() {
     const question = questionOf(game);
     const round = game.rounds.at(-1);
-    const { answer, you, polaris } = round;
-    const agreed = you.cost === 0;
-    play.dataset.stage = 'settled';
-    find('.odds strong').textContent = answer ? 'Yes' : 'No';
-    find('.odds span').textContent = ''; // the word says it all
-    find('.result h2').textContent = question.result;
-    find('.result p').textContent = formatDay(question.day);
-    find('.figures').innerHTML =
-      figure(agreed ? 'You agreed, so no bet' : `You said ${percentOf(you.chance)}%`, profitShown(you)) +
-      figure(`${POLARIS} said ${percentOf(polaris.chance)}%`, profitShown(polaris));
-    find('.go p').textContent = describeBet(round);
-    action.textContent = game.at + 1 < game.questions.length ? 'Next question' : 'See how you did';
-    showProgress();
-    find('[role=status]').textContent =
-      `The answer is ${answer ? 'yes' : 'no'}. ${question.result} ${describeBet(round)} ` +
-      `You made ${signed(profitShown(you))}, and Polaris made ${signed(profitShown(polaris))}.`;
+    const word = round.answer ? 'Yes' : 'No';
+    play.dataset.answer = word.toLowerCase();
+    setStage('settled', nextLabel());
+    find('.answer strong').textContent = word;
+    find('.closer').textContent = describeCloser(round);
+    find('.contest').textContent = learned ? '' : CONTEST;
+    find('.day h2').textContent = question.result;
+    find('.date').textContent = `${formatDay(question.day)}, in the ${zoneOf(question)} zone`;
+    const money = sayMoney(round.you.made);
+    say([`The answer is ${word}.`, question.result, describeCloser(round), money, learned ? '' : CONTEST].filter(Boolean).join(' '));
     showDay();
   }
 
   async function showDay() {
     const mine = day;
-    const figureBox = find('.day');
+    const figure = find('.day');
     try {
       const loaded = await mine;
       if (signal.aborted || mine !== day) return; // you've moved on
-      figureBox.classList.remove('failed');
+      figure.classList.remove('failed');
       chart.show(loaded);
     } catch (error) {
       if (signal.aborted || mine !== day) return;
-      figureBox.classList.add('failed');
+      figure.classList.add('failed');
       find('.problem-here').textContent = `The day's prices didn't load. ${error.message}`;
     }
   }
 
-  // Five small moons: the ones that are done show their answer and what you made.
+  // The five days: a full or a dark moon for an answer, a half moon for now, and a dot for later.
   function showProgress() {
-    const settledNow = play.dataset.stage === 'settled';
-    const done = settledNow ? game.rounds : game.rounds.slice(0, game.at);
+    const done = play.dataset.stage === 'settled' ? game.rounds : game.rounds.slice(0, game.at);
     find('.progress').innerHTML = game.questions
       .map((_, i) => {
-        const place = `${i + 1} of ${game.questions.length}`;
-        if (done[i]) {
-          const made = profitShown(done[i].you);
-          return `<li>${smallMoon(done[i].answer ? 1 : 0)}
-            <span class="${colorOf(made)}"><span class="spoken">Question ${place}: </span>${signed(made, Math.abs(made) >= 1)}</span></li>`;
-        }
-        if (i === game.at) return `<li class="now">${smallMoon(0.5)}<span>${place}</span></li>`;
-        return `<li class="later">${smallMoon(0)}<span class="spoken">${place}, not yet</span></li>`;
+        const place = `Day ${i + 1} of ${game.questions.length}`;
+        if (done[i]) return item('', smallMoon(done[i].answer ? 1 : 0), `${place}: ${done[i].answer ? 'yes' : 'no'}`);
+        if (i === game.at) return item('now', smallMoon(0.5), `${place}, now`);
+        return item('later', '<svg class="moon" viewBox="-11 -11 22 22" aria-hidden="true"><circle r="2.5"/></svg>', `${place}, not yet`);
       })
       .join('');
   }
 
-  // Money on screen is always in whole cents, so what you see adds up exactly.
-  const moneyShown = () => START_MONEY + total(game.rounds.slice(0, game.at), 'you');
+  const say = (text) => (find('[role=status]').textContent = text);
 
   // --- The end ---
 
   function showEnd() {
-    const both = ['you', 'polaris'];
-    const profits = both.map((who) => total(game.rounds, who));
-    const scores = both.map((who) => brierScore(game.rounds, who).toFixed(3));
     const winner = winnerOf(game.rounds);
     play.hidden = true;
     find('.over').hidden = false;
-    hushSky(0.7); // so nothing glows behind the list
-    const title = find('.over h1');
-    title.innerHTML = !winner
+    find('.over h1').innerHTML = !winner
       ? `You tied with ${POLARIS}`
       : winner === 'you' ? `You beat ${POLARIS}` : `${POLARIS} beat you`;
-    find('tbody').innerHTML = `
-      <tr><th scope="row">Profit</th>${profits.map((made) => `<td class="${colorOf(made)}">${signed(made)}</td>`).join('')}</tr>
-      <tr><th scope="row">Brier score</th>${scores.map((score) => `<td>${score}</td>`).join('')}</tr>`;
-    find('.streak').textContent =
-      `Streak: ${streak.current} ${streak.current === 1 ? 'call' : 'calls in a row'} on the right side of 50%. Your best is ${streak.best}.` +
-      (streak.saved === false ? " This browser won't save it after you close the page." : '');
+    find('.over .lede').textContent = describeLesson(game);
+
+    const both = ['you', 'polaris'];
+    const row = (name, cells) => `<tr><th scope="row">${name}</th>${cells.join('')}</tr>`;
+    find('.score tbody').innerHTML =
+      row('Brier score', both.map((who) => `<td>${brierScore(game.rounds, who).toFixed(3)}</td>`)) +
+      row('Profit', both.map((who) => totalMade(game.rounds, who)).map((made) => `<td class="${colorOf(made)}">${signed(made)}</td>`));
+    find('.record tbody').innerHTML = loadRecord()
+      .map(({ level, calls, happened }) => row(`${level}%`, [`<td>${calls ? `${happened} of ${calls}` : 'no calls yet'}</td>`]))
+      .join('');
+    find('.unsaved').hidden = isSaved();
     find('.days').innerHTML = game.rounds
-      .map(({ answer, you, polaris }, i) => {
-        const made = profitShown(you);
-        return `<li>${smallMoon(answer ? 1 : 0)}
-          <p><span class="asked"></span><span class="small">${answer ? 'Yes' : 'No'}, on ${formatDay(game.questions[i].day, { month: 'long', day: 'numeric', year: 'numeric' })}.
-          You said ${percentOf(you.chance)}%, Polaris ${percentOf(polaris.chance)}%.</span></p>
-          <strong class="${colorOf(made)}">${signed(made)}</strong></li>`;
+      .map(({ answer: yes, you, polaris }, i) => {
+        const { question, day: date } = game.questions[i];
+        return `<li>${smallMoon(yes ? 1 : 0)}
+          <p>${question} ${yes ? 'Yes' : 'No'}.
+          <span class="small">Day ${i + 1}, ${formatDay(date, { month: 'long', day: 'numeric', year: 'numeric' })}, in the
+          ${zoneOf(game.questions[i])} zone. You said ${you.percent}%, Polaris ${polaris.percent}%.</span></p>
+          <strong class="${colorOf(you.made)}">${signed(you.made)}</strong></li>`;
       })
       .join('');
-    root.querySelectorAll('.days .asked').forEach((asked, i) => (asked.textContent = game.questions[i].question));
   }
 
   // --- The buttons ---
 
   function takeStep() {
-    if (gliding !== null && game.state !== 'betting') return false; // the moon is still settling
-    if (game.state === 'betting') return bet();
+    if (gliding !== null) return false; // something is still settling
+    if (game.state === 'asking') return lockIn();
+    if (game.state === 'revealed') return answer();
+    learned ||= percent !== 50;
     game = nextQuestion(game);
     window.scrollTo(0, 0);
     if (game.state === 'over') {
@@ -326,68 +342,49 @@ export async function mount(root) {
   }
   function playAgain() {
     window.scrollTo(0, 0);
+    find('.over .more').open = false;
     start();
     dial.slider.focus({ preventScroll: true });
   }
   onPress(action, root, takeStep, signal);
   onPress(find('.over .action'), root, playAgain, signal);
+  // The list of days needs a darker sky behind it.
+  find('.over .more').addEventListener('toggle', ({ target }) => hushSky(target.open ? 0.7 : 0), { signal });
 
   // Pick up where you left, or start a new game.
   if (!game) start();
   else if (game.state === 'over') showEnd();
   else {
     showQuestion();
-    const { chance, answer } = questionOf(game);
-    if (game.state === 'betting') dial.setOdds(chance);
-    else {
-      dial.open(chance, { lowest: 1, highest: 99 });
-      dial.setOdds(game.rounds.at(-1).you.chance);
-      dial.light(answer ? 1 : 0);
-      dial.slider.disabled = true;
-      showResult();
+    if (game.state !== 'asking') dial.setIts(itsPercent());
+    if (game.state === 'revealed') showReveal();
+    if (game.state === 'settled') {
+      dial.light(game.rounds.at(-1).answer ? 100 : 0);
+      showAnswer();
     }
   }
 }
 
-// --- Money ---
+// --- Small pieces ---
 
-const cents = (dollars) => Math.round(dollars * 100);
+// Money is in whole cents. A gain or a loss always shows its sign, next to its color.
+const signed = (cents) => (cents > 0 ? '+' : '') + formatPrice(cents / 100);
+const colorOf = (cents) => (cents > 0 ? 'up' : cents < 0 ? 'down' : '');
+const sayMoney = (cents) => (cents === 0 ? '' : `You ${cents > 0 ? 'made' : 'lost'} ${formatPrice(Math.abs(cents) / 100)}.`);
 
-// Rounding what a bet cost and what it paid before subtracting means the profit
-// always matches the two numbers you saw.
-const profitShown = ({ cost, paid }) => (cents(paid) - cents(cost)) / 100;
-
-const total = (rounds, who) => rounds.reduce((sum, round) => sum + cents(profitShown(round[who])), 0) / 100;
-
-const signed = (amount, whole) => (amount > 0 ? '+' : '') + formatPrice(amount, whole);
-
-const colorOf = (amount) => (amount > 0 ? 'up' : amount < 0 ? 'down' : '');
-
-const figure = (label, made) => `<div><dt>${label}</dt><dd class="${colorOf(made)}">${signed(made)}</dd></div>`;
-
-function item(text) {
-  const element = document.createElement('li');
-  element.textContent = text;
-  return element;
+function showMoney(element, cents) {
+  element.textContent = cents === null ? '' : signed(cents);
+  element.className = cents === null ? '' : colorOf(cents);
 }
 
-// --- The streak ---
-//
-// Some browsers refuse to store anything, and then even looking throws an error.
-// The game works anyway, and the streak lasts until the page closes.
+const item = (look, picture, words) => `<li class="${look}">${picture}<span class="spoken">${words}</span></li>`;
 
-function loadStreak() {
-  try {
-    return readStreak(localStorage.getItem(SAVED_AS));
-  } catch {
-    return readStreak(null);
+function clueBox({ name, fact }) {
+  const box = document.createElement('div');
+  for (const [tag, text] of [['dt', name], ['dd', fact]]) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    box.append(element);
   }
-}
-
-function saveStreak() {
-  try {
-    localStorage.setItem(SAVED_AS, JSON.stringify(streak));
-  } catch {
-    streak.saved = false;
-  }
+  return box;
 }

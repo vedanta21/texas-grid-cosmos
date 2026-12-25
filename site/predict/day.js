@@ -19,7 +19,7 @@ export async function loadDay({ day, zone, question }) {
 }
 
 // The price and the hour a question names, read from its own words, so the chart
-// can mark them. "...cost more than $18 at 2 PM?" gives 18 and 14. (\s also finds
+// can mark them. "Will power cost over $18 at 2 PM?" gives 18 and 14. (\s also finds
 // the kind of space that keeps "2 PM" on one line.)
 export function askedIn(question) {
   const price = question.match(/(\u2212?)\$([\d,]+(?:\.\d+)?)/);

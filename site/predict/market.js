@@ -1,4 +1,4 @@
-// The rules of the Prediction Market. This file only does arithmetic: it never
+// The rules of the prediction game. This file only does arithmetic: it never
 // loads or draws anything, so its tests can check every step.
 //
 // Each question has a market maker that sells two kinds of shares. A yes share
@@ -11,14 +11,23 @@
 //
 // yes and no are the shares sold so far. A bet costs cost(after) - cost(before).
 // The market maker can never lose more than cost(0, 0), which is b * ln 2.
+//
+// You answer first. Your bet moves the odds from 50% to your call, and then Polaris's bet
+// moves them on to its own. Say you gave what happened a chance of q, and Polaris gave it p.
+// Then you make b * ln(q / 0.5), and Polaris makes b * ln(p / q). Two things follow:
+//
+//   - What you make depends on your call and nobody else's, and on average you make the
+//     most by saying what you really think.
+//   - Polaris is paid only for what its call adds to yours. It makes money when it was
+//     closer than you, and loses money when you were closer.
+//
+// So going first pays better, and comparing profits wouldn't be fair. The Brier score judges
+// each call by itself, whoever made theirs first, so that's what decides who wins.
 
 import { seededRandom } from '../js/random.js';
 
 export const B = 20; // dollars; a bigger b makes the odds harder to move
-export const START_MONEY = 100;
 export const GAME_LENGTH = 5; // questions
-const LOWEST = 0.01;
-const HIGHEST = 0.99;
 const CRUMB = 1e-9; // computers round, so an amount this small counts as nothing
 
 // e^(yes/b) gets too big for a computer. Taking the larger count out of the
@@ -49,18 +58,19 @@ export function betTo(chance, sold) {
 // A game is always in one of these states, and each move works in only one of
 // them. A move gives back a new game and leaves the old one as it was.
 //
-//   opening    the odds are 50%                polarisOpens    -> betting
-//   betting    they're at Polaris's chance     placeBet        -> replying
-//   replying   they're at your chance          polarisReplies  -> closed
-//   closed     they're at Polaris's again      settle          -> settled
-//   settled    the answer is out               nextQuestion    -> opening, or over
-//   over       every question is settled       no moves left
+//   asking     the odds are 50%              placeBet       -> placed
+//   placed     they're at your call          polarisBets    -> revealed
+//   revealed   they're at Polaris's call     settle         -> settled
+//   settled    the answer is out             nextQuestion   -> asking, or over
+//   over       every question is settled     no moves left
+//
+// Calls are whole percents from 1 to 99. Money is in whole cents, because computers add
+// whole numbers exactly, so everyone's gains and losses add up to exactly zero.
 
 const NEXT_STEP = {
-  opening: 'Polaris has to bet first.',
-  betting: "It's your turn to bet.",
-  replying: 'Polaris gets to reply first.',
-  closed: 'The bets are in, so the next step is the answer.',
+  asking: "It's your turn to answer.",
+  placed: "Polaris hasn't said its chance yet.",
+  revealed: 'Both calls are in, so the next step is the answer.',
   settled: 'This question is settled, so go on to the next one.',
   over: 'This game is over, so start a new one.',
 };
@@ -69,76 +79,62 @@ function mustBe(state, game) {
   if (game.state !== state) throw new Error(`You can't do that now. ${NEXT_STEP[game.state]}`);
 }
 
+const NOTHING_SOLD = { yes: 0, no: 0 };
+
 export function newGame(questions, seed) {
   return {
-    state: 'opening',
+    state: 'asking',
     questions: pickQuestions(questions, seed),
     at: 0, // which question is on
-    sold: { yes: 0, no: 0 },
-    bets: [], // on this question, by you and Polaris
-    chance: null, // yours, for this question
-    money: START_MONEY,
+    sold: NOTHING_SOLD,
+    bets: [], // on this question, yours and then Polaris's
     rounds: [], // one for each settled question
   };
 }
 
 export const questionOf = (game) => game.questions[game.at];
 
-export function polarisOpens(game) {
-  mustBe('opening', game);
-  return { ...polarisBets(game), state: 'betting' };
-}
-
-export function placeBet(game, chance) {
-  mustBe('betting', game);
-  if (!Number.isFinite(chance) || chance < LOWEST || chance > HIGHEST) {
-    throw new RangeError('A chance has to be a number from 1% to 99%.');
+export function placeBet(game, percent) {
+  mustBe('asking', game);
+  if (!Number.isInteger(percent) || percent < 1 || percent > 99) {
+    throw new RangeError('A chance has to be a whole percent from 1 to 99.');
   }
-  const bet = betTo(chance, game.sold);
-  if (bet && bet.cost > game.money + CRUMB) throw new RangeError('That bet costs more than you have.');
-  const money = Math.max(0, game.money - (bet?.cost ?? 0));
-  return { ...addBet(game, 'you', bet), state: 'replying', chance, money };
+  return { ...addBet(game, percent), state: 'placed' };
 }
 
-// If you moved the odds, Polaris moves them back. It buys as many shares as you
-// did, on the other side, so what you win here it loses.
-export function polarisReplies(game) {
-  mustBe('replying', game);
-  return { ...polarisBets(game), state: 'closed' };
+// Polaris worked out its chance from what was known the day before. Your call doesn't change it.
+export function polarisBets(game) {
+  mustBe('placed', game);
+  return { ...addBet(game, Math.round(questionOf(game).chance * 100)), state: 'revealed' };
 }
 
 export function settle(game) {
-  mustBe('closed', game);
-  const { answer, chance } = questionOf(game);
-  const round = {
-    answer,
-    you: { chance: game.chance, ...addUp(game.bets, 'you', answer) },
-    polaris: { chance, ...addUp(game.bets, 'polaris', answer) },
-  };
-  return { ...game, state: 'settled', money: game.money + round.you.paid, rounds: [...game.rounds, round] };
+  mustBe('revealed', game);
+  const { answer } = questionOf(game);
+  const [you, polaris] = game.bets.map(({ percent, ifYes, ifNo }) => ({ percent, made: answer ? ifYes : ifNo }));
+  return { ...game, state: 'settled', rounds: [...game.rounds, { answer, you, polaris }] };
 }
 
 export function nextQuestion(game) {
   mustBe('settled', game);
   if (game.at + 1 === game.questions.length) return { ...game, state: 'over' };
-  return { ...game, state: 'opening', at: game.at + 1, sold: { yes: 0, no: 0 }, bets: [], chance: null };
+  return { ...game, state: 'asking', at: game.at + 1, sold: NOTHING_SOLD, bets: [] };
 }
 
-// Polaris always has the money for its bets, and always bets on its own chance.
-const polarisBets = (game) => addBet(game, 'polaris', betTo(questionOf(game).chance, game.sold));
-
-function addBet(game, who, bet) {
-  if (!bet) return game;
-  const { side, shares, cost, after } = bet;
-  return { ...game, sold: after, bets: [...game.bets, { who, side, shares, cost }] };
+function addBet(game, percent) {
+  const bet = betTo(percent / 100, game.sold);
+  return { ...game, sold: bet?.after ?? game.sold, bets: [...game.bets, { percent, ...stakesOf(bet) }] };
 }
 
-// What someone's bets on a question cost, and what they paid out.
-function addUp(bets, who, answer) {
-  const theirs = bets.filter((bet) => bet.who === who);
-  const winners = theirs.filter((bet) => bet.side === (answer ? 'yes' : 'no'));
-  return { cost: sum(theirs.map((bet) => bet.cost)), paid: sum(winners.map((bet) => bet.shares)) };
+// What a bet makes for each answer, in cents: what its shares pay, minus what they cost.
+function stakesOf(bet) {
+  if (!bet) return { ifYes: 0, ifNo: 0 };
+  const makes = (answer) => Math.round(((bet.side === answer ? bet.shares : 0) - bet.cost) * 100);
+  return { ifYes: makes('yes'), ifNo: makes('no') };
 }
+
+// What you'd make or lose with a call, before you decide on it
+export const yourStakes = (percent) => stakesOf(betTo(percent / 100, NOTHING_SOLD));
 
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
 
@@ -157,62 +153,22 @@ function pickQuestions(questions, seed) {
   return picked;
 }
 
-// --- The slider ---
-//
-// It moves in whole percents, but Polaris's chance can be 18.7%. The percent
-// closest to Polaris stands for its exact chance, so leaving the slider there is
-// no bet at all.
-
-export const percentOf = (chance) => Math.round(chance * 100);
-
-export const chanceAt = (percent, { chance }) => (percent === percentOf(chance) ? chance : percent / 100);
-
-// The lowest and highest percent your money can reach when it's your turn. Spending
-// $m to raise the odds of yes shrinks the chance of no to e^(-m/b) of what it was,
-// and spending it to lower them shrinks the chance of yes the same way.
-export function reachOf(game) {
-  mustBe('betting', game);
-  const { chance } = questionOf(game); // where Polaris has just put the odds
-  const shrink = Math.exp(-game.money / B);
-  const lowest = Math.ceil(100 * chance * shrink);
-  const highest = Math.floor(100 - 100 * (1 - chance) * shrink);
-  return {
-    lowest: Math.max(1, Math.min(lowest, percentOf(chance))), // agreeing is always possible
-    highest: Math.min(99, Math.max(highest, percentOf(chance))),
-  };
-}
-
 // --- Keeping score ---
 
-// The average of (chance - what happened) squared, with yes as 1 and no as 0.
-export function brierScore(rounds, who) {
-  return sum(rounds.map((round) => (round[who].chance - Number(round.answer)) ** 2)) / rounds.length;
-}
+// How far a call was from what happened, squared. Yes is 100% and no is 0%.
+export const missOf = (percent, answer) => ((percent - (answer ? 100 : 0)) / 100) ** 2;
 
-// Whoever saw the days better, judged by the scores as they're shown. Profit would be
-// unfair: Polaris always bets first, so it can earn more than someone who's never wrong.
-export function winnerOf(rounds) {
-  const [yours, its] = ['you', 'polaris'].map((who) => Number(brierScore(rounds, who).toFixed(3)));
-  if (yours === its) return null;
-  return yours < its ? 'you' : 'polaris';
-}
+// The Brier score: the average of those misses. 0 is perfect.
+export const brierScore = (rounds, who) =>
+  sum(rounds.map(({ answer, [who]: { percent } }) => missOf(percent, answer))) / rounds.length;
 
-// A streak counts calls in a row on the right side of 50%. A call of 50% picks no
-// side, so it can't be right, and it ends the streak.
-export function extendStreak({ current, best }, { answer, you }) {
-  const percent = percentOf(you.chance);
-  const right = answer ? percent > 50 : percent < 50;
-  const next = right ? current + 1 : 0;
-  return { current: next, best: Math.max(best, next) };
-}
+export const totalMade = (rounds, who) => sum(rounds.map(({ [who]: { made } }) => made));
 
-// Reads a saved streak. Anything missing or odd starts it from zero.
-export function readStreak(text) {
-  try {
-    const { current, best } = JSON.parse(text);
-    if ([current, best].every(Number.isSafeInteger) && current >= 0 && best >= current) return { current, best };
-  } catch {
-    // It wasn't something we saved.
-  }
-  return { current: 0, best: 0 };
-}
+// Who was nearer the answer on one question: 'you', 'polaris', or null for neither
+export const closerOf = ({ answer, you, polaris }) => lower(missOf(you.percent, answer), missOf(polaris.percent, answer));
+
+// The lower Brier score wins the game, judged by the scores as they're shown.
+export const winnerOf = (rounds) =>
+  lower(...['you', 'polaris'].map((who) => Number(brierScore(rounds, who).toFixed(3))));
+
+const lower = (yours, its) => (yours === its ? null : yours < its ? 'you' : 'polaris');

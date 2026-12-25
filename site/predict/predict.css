@@ -1,17 +1,18 @@
-/* The Prediction Market section. --moon is how wide the big moon is, and its
-   slider is exactly as wide. */
+/* The prediction game. --moon is how wide the big moon is, and its slider is exactly as wide.
+   data-stage says which part of a question is on the screen: asking, revealing (Polaris's star
+   is on its way), revealed, answering (the moon fills or empties) and settled. */
 
 .predict {
-  --moon: clamp(15rem, min(27vw, 100vh - 23.5rem), 30rem);
+  --moon: clamp(15rem, min(29vw, 100vh - 20.5rem), 30rem);
   padding-top: clamp(1rem, 4vh, 4rem);
-  padding-bottom: 1.25rem;
+  padding-bottom: 1.5rem;
 }
 
-/* Reading on the left, the moon on the right, and the day under the words once
-   it's revealed. Nothing moves when that happens. */
+/* Reading on the left and the moon on the right. The day comes in under the words once it's
+   revealed. Nothing else moves when that happens. */
 .predict .play {
   display: grid;
-  grid-template: "read act" auto "day act" 1fr / minmax(0, 1fr) auto;
+  grid-template: "read act" auto "day act" auto "more act" 1fr / minmax(0, 1fr) auto;
   column-gap: clamp(1.5rem, 4vw, 3.5rem);
 }
 
@@ -21,14 +22,40 @@
 
 .predict .act {
   grid-area: act;
-  width: calc(var(--moon) + 8.75rem);
 }
 
 .predict .day {
   grid-area: day;
 }
 
-/* Five small moons */
+.predict .play .more {
+  grid-area: more;
+}
+
+.predict [hidden] {
+  display: none;
+}
+
+/* Which day it is: one small moon for each */
+
+.predict .where {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.predict .progress {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.predict .progress .moon {
+  width: 1.125rem;
+}
+
+.predict .later circle {
+  fill: var(--muted);
+}
 
 .predict .moon {
   display: block;
@@ -49,91 +76,40 @@
   stroke-opacity: 0.55;
 }
 
-.predict .progress {
-  display: flex;
-}
-
-.predict .progress li {
-  display: grid;
-  gap: 0.3rem;
-  width: 3.75rem;
-  font-size: var(--small-size);
-  line-height: 1.2;
-}
-
-.predict .progress .moon {
-  width: 1.375rem;
-}
-
-.predict .progress li > span:last-child {
-  min-height: 1.2em;
-}
-
-.predict .later {
-  opacity: 0.45;
-}
-
-.predict .now {
-  color: var(--starlight);
-}
-
 /* The question and what you know */
-
-.predict .when {
-  margin-top: 0.8rem;
-  color: var(--muted);
-}
 
 .predict .read h1 {
   max-width: none;
-  margin-top: 0.15rem;
-  font-size: clamp(2.5rem, 1.7rem + 1.5vw, 3.25rem);
+  margin-top: 0.6rem;
+  font-size: clamp(2.5rem, 1.6rem + 2vw, 3.5rem);
 }
 
-.predict .facts {
-  display: grid;
-  margin-top: 1rem;
+.predict .clues {
+  flex-wrap: nowrap;
+  margin-top: 1.4rem;
 }
 
-.predict .facts > * {
-  grid-area: 1 / 1;
-}
-
-.predict .clues li {
-  padding: 0.5rem 0 0.4rem;
-  border-top: 1px solid var(--hairline);
-  text-wrap: pretty;
-}
-
-.predict .result h2 {
-  font-size: 1.375rem;
-  text-wrap: balance;
-}
-
-.predict .play:not([data-stage="settled"]) :is(.result, .figures),
-.predict .play:not([data-stage="betting"]) :is(.clues, .offer) {
-  visibility: hidden;
-}
-
-.predict .play:not([data-stage="settled"]) .day,
-.predict [data-stage="settled"] .clues {
-  display: none;
+.predict .clues dd {
+  font-size: 1.5rem;
 }
 
 /* The moon */
 
 .predict .sight {
   display: grid;
-  grid-template: var(--moon) auto / var(--moon) minmax(0, 1fr);
+  grid-template-columns: var(--moon) 8.5rem;
   column-gap: 1.5rem;
 }
 
 .predict .dial {
   position: relative;
-  grid-row: 1 / 3;
   touch-action: pan-y;
   user-select: none;
   cursor: ew-resize;
+}
+
+.predict .globe {
+  height: var(--moon);
 }
 
 .predict .dial .rim {
@@ -150,8 +126,19 @@
   opacity: 0.8;
 }
 
-/* The slider that the keyboard moves lies over the whole moon, unseen. The dot
-   and the lines below show where it is. */
+/* Where Polaris's light would end. Like the engraving, it's light on dark and dark on light. */
+.predict .mark-in-dark {
+  stroke: var(--starlight);
+  stroke-width: 1.2;
+}
+
+.predict .mark-in-light {
+  stroke: var(--void);
+  stroke-width: 1.4;
+}
+
+/* The slider that the keyboard moves lies over the whole moon, unseen. The dot and the lines
+   below show where it is. */
 .predict .dial input {
   position: absolute;
   inset: 0;
@@ -163,7 +150,8 @@
 }
 
 .predict .dial i,
-.predict .ruler span {
+.predict .its-star,
+.predict .end {
   position: absolute;
 }
 
@@ -171,7 +159,7 @@
 .predict .level {
   top: calc(var(--moon) / 2);
   right: -1rem;
-  left: calc(var(--share) * 100%);
+  left: calc(var(--lit) * 100%);
   height: 1px;
   background: var(--starlight);
   opacity: 0.6;
@@ -179,7 +167,7 @@
 
 .predict .plumb {
   top: calc(var(--moon) / 2);
-  left: calc(var(--share) * 100%);
+  left: calc(var(--lit) * 100%);
   width: 1px;
   height: calc(var(--moon) / 2 + 1.25rem);
   background: var(--starlight);
@@ -189,7 +177,7 @@
 
 .predict .ruler {
   position: relative;
-  height: 3.5rem;
+  height: 4.25rem;
   margin-top: 1.25rem;
 }
 
@@ -206,18 +194,11 @@
   vector-effect: non-scaling-stroke;
 }
 
-.predict .reach {
-  top: 0;
-  right: calc(100% - var(--highest) * 100%);
-  left: calc(var(--lowest) * 100%);
-  height: 1px;
-  background: var(--muted);
-}
-
+/* How far apart you and Polaris are */
 .predict .gap {
   top: -1px;
-  right: calc(100% - max(var(--dot), var(--bot)) * 100%);
-  left: calc(min(var(--dot), var(--bot)) * 100%);
+  right: calc(100% - max(var(--yours), var(--its)) * 100%);
+  left: calc(min(var(--yours), var(--its)) * 100%);
   height: 3px;
   background: var(--starlight);
 }
@@ -225,13 +206,35 @@
 .predict .dot {
   top: 0;
   z-index: 1;
-  left: calc(var(--dot) * 100%);
-  width: 1.125rem;
-  height: 1.125rem;
+  left: calc(var(--yours) * 100%);
+  width: 1.25rem;
+  height: 1.25rem;
   border: 3px solid var(--void);
   border-radius: 50%;
   background: var(--starlight);
   transform: translate(-50%, -50%);
+}
+
+/* Arrows on both sides of the dot, for as long as you can move it */
+.predict .dot::before,
+.predict .dot::after {
+  position: absolute;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--starlight);
+  border-width: 1.5px 0 0 1.5px;
+  content: "";
+}
+
+.predict .dot::before {
+  left: -0.95rem;
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+.predict .dot::after {
+  right: -0.95rem;
+  transform: translateY(-50%) rotate(135deg);
 }
 
 .predict input:focus-visible ~ .ruler .dot {
@@ -241,10 +244,10 @@
 
 .predict .its-star {
   top: 0;
-  left: calc(var(--bot) * 100%);
-  font-size: 1.75rem;
+  left: calc(var(--its) * 100%);
+  z-index: 2;
+  font-size: 2.75rem;
   line-height: 0;
-  transform: translate(-50%, 0);
 }
 
 .predict .its-star .polaris {
@@ -253,116 +256,151 @@
   transform: translate(-50%, -50%);
 }
 
-.predict .its-name {
+/* The two ends of the slider, and what you'd win or lose there */
+.predict .end {
   top: 1.1rem;
-  left: calc(var(--bot) * 100%);
-  font-size: var(--small-size);
-  white-space: nowrap;
-  transform: translateX(calc(var(--bot) * -100%));
+  line-height: 1.35;
 }
 
-.predict .end {
-  bottom: calc(100% + 0.9rem); /* clear of your dot and Polaris's star */
-  left: 0;
-  z-index: 1;
-  background: var(--void); /* the fine line passes behind it */
+.predict .end.yes {
+  right: 0;
+  text-align: right;
+}
+
+.predict .end > * {
+  display: block;
   color: var(--starlight);
 }
 
-.predict .end + .end {
-  right: 0;
-  left: auto;
+.predict .end strong {
+  font-size: 1.25rem;
 }
 
-.predict .odds {
-  padding-top: calc(var(--moon) / 2 - 1.25rem);
+.predict .end .up {
+  color: var(--up);
 }
 
-.predict .odds strong {
+.predict .end .down {
+  color: var(--down);
+}
+
+.predict [data-stage="settled"][data-answer="yes"] .end.no,
+.predict [data-stage="settled"][data-answer="no"] .end.yes {
+  opacity: 0.35;
+}
+
+/* Beside the moon: your call, then Polaris's, then the answer */
+
+.predict .calls {
+  display: grid;
+  align-content: start;
+  padding-top: calc(var(--moon) / 2 - 1.4rem);
+}
+
+.predict .calls > * {
+  grid-column: 1;
+}
+
+.predict .calls strong {
   display: block;
   font-size: 2.75rem;
   font-weight: 400;
   line-height: 1;
 }
 
-.predict [data-stage="settled"] .odds strong {
-  font-weight: 600; /* easy to read even while the sky breathes behind it */
-}
-
-.predict .odds span {
-  display: block;
-  font-size: var(--small-size);
-}
-
-/* Two short hints, each beside the thing it explains, until your first bet */
-.predict .sight em {
-  display: none;
-  align-self: center;
-  color: var(--text);
-  font-size: var(--small-size);
-  font-style: normal;
-  line-height: 1.35;
-  text-wrap: balance;
-}
-
-.predict .first .sight em {
+.predict .calls span {
   display: block;
 }
 
-.predict .odds em {
-  margin-top: 0.5rem;
+.predict .hint {
+  grid-row: 1;
+  align-self: start;
+  margin-top: 0.65rem;
+  color: var(--starlight);
 }
 
-.predict .play:not([data-stage="betting"]) :is(.level, .plumb) {
-  opacity: 0;
+.predict .yours {
+  grid-row: 1;
 }
 
-/* The bet in words, then what it made */
-
-.predict .words {
-  display: grid;
-  min-height: 3.5rem;
+/* The answer takes the room of both calls, so nothing below it moves. */
+.predict .answer {
+  grid-row: 1 / 3;
 }
 
-.predict .words > * {
-  grid-area: 1 / 1;
-}
-
-.predict :is(.offer, .over .small) {
-  text-wrap: pretty;
-}
-
-.predict .figures .up {
-  color: var(--up);
-}
-
-.predict .figures .down {
-  color: var(--down);
-}
-
-.predict .go {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
+.predict .lesson,
+.predict .its {
+  grid-row: 2;
   margin-top: 1rem;
 }
 
-.predict .go .action {
-  flex: none;
+.predict .lesson {
+  font-size: var(--small-size);
+  text-wrap: pretty;
 }
 
-.predict [data-stage="revealing"] .go {
+.predict .its span {
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.predict .answer strong {
+  font-weight: 600; /* easy to read even while the sky breathes behind it */
+}
+
+.predict .answer span {
+  margin-top: 0.4rem;
+  color: var(--starlight);
+  line-height: 1.35;
+}
+
+.predict .answer .contest {
+  color: var(--text);
+  font-size: var(--small-size);
+  text-wrap: pretty;
+}
+
+.predict .play .action {
+  margin-top: 1rem;
+}
+
+/* What each stage hides */
+
+.predict .first:not(.moved)[data-stage="asking"] .yours,
+.predict .play:not(.first) .hint,
+.predict .moved .hint,
+.predict .play:not([data-stage="asking"]) :is(.hint, .lesson),
+.predict .play:not(.moved) .yours span,
+.predict .play:is([data-stage="asking"], [data-stage="answering"], [data-stage="settled"]) .its,
+.predict .play:is([data-stage="answering"], [data-stage="settled"]) .yours,
+.predict .play:not([data-stage="settled"]) :is(.answer, .day),
+.predict [data-stage="asking"] :is(.its-star, .gap, .mark-in-dark, .mark-in-light) {
+  visibility: hidden;
+}
+
+.predict .play:not([data-stage="settled"]) .day,
+.predict .play:not([data-stage="asking"]) .dot::before,
+.predict .play:not([data-stage="asking"]) .dot::after {
+  display: none;
+}
+
+.predict .play:is([data-stage="answering"], [data-stage="settled"]) :is(.level, .plumb, .mark-in-dark, .mark-in-light) {
+  opacity: 0;
+}
+
+.predict .play:is([data-stage="revealing"], [data-stage="answering"]) .action {
   opacity: 0.4;
 }
 
 /* The day */
 
 .predict .day {
-  margin: 1.25rem 0 0;
+  margin: 1.5rem 0 0;
 }
 
 .predict figcaption {
   display: grid;
+  margin-top: 0.75rem;
 }
 
 .predict figcaption > * {
@@ -456,7 +494,7 @@
 }
 
 .predict .problem-here,
-.predict .failed > :not(.problem-here) {
+.predict .failed :is(figcaption, .hours) {
   display: none;
 }
 
@@ -476,50 +514,87 @@
   }
 }
 
+/* More, on both screens */
+
+.predict .more {
+  margin-top: 1rem;
+}
+
+.predict summary {
+  color: var(--starlight);
+}
+
+.predict .more p {
+  max-width: 40rem;
+  text-wrap: pretty;
+}
+
+.predict .more p + p {
+  margin-top: 0.75rem;
+}
+
 /* The end */
 
 .predict .over {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 2rem 4.5rem;
+  padding-top: clamp(1.5rem, 12vh, 8rem);
 }
 
 .predict .over h1 {
   max-width: none;
-  font-size: clamp(2.5rem, 1.6rem + 2.6vw, 4.5rem);
 }
 
-.predict .over .small + .small {
-  margin-top: 0.6rem;
+.predict .over .action {
+  margin-top: 2rem;
+}
+
+.predict .over .more {
+  margin-top: 2.5rem;
+}
+
+.predict .pages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem 4.5rem;
+  margin: 1rem 0 2.5rem;
+}
+
+.predict .list {
+  grid-row: 1 / span 3;
+  grid-column: 2;
+}
+
+.predict .pages p {
+  margin-top: 0.75rem;
 }
 
 .predict table {
-  margin: 1.5rem 0 0.75rem;
-}
-
-.predict tbody td {
-  font-size: 1.375rem;
+  margin-top: 0.5rem;
 }
 
 .predict td:not(.up, .down) {
   color: var(--starlight);
 }
 
-.predict .streak {
-  margin: 1.25rem 0;
+.predict .score tbody td {
+  font-size: 1.375rem;
 }
 
 .predict .days li {
   display: grid;
-  grid-template-columns: 2.5rem 1fr auto;
+  grid-template-columns: 2rem 1fr auto;
   align-items: center;
   gap: 1.1rem;
   padding: 0.8rem 0 0.7rem;
-  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
   line-height: 1.35;
 }
 
-.predict .days span {
+.predict .days p {
+  margin: 0;
+  color: var(--starlight);
+}
+
+.predict .days .small {
   display: block;
   margin-top: 0.15rem;
   color: var(--text); /* the nebula is behind it, and the muted color is too dim for that */
@@ -533,15 +608,6 @@
   color: var(--starlight);
 }
 
-.predict .fine-print {
-  max-width: 66rem;
-  margin-top: 1.5rem;
-}
-
-.predict [hidden] {
-  display: none;
-}
-
 @media (min-width: 1600px) {
   .predict {
     --page-width: 84rem; /* room for a bigger moon */
@@ -550,62 +616,54 @@
 
 @media (max-width: 859px) {
   .predict {
-    --moon: min(50vw, 17rem);
-    padding-top: 0.75rem;
-  }
-
-  .predict .when {
-    margin-top: 0.4rem;
-    font-size: var(--small-size);
-  }
-
-  .predict .play h1 {
-    font: 600 1.375rem/1.25 var(--words);
-    letter-spacing: 0;
-  }
-
-  .predict .facts {
-    margin-top: 0.75rem;
-  }
-
-  .predict .clues li {
-    padding: 0.35rem 0 0.25rem;
-  }
-
-  .predict .play {
-    grid-template: "read" auto "act" auto "day" auto / minmax(0, 1fr);
-  }
-
-  .predict .act {
-    width: auto;
-    margin-top: 0.75rem;
-  }
-
-  /* The first hint may need more room than the moon leaves, so the second one
-     moves down for it. */
-  .predict .sight {
-    grid-template-rows: minmax(var(--moon), auto) auto;
-  }
-
-  .predict .sight > em {
+    --moon: min(60vw, 17rem);
     padding-top: 0.5rem;
   }
 
-  /* The moon is under the clues here, so they keep their place when they go, and
-     the answer takes the end of it, next to the moon. */
-  .predict [data-stage="settled"] .clues {
-    display: block;
+  .predict .play {
+    grid-template: "read" auto "act" auto "day" auto "more" auto / minmax(0, 1fr);
   }
 
-  .predict .result {
-    align-self: end;
+  .predict .play h1 {
+    margin-top: 0.4rem;
+    font: 600 1.625rem/1.2 var(--words);
+    letter-spacing: 0;
   }
 
-  .predict .words {
-    min-height: 4.5rem; /* so a longer sentence doesn't push the button down */
+  .predict .clues {
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.75rem;
   }
 
-  .predict .over {
+  .predict .clues dd {
+    font-size: 1.25rem;
+  }
+
+  .predict .act {
+    margin-top: 1rem;
+  }
+
+  .predict .sight {
+    grid-template-columns: var(--moon) minmax(0, 1fr);
+    column-gap: 1.25rem;
+  }
+
+  /* As wide as the screen, so either thumb reaches it */
+  .predict .action {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .predict .play .action {
+    margin-top: 0.75rem;
+  }
+
+  .predict .pages {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .predict .list {
+    grid-area: auto;
   }
 }

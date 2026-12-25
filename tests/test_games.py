@@ -5,8 +5,8 @@ import pandas as pd
 import pytest
 
 from games import (
-    KINDS, Clue, Days, chance_of, check_clues, clock, dollars, every_hour, friendly, highest, make_games, possibilities,
-    question, round_dollars,
+    KINDS, Clue, Days, chance_of, check_clues, clock, degrees, dollars, every_hour, friendly, highest, make_games,
+    possibilities, question, round_dollars, temperature_clue, wind_clue,
 )
 from inputs import build_inputs
 from places import CITIES, WIND_AREAS
@@ -115,7 +115,7 @@ def test_a_peak_at_another_hour_is_not_a_higher_peak():
     days = Days(*build_inputs(prices, weather), forecasts)
 
     made = question(days, "LZ_WEST", day, "high", np.random.default_rng(0))
-    assert made["question"] == "Will any hour in the West zone cost more than $100?"
+    assert made["question"] == "Will power ever cost over $100?"
     assert made["chance"] < 0.05
 
 
@@ -133,20 +133,77 @@ def test_marks_are_easy_to_say():
     assert [friendly(price) for price in (47.3, 48, 20, 12.6, -2.4)] == [45, 50, 20, 13, -2]
 
 
+def ask_after(evening_spike_on, kind):
+    """One question about January 8, after two months at $30. One day costs $10, except for $90 at 7 PM."""
+    prices, weather, forecasts = make_history()
+    clock = prices["Interval Start"].dt.tz_localize(None)
+    odd_day = pd.Timestamp(evening_spike_on)
+    prices["SPP"] = 30.0
+    prices.loc[clock.dt.normalize() == odd_day, "SPP"] = 10.0
+    prices.loc[clock == odd_day + pd.Timedelta(hours=19), "SPP"] = 90.0
+    days = Days(*build_inputs(prices, weather), forecasts)
+    return question(days, "LZ_WEST", pd.Timestamp("2026-01-08"), kind, np.random.default_rng(0))
+
+
+# On the odd day, the high is $90, the low is $10, and the peak comes at 7 PM. The hours tested
+# by "hour" are never 7 PM, so that one is a no. Its average is (23 x 10 + 90) / 24 = $13.33. On
+# every other day all hours cost $30, so nothing beats $30, and the first hour counts as the peak.
+ODD = {"high": True, "low": True, "hour": False, "peak": False}
+PLAIN = {"high": False, "low": False, "hour": False, "peak": True}
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_every_kind_of_question_is_settled_by_the_real_prices(kind):
-    # Day 60 costs $10 all day after two months at $30, except for $90 at 7 PM.
-    prices, weather, forecasts = make_history()
-    day = pd.Timestamp("2026-01-08")
-    clock = prices["Interval Start"].dt.tz_localize(None)
-    prices["SPP"] = 30.0
-    prices.loc[clock.dt.normalize() == day, "SPP"] = 10.0
-    prices.loc[clock == day + pd.Timedelta(hours=19), "SPP"] = 90.0
-    days = Days(*build_inputs(prices, weather), forecasts)
+    made = ask_after("2026-01-08", kind)
+    assert made["answer"] == {**ODD, "average": False}[kind]  # $13.33 is below the day before's $30
+    assert made["before"] == {**PLAIN, "average": None}[kind]
+    assert made["zone"] == "LZ_WEST"
 
-    made = question(days, "LZ_WEST", day, kind, np.random.default_rng(0))
-    # Hours tested by "hour" are never 7 PM, so that one is a no. The average is
-    # (23 x 10 + 90) / 24 = $13.33, below the day before's $30.
-    assert made["answer"] == {"high": True, "low": True, "average": False, "hour": False, "evening": True}[kind]
-    assert len(made["clues"]) == 3
-    assert "West zone" in made["question"]
+    made = ask_after("2026-01-07", kind)
+    assert made["answer"] == {**PLAIN, "average": True}[kind]  # and $30 is above its $13.33
+    assert made["before"] == {**ODD, "average": None}[kind]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_every_clue_has_a_short_form_and_a_whole_sentence(kind):
+    clues = ask_after("2026-01-07", kind)["clues"]
+    assert len(clues) == 3
+    for clue in clues:
+        assert clue["fact"] and clue["name"] and clue["more"].endswith(".")
+    first = {
+        "high": ("$90.00", "day before's high"),
+        "low": ("$10.00", "day before's low"),
+        "average": ("Thursday", "January"),
+        "hour": ("$10.00", "day before"),
+        "peak": ("7\u00a0PM", "day before's peak"),
+    }[kind]
+    assert (clues[0]["fact"], clues[0]["name"]) == first
+
+
+def test_the_wind_in_one_word_is_its_third_of_the_last_30_days():
+    day = pd.Timestamp("2026-01-31")
+    index = pd.date_range("2026-01-01", day)
+
+    def word_for(today):
+        # The last 30 days blew at 1, 2, 3 ... 30 miles an hour.
+        days = Days.__new__(Days)
+        days.wind = {"LZ_WEST": pd.DataFrame({hour: [*range(1, 31), today] for hour in range(24)}, index=index)}
+        days.weather_known = {day: None}
+        return wind_clue(days, "LZ_WEST", day)
+
+    # 9.5 beats 9 of the 30 days, 10.5 beats 10, 20.5 beats 20.
+    assert [word_for(today).fact for today in (0, 9.5, 10.5, 19.5, 20.5, 99)] == [
+        "calm", "calm", "breezy", "breezy", "windy", "windy"
+    ]
+    assert "calmer than on 21 of the last 30 days" in word_for(9.5).text
+    assert "windier than on 20 of the last 30 days" in word_for(20.5).text
+
+
+def test_a_freezing_day_has_real_minus_signs():
+    assert [degrees(temperature) for temperature in (-3.4, -0.4, 0, 61.6)] == ["\u22123°F", "0°F", "0°F", "62°F"]
+    day = pd.Timestamp("2026-01-31")
+    days = Days.__new__(Days)
+    days.temperature = {"LZ_WEST": pd.DataFrame([np.linspace(-3, 28, 24)], index=[day])}
+    days.weather_known = {day: None}
+    clue = temperature_clue(days, "LZ_WEST", day)
+    assert (clue.fact, clue.name) == ("\u22123 to 28°F", CITIES["LZ_WEST"][0])

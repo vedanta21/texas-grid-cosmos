@@ -1,26 +1,29 @@
 // The moon, and the slider that moves its light.
 
-import { percentOf } from './market.js';
+import { STAR } from '../js/polaris.js';
+import { HINT, NO, YES } from './words.js';
 
-// The lit part of a moon with radius r, as an SVG path. It runs down the moon's
-// left side, which is half a circle, and back up the edge of the light, which is
-// half an ellipse. When the ellipse is r * (2 * share - 1) wide from the middle,
-// the lit area is exactly that share of the whole moon.
-export function litShape(share, r) {
+// The edge of the light on a moon with radius r is half an ellipse from top to bottom. When
+// it's r * (2 * share - 1) wide from the middle, the lit area is exactly that share of the
+// whole moon. Past half, it curves out to the right.
+export function edgeOfLight(share, r) {
   const width = r * (2 * share - 1);
-  const bulge = width > 0 ? 0 : 1; // past half, the edge of the light curves out to the right
-  return `M0 ${-r}A${r} ${r} 0 0 0 0 ${r}A${Math.abs(width)} ${r} 0 0 ${bulge} 0 ${-r}Z`;
+  return `A${Math.abs(width)} ${r} 0 0 ${width > 0 ? 1 : 0} 0 ${r}`;
 }
 
-// A small plain moon, for the lists of questions.
+// The lit part, as an SVG path: down the edge of the light, and back up the moon's left side,
+// which is half a circle.
+export const litShape = (share, r) => `M0 ${-r}${edgeOfLight(share, r)}A${r} ${r} 0 0 1 0 ${-r}Z`;
+
+// A small plain moon, for the rows and lists of questions.
 export const smallMoon = (share) => `
   <svg class="moon" viewBox="-11 -11 22 22" aria-hidden="true">
     <circle class="disc" r="10"/><path class="light" d="${litShape(share, 10)}"/><circle class="rim" r="10"/>
   </svg>`;
 
-// The big moon with its number beside it and its slider below. The slider is
-// exactly as wide as the moon, so its dot always sits right under the edge of the
-// light. You can drag anywhere on the moon, or use the arrow keys.
+// The big moon, with its slider below and the calls beside it. The slider is exactly as wide
+// as the moon, so its dot always sits right under the edge of the light. You can drag anywhere
+// on the moon, or use the arrow keys. What you'd win or lose stands at the ends of the slider.
 export const DIAL = /* html */ `
   <div class="dial">
     <input type="range" min="1" max="99" aria-label="Your chance of yes" aria-describedby="predict-question predict-clues">
@@ -31,54 +34,52 @@ export const DIAL = /* html */ `
       <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 0H100${Array.from({ length: 11 }, (_, i) => `M${i * 10} 0V${i % 5 ? 5 : 10}`).join('')}"/>
       </svg>
-      <i class="reach"></i>
       <i class="gap"></i>
-      <span class="end">No</span><span class="end">Yes</span>
-      <span class="its-star"></span>
+      <span class="its-star">${STAR}</span>
       <i class="dot"></i>
-      <span class="its-name"></span>
+      <p class="end no"><span>${NO}</span><strong></strong></p>
+      <p class="end yes"><span>${YES}</span><strong></strong></p>
     </div>
   </div>
-  <p class="odds"><strong></strong><span></span><em>That's how much of the moon is lit.</em></p>
-  <em>Slide right to bet on yes, or left to bet on no.</em>
+  <div class="calls">
+    <p class="hint">${HINT}</p>
+    <p class="yours"><strong></strong><span>chance of yes</span></p>
+    <p class="lesson"></p>
+    <p class="its"><span></span><strong></strong></p>
+    <p class="answer"><strong></strong><span class="closer"></span><span class="contest"></span></p>
+  </div>
 `;
 
-// onSlide gets the slider's new percent every time it moves.
+// onSlide gets the slider's new percent every time you move it.
 export function createDial(holder, onSlide, signal) {
   const find = (selector) => holder.querySelector(selector);
   const dial = find('.dial');
   const slider = find('input');
-  const paint = engraveMoon(find('.globe'));
-  let reach = { lowest: 1, highest: 99 };
+  const moon = engraveMoon(find('.globe'));
   let before = 50; // where the slider was when a drag began
 
-  // The moon and its number. This also moves the fine lines that join them.
-  function light(share) {
-    paint(share);
-    dial.style.setProperty('--share', share);
-    find('.odds strong').textContent = `${percentOf(share)}%`;
+  // How much of the moon is lit
+  function light(percent) {
+    moon.light(percent / 100);
+    dial.style.setProperty('--lit', percent / 100);
   }
 
-  // The odds: the light and the slider's dot together.
-  function setOdds(share) {
-    light(share);
-    dial.style.setProperty('--dot', share);
+  // Your call: the light, the dot under its edge, and the number.
+  function setYours(percent) {
+    slider.value = percent;
+    light(percent);
+    dial.style.setProperty('--yours', percent / 100);
+    find('.yours strong').textContent = `${Math.round(percent)}%`;
   }
 
-  function slideTo(percent) {
-    slider.value = Math.min(reach.highest, Math.max(reach.lowest, percent));
-    onSlide(Number(slider.value));
+  // Polaris's call: its star, and where its light would end on the same moon.
+  function setIts(percent) {
+    moon.mark(percent / 100);
+    dial.style.setProperty('--its', percent / 100);
+    find('.its strong').textContent = `${Math.round(percent)}%`;
   }
 
-  function open(chance, newReach) {
-    reach = newReach;
-    slider.disabled = false;
-    slider.value = percentOf(chance);
-    dial.style.setProperty('--bot', chance);
-    dial.style.setProperty('--lowest', reach.lowest === 1 ? 0 : reach.lowest / 100);
-    dial.style.setProperty('--highest', reach.highest === 99 ? 1 : reach.highest / 100);
-  }
-
+  const slideTo = (percent) => onSlide(Math.min(99, Math.max(1, percent)));
   const follow = (event) => {
     const { left, width } = dial.getBoundingClientRect();
     slideTo(Math.round(((event.clientX - left) / width) * 100));
@@ -95,11 +96,11 @@ export function createDial(holder, onSlide, signal) {
   on(dial, 'pointercancel', () => slideTo(before)); // the finger was scrolling the page
   on(dial, 'pointerup', () => slider.focus({ preventScroll: true })); // so the arrow keys can finish the job
 
-  return { light, setOdds, open, slider };
+  return { light, setYours, setIts, slider };
 }
 
-// Its lines are drawn twice: faint light ones over the whole disc, then dark ones
-// that show only where the light falls. This returns a function that lights a share.
+// Its lines are drawn twice: faint light ones over the whole disc, then dark ones that show
+// only where the light falls. So is the line that marks Polaris's call.
 function engraveMoon(globe) {
   globe.innerHTML = `
     <svg class="moon" viewBox="-101 -101 202 202" aria-hidden="true">
@@ -108,16 +109,25 @@ function engraveMoon(globe) {
           <path fill="currentColor" d="${engrave()}"/>
           ${CRATERS.map(drawCrater).join('')}
         </g>
+        <path id="moon-mark" fill="none"/>
         <clipPath id="moon-lit"><use href="#moon-light"/></clipPath>
       </defs>
       <circle class="disc" r="100"/>
       <use class="lines-in-dark" href="#moon-lines"/>
+      <use class="mark-in-dark" href="#moon-mark"/>
       <path class="light" id="moon-light"/>
-      <g clip-path="url(#moon-lit)"><use class="lines-in-light" href="#moon-lines"/></g>
+      <g clip-path="url(#moon-lit)">
+        <use class="lines-in-light" href="#moon-lines"/>
+        <use class="mark-in-light" href="#moon-mark"/>
+      </g>
       <circle class="rim" r="100"/>
     </svg>`;
   const lit = globe.querySelector('.light');
-  return (share) => lit.setAttribute('d', litShape(share, 100));
+  const marked = globe.querySelector('#moon-mark');
+  return {
+    light: (share) => lit.setAttribute('d', litShape(share, 100)),
+    mark: (share) => marked.setAttribute('d', `M0 -100${edgeOfLight(share, 100)}`),
+  };
 }
 
 // --- The engraving ---

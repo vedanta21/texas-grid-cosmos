@@ -25,6 +25,8 @@ ONE_DAY = pd.Timedelta(days=1)
 class Clue(NamedTuple):
     text: str
     known: pd.Timestamp | None  # when it became known, or None if it always was
+    fact: str = ""  # the same clue at a glance, like "$24.27"...
+    name: str = ""  # ...and what that is, like "day before"
     price: float | None = None  # an average price, so the game can mark it on a scale
 
 
@@ -104,24 +106,35 @@ def clock(hour):
     return {0: "midnight", 12: "noon"}.get(hour, f"{hour % 12}{NO_BREAK}{'AM' if hour < 12 else 'PM'}")
 
 
+def degrees(temperature):
+    return f"{round(temperature)}°F".replace("-", MINUS)
+
+
 def season_clue(day):
-    return Clue(f"It's a {day:%A} in {day:%B}.", known=None)
+    return Clue(f"It's a {day:%A} in {day:%B}.", None, f"{day:%A}", f"{day:%B}")
 
 
 def temperature_clue(days, zone, day):
-    today = days.temperature[zone].loc[day]
-    text = f"The forecast for {CITIES[zone][0]} is a low of {today.min():.0f}°F and a high of {today.max():.0f}°F."
-    return Clue(text, days.weather_known[day])
+    city, today = CITIES[zone][0], days.temperature[zone].loc[day]
+    low, high = degrees(today.min()), degrees(today.max())
+    text = f"The forecast for {city} is a low of {low} and a high of {high}."
+    return Clue(text, days.weather_known[day], f"{low.removesuffix('°F')} to {high}", city)
+
+
+def hour_temperature_clue(days, zone, day, hour):
+    city, then = CITIES[zone][0], degrees(days.temperature[zone].loc[day, hour])
+    return Clue(f"The forecast for {city} at {clock(hour)} is {then}.", days.weather_known[day], then, city)
 
 
 def change_clue(days, zone, day):
     table = days.temperature[zone]
     change = table.loc[day].mean() - table.loc[day - ONE_DAY].mean()
     if abs(change) < 1:
-        text = "It should be about as warm as the day before."
+        text, fact = "It should be about as warm as the day before.", "same temperature"
     else:
-        text = f"It should be {abs(change):.0f}°F {'warmer' if change > 0 else 'colder'} than the day before."
-    return Clue(text, days.weather_known[day])
+        fact = f"{degrees(abs(change))} {'warmer' if change > 0 else 'colder'}"
+        text = f"It should be {fact} than the day before."
+    return Clue(text, days.weather_known[day], fact, CITIES[zone][0])
 
 
 def wind_clue(days, zone, day):
@@ -132,31 +145,45 @@ def wind_clue(days, zone, day):
         words = f"windier than on {calmer_days} of the last {len(earlier)} days, and wind tends to lower prices"
     else:
         words = f"calmer than on {len(earlier) - calmer_days} of the last {len(earlier)} days, and calm tends to raise prices"
-    return Clue(f"West Texas should be {words}.", days.weather_known[day])
+    # At a glance: which third of the last 30 days this one belongs to
+    share = calmer_days / len(earlier)
+    fact = "calm" if share < 1 / 3 else "breezy" if share < 2 / 3 else "windy"
+    return Clue(f"West Texas should be {words}.", days.weather_known[day], fact, "wind farms")
 
 
 def average_clue(days, zone, day, ago, words):
     earlier = day - ago * ONE_DAY
     average = days.real[zone].loc[earlier].mean()
-    return Clue(f"{words}, the average price was {dollars(average)}.", prices_known(earlier), average)
+    return Clue(f"{words}, the average price was {dollars(average)}.", prices_known(earlier), price=average)
 
 
-def highest_clue(days, zone, day, ago=1, words="The day before"):
-    earlier = days.real[zone].loc[day - ago * ONE_DAY]
-    text = f"{words}, the priciest hour was {clock(earlier.idxmax())}, at {dollars(earlier.max())}."
-    return Clue(text, prices_known(day - ago * ONE_DAY))
+def highest_clue(days, zone, day):
+    earlier = days.real[zone].loc[day - ONE_DAY]
+    text = f"The day before, the priciest hour was {clock(earlier.idxmax())}, at {dollars(earlier.max())}."
+    return Clue(text, prices_known(day - ONE_DAY), dollars(earlier.max()), "day before's high")
+
+
+def peak_clue(days, zone, day):
+    """The same clue, for a question about when the priciest hour comes."""
+    peak = days.real[zone].loc[day - ONE_DAY].idxmax()
+    return highest_clue(days, zone, day)._replace(fact=clock(peak), name="day before's peak")
 
 
 def lowest_clue(days, zone, day):
     earlier = days.real[zone].loc[day - ONE_DAY]
     text = f"The day before, the cheapest hour was {clock(earlier.idxmin())}, at {dollars(earlier.min())}."
-    return Clue(text, prices_known(day - ONE_DAY))
+    return Clue(text, prices_known(day - ONE_DAY), dollars(earlier.min()), "day before's low")
+
+
+def same_hour_clue(days, zone, day, hour):
+    before = dollars(days.real[zone].loc[day - ONE_DAY, hour])
+    return Clue(f"The day before, it cost {before} at {clock(hour)}.", prices_known(day - ONE_DAY), before, "day before")
 
 
 def year_clue(days, zone, day):
     average = days.real[zone].loc[day - 365 * ONE_DAY : day - ONE_DAY].to_numpy().mean()
     text = f"Over the past year, the average price was {dollars(average)}."
-    return Clue(text, prices_known(day - ONE_DAY), average)
+    return Clue(text, prices_known(day - ONE_DAY), price=average)
 
 
 # The Trading Floor
@@ -179,7 +206,7 @@ def trading_day(days, zone, day):
         average_clue(days, zone, day, 1, "The day before"),
         highest_clue(days, zone, day),
         # The bot's inputs were all known by the deadline, so its forecast was too.
-        Clue(f"Polaris forecasts an average of {dollars(polaris)}.", days.weather_known[day], polaris),
+        Clue(f"Polaris forecasts an average of {dollars(polaris)}.", days.weather_known[day], price=polaris),
     ]
     return {
         "day": f"{day:%Y-%m-%d}",
@@ -251,75 +278,80 @@ def recent(days, zone, day, count=30):
 
 
 def ask(days, zone, day, kind, random):
-    """Return the question, what it's about, its yes-or-no test, the clues and the result."""
-    name, real = f"the {ZONE_NAMES[zone]} zone", days.real[zone].loc[day]
-    weather = temperature_clue(days, zone, day)
+    """Return the question, what it's about, its yes-or-no test, the clues and the result.
+
+    A question and its clues have to fit in one look, with 25 words on the whole screen.
+    """
+    real = days.real[zone].loc[day]
+    weather, wind = temperature_clue(days, zone, day), wind_clue(days, zone, day)
 
     if kind == "high":
         mark = friendly(recent(days, zone, day).max(axis=1).median())
         return (
-            f"Will any hour in {name} cost more than {round_dollars(mark)}?",
+            f"Will power ever cost over {round_dollars(mark)}?",
             highest,
             lambda price: price > mark,
-            [highest_clue(days, zone, day), weather, wind_clue(days, zone, day)],
+            [highest_clue(days, zone, day), weather, wind],
             f"The priciest hour was {clock(real.idxmax())}, at {dollars(real.max())}.",
         )
     if kind == "low":
         mark = friendly(recent(days, zone, day).min(axis=1).median())
         return (
-            f"Will any hour in {name} cost less than {round_dollars(mark)}?",
+            f"Will power ever cost under {round_dollars(mark)}?",
             lowest,
             lambda price: price < mark,
-            [lowest_clue(days, zone, day), wind_clue(days, zone, day), weather],
+            [lowest_clue(days, zone, day), weather, wind],
             f"The cheapest hour was {clock(real.idxmin())}, at {dollars(real.min())}.",
         )
     if kind == "average":
         before = days.real[zone].loc[day - ONE_DAY].mean()
         return (
-            f"Will the average price in {name} beat the day before's {dollars(before)}?",
+            f"Will the average price beat the day before's {dollars(before)}?",
             average,
             lambda price: price > before,
-            [change_clue(days, zone, day), wind_clue(days, zone, day), season_clue(day)],
+            [season_clue(day), change_clue(days, zone, day), wind],
             f"The average was {dollars(real.mean())}.",
         )
     if kind == "hour":
         hour = int(random.choice([7, 14, 18, 20]))
         mark = friendly(recent(days, zone, day)[hour].median())
-        before = days.real[zone].loc[day - ONE_DAY, hour]
         return (
-            f"Will power in {name} cost more than {round_dollars(mark)} at {clock(hour)}?",
+            f"Will power cost over {round_dollars(mark)} at {clock(hour)}?",
             lambda prices: prices[hour],
             lambda price: price > mark,
-            [
-                Clue(f"The day before, it cost {dollars(before)} at {clock(hour)}.", prices_known(day - ONE_DAY)),
-                weather,
-                wind_clue(days, zone, day),
-            ],
+            [same_hour_clue(days, zone, day, hour), hour_temperature_clue(days, zone, day, hour), wind],
             f"At {clock(hour)} it cost {dollars(real[hour])}.",
         )
-    if kind == "evening":
+    if kind == "peak":
         return (
-            f"Will the priciest hour in {name} be {clock(17)} or later?",
+            f"Will prices peak before {clock(17)}?",
             every_hour,
-            lambda prices: prices.idxmax(axis=1) >= 17,
-            [highest_clue(days, zone, day), season_clue(day), weather],
+            lambda prices: prices.idxmax(axis=1) < 17,  # the hour from 4 PM to 5 PM is the last one before it
+            [peak_clue(days, zone, day), season_clue(day), weather],
             f"The priciest hour was {clock(real.idxmax())}, at {dollars(real.max())}.",
         )
     raise ValueError(f"No such kind of question: {kind}")
 
 
-KINDS = ["high", "low", "average", "hour", "evening"]
+KINDS = ["high", "low", "average", "hour", "peak"]
 
 
 def question(days, zone, day, kind, random):
     text, pick, test, clues, result = ask(days, zone, day, kind, random)
+
+    def answer_on(day):
+        return bool(test(pick(days.real[zone].loc[[day]])).iloc[0])
+
     return {
         "day": f"{day:%Y-%m-%d}",
         "zone": zone,
         "question": text,
-        "clues": [clue.text for clue in check_clues(day, clues)],
+        "clues": [{"fact": clue.fact, "name": clue.name, "more": clue.text} for clue in check_clues(day, clues)],
+        # The answer to the same question on the day before, which the first clue gives away.
+        # A question that compares the two days has none.
+        "before": None if kind == "average" else answer_on(day - ONE_DAY),
         "chance": chance_of(test(possibilities(days, zone, day, pick))),
-        "answer": bool(test(pick(days.real[zone].loc[[day]])).iloc[0]),
+        "answer": answer_on(day),
         "result": result,
     }
 

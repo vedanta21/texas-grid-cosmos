@@ -6,7 +6,7 @@ export_site_data.py runs this. It writes to site/data/:
                      and each day's chance of a price spike
   polaris.csv        every forecast next to its real price, for people to download
   trading.json       the hidden days for the Trading Floor
-  questions.json     the questions for the Prediction Market
+  questions.json     the questions for Predict
 
 Every file is checked first, and a mistake stops the export instead of reaching
 the site. schema_version goes up whenever the shape of a file changes, so a page
@@ -32,7 +32,7 @@ from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 from spreadsheet import make_spreadsheet
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -354,6 +354,10 @@ def check_games(trading, questions):
             raise ValueError(f"A chance must be between 0 and 1, not {entry['chance']}.")
         if not isinstance(entry["answer"], bool):
             raise ValueError("An answer must be true or false.")
+        if not (entry["before"] is None or isinstance(entry["before"], bool)):
+            raise ValueError("The day before's answer must be true, false or nothing.")
+        if len(entry["clues"]) != 3 or not all(clue[part] for clue in entry["clues"] for part in ("fact", "name", "more")):
+            raise ValueError(f"{entry['day']} needs 3 clues, each with a fact, a name and a sentence.")
 
 
 def export_bot(replays, live, live_chances, gaps, real_time, prices, trading, questions, folder, now):

@@ -1,19 +1,19 @@
-// Checks the rules of the Prediction Market. Run with: node --test "tests/*.mjs"
+// Checks the rules of Predict. Run with: node --test "tests/*.mjs"
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { formatPrice } from '../site/js/scale.js';
 import { seededRandom } from '../site/js/random.js';
 import { askedIn } from '../site/predict/day.js';
-import * as market from '../site/predict/market.js';
+import {
+  B, GAME_LENGTH, betTo, brierScore, closerOf, cost, missOf, newGame, nextQuestion, oddsOfYes, placeBet, polarisBets,
+  questionOf, settle, totalMade, winnerOf, yourStakes,
+} from '../site/predict/market.js';
 import { litShape } from '../site/predict/moon.js';
-import { describeBet } from '../site/predict/words.js';
-
-const {
-  B, GAME_LENGTH, START_MONEY, betTo, brierScore, chanceAt, cost, extendStreak, newGame, nextQuestion, oddsOfYes,
-  percentOf, placeBet, polarisOpens, polarisReplies, questionOf, reachOf, readStreak, settle, winnerOf,
-} = market;
+import { addCall, isSaved, LEVELS, loadRecord, readRecord, saveRecord } from '../site/predict/record.js';
+import { describeCloser, describeLesson, HIDDEN_DAY, HINT, NO, teachShares, YES } from '../site/predict/words.js';
 
 const NOTHING_SOLD = { yes: 0, no: 0 };
 const loadFile = (name) => JSON.parse(readFileSync(new URL(`../site/data/${name}.json`, import.meta.url)));
@@ -21,14 +21,15 @@ const { questions } = loadFile('questions');
 
 const near = (actual, expected, message) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, message ?? `${actual} should be ${expected}`);
-const profit = ({ cost, paid }) => paid - cost;
 const total = (numbers) => numbers.reduce((sum, number) => sum + number, 0);
+const PERCENTS = Array.from({ length: 99 }, (_, i) => i + 1);
 
-// Questions made up for these tests, all with the same chance and answer.
-const askAll = (chance, answer) => Array.from({ length: 60 }, (_, place) => ({ place, chance, answer }));
+// Questions made up for these tests, all with the same chance and answer
+const askAll = (chance, answer) => Array.from({ length: 60 }, (_, place) => ({ place, chance, answer, before: null }));
 
-// Play one question from its opening bet to its answer.
-const playQuestion = (game, chance) => settle(polarisReplies(placeBet(polarisOpens(game), chance)));
+// One question, from your call to its answer
+const playQuestion = (game, percent) => settle(polarisBets(placeBet(game, percent)));
+const playOne = (yours, chance, answer) => playQuestion(newGame(askAll(chance, answer), 1), yours).rounds[0];
 
 // --- The market maker ---
 
@@ -106,75 +107,80 @@ test('the market maker keeps what traders pay in minus what they are paid, and n
   assert.ok(worst < -B * 0.66, 'the bets should come close to that limit, or this proves little');
 });
 
-// --- A game ---
+// --- One question ---
 
 test('a whole question matches numbers worked out by hand', () => {
-  // Polaris moves 50% to 80%, you move it back to 50%, and Polaris returns to 80%.
-  // Every one of those bets is for 20 * ln 4 = 27.73 shares. Yours costs
-  // 20 * ln(0.8 / 0.5) = $9.40, and each of Polaris's costs $18.33.
-  const ifNo = playQuestion(newGame(askAll(0.8, false), 1), 0.5);
-  near(profit(ifNo.rounds[0].you), 27.725887222397812 - 9.400072584914712);
-  near(profit(ifNo.rounds[0].polaris), -2 * 18.325814637483102);
-  near(ifNo.money, 100 + 18.3258146374831);
-
-  const ifYes = playQuestion(newGame(askAll(0.8, true), 1), 0.5);
-  near(profit(ifYes.rounds[0].you), -9.400072584914712);
-  near(profit(ifYes.rounds[0].polaris), 2 * (27.725887222397812 - 18.325814637483102));
-  near(ifYes.money, 100 - 9.400072584914712);
+  // You say 80%. If yes, you make 20 * ln(0.8 / 0.5) = $9.40. If no, 20 * ln(0.2 / 0.5) = -$18.33.
+  // Polaris says 90%, so it only adds 20 * ln(0.9 / 0.8) = $2.36, or 20 * ln(0.1 / 0.2) = -$13.86.
+  assert.deepEqual(playOne(80, 0.9, true), { answer: true, you: { percent: 80, made: 940 }, polaris: { percent: 90, made: 236 } });
+  assert.deepEqual(playOne(80, 0.9, false), { answer: false, you: { percent: 80, made: -1833 }, polaris: { percent: 90, made: -1386 } });
+  // If it says 50% instead, it undoes your whole bet, so it loses exactly what you win.
+  assert.deepEqual(playOne(80, 0.5, true).polaris, { percent: 50, made: -940 });
+  assert.deepEqual(playOne(80, 0.5, false).polaris, { percent: 50, made: 1833 });
 });
 
-test('agreeing with Polaris is no bet, costs nothing, and gets no reply', () => {
-  for (const chance of [0.011, 0.187, 0.5, 0.989]) {
-    const game = playQuestion(newGame(askAll(chance, true), 1), chance);
-    assert.deepEqual(game.rounds[0].you, { chance, cost: 0, paid: 0 });
-    assert.equal(game.money, START_MONEY);
-    assert.equal(game.bets.length, chance === 0.5 ? 0 : 1); // only Polaris's opening bet
+test('a call of 50% is no bet, and neither is agreeing with you', () => {
+  for (const answer of [true, false]) {
+    for (const chance of [0.011, 0.5, 0.989]) assert.equal(playOne(50, chance, answer).you.made, 0);
+    for (const percent of [1, 19, 50, 99]) assert.equal(playOne(percent, percent / 100, answer).polaris.made, 0);
   }
 });
 
-test('Polaris bets the odds back, so it loses what you win and wins what you lose', () => {
-  for (const answer of [true, false]) {
-    for (const yours of CHANCES) {
-      const start = newGame(askAll(0.62, answer), 1);
-      const opened = polarisOpens(start);
-      near(oddsOfYes(opened.sold), 0.62);
-      const bet = placeBet(opened, yours);
-      near(oddsOfYes(bet.sold), yours);
-      const closed = polarisReplies(bet);
-      near(oddsOfYes(closed.sold), 0.62);
-      const { you, polaris } = settle(closed).rounds[0];
-      const alone = profit(playQuestion(start, 0.62).rounds[0].polaris); // its opening bet only
-      near(profit(you) + profit(polaris), alone);
+test("what you make never depends on Polaris's call, and it's what the page said before you locked in", () => {
+  for (const percent of PERCENTS) {
+    const { ifYes, ifNo } = yourStakes(percent);
+    for (const chance of CHANCES) {
+      assert.equal(playOne(percent, chance, true).you.made, ifYes);
+      assert.equal(playOne(percent, chance, false).you.made, ifNo);
     }
   }
 });
 
+test('on average, you make the most by saying what you really think', () => {
+  for (const truth of PERCENTS) {
+    const average = (percent) => (truth * yourStakes(percent).ifYes + (100 - truth) * yourStakes(percent).ifNo) / 100;
+    const best = PERCENTS.reduce((most, percent) => (average(percent) > average(most) ? percent : most));
+    // Money comes in whole cents, so a call 1 or 2 away can win by a fraction of one.
+    assert.ok(Math.abs(best - truth) <= 2, `${truth}% true, but ${best}% makes the most`);
+    assert.ok(average(best) - average(truth) < 1);
+  }
+});
+
+test('Polaris is paid when it was closer than you, and pays when you were', () => {
+  for (const percent of PERCENTS) {
+    for (const its of PERCENTS) {
+      for (const answer of [true, false]) {
+        const round = playOne(percent, its / 100, answer);
+        const closer = closerOf(round);
+        const expected = { you: -1, polaris: 1 }[closer] ?? 0;
+        assert.equal(Math.sign(round.polaris.made), expected, `you ${percent}%, Polaris ${its}%, ${answer}`);
+        assert.equal(describeCloser(round), { you: 'You were closer.', polaris: 'Polaris was closer.' }[closer] ?? 'You were equally close.');
+      }
+    }
+  }
+});
+
+// --- Moves ---
+
 test('a move leaves the old game as it was', () => {
-  const opened = polarisOpens(newGame(questions, 5));
-  const before = structuredClone(opened);
-  settle(polarisReplies(placeBet(opened, 0.6)));
-  assert.deepEqual(opened, before);
+  const game = newGame(questions, 5);
+  const before = structuredClone(game);
+  nextQuestion(playQuestion(game, 60));
+  assert.deepEqual(game, before);
 });
 
 test('every move is turned away in every state but its own', () => {
-  const opening = newGame(questions, 9);
-  const betting = polarisOpens(opening);
-  const replying = placeBet(betting, 0.4);
-  const closed = polarisReplies(replying);
-  const settled = settle(closed);
+  const asking = newGame(questions, 9);
+  const placed = placeBet(asking, 40);
+  const revealed = polarisBets(placed);
+  const settled = settle(revealed);
   let over = settled;
   while (over.state !== 'over') {
     over = nextQuestion(over);
-    if (over.state === 'opening') over = playQuestion(over, 0.5);
+    if (over.state === 'asking') over = playQuestion(over, 50);
   }
-  const states = { opening, betting, replying, closed, settled, over };
-  const moves = {
-    opening: polarisOpens,
-    betting: (game) => placeBet(game, 0.4),
-    replying: polarisReplies,
-    closed: settle,
-    settled: nextQuestion,
-  };
+  const states = { asking, placed, revealed, settled, over };
+  const moves = { asking: (game) => placeBet(game, 40), placed: polarisBets, revealed: settle, settled: nextQuestion };
   for (const [state, game] of Object.entries(states)) {
     assert.equal(game.state, state);
     for (const [allowedIn, move] of Object.entries(moves)) {
@@ -182,60 +188,28 @@ test('every move is turned away in every state but its own', () => {
       else assert.throws(() => move(game), /You can't do that now\. .+/, `${allowedIn} move while ${state}`);
     }
   }
-  assert.throws(() => placeBet(replying, 0.4), /Polaris gets to reply/); // betting twice
-  assert.throws(() => settle(betting), /your turn to bet/); // settling before betting
-  assert.throws(() => polarisOpens(over), /game is over/); // moving after the end
+  assert.throws(() => polarisBets(asking), /your turn to answer/); // Polaris can't go first
+  assert.throws(() => settle(placed), /Polaris hasn't said its chance/); // and the answer can't come before it
+  assert.throws(() => placeBet(revealed, 40), /the next step is the answer/); // nor can you change your mind after it
+  assert.throws(() => placeBet(over, 40), /game is over/);
 });
 
-test('a chance has to be a number from 1% to 99%', () => {
-  const game = polarisOpens(newGame(questions, 2));
-  for (const chance of [0, 1, 0.0099, 0.9901, -0.5, 50, NaN, Infinity, '0.5', null, undefined]) {
-    assert.throws(() => placeBet(game, chance), /from 1% to 99%/, `${chance}`);
+test('nothing about Polaris is in the game until you have answered', () => {
+  const game = newGame(questions, 3);
+  assert.deepEqual([game.bets, game.sold], [[], NOTHING_SOLD]);
+  const placed = placeBet(game, 65);
+  assert.equal(placed.bets.length, 1);
+  near(oddsOfYes(placed.sold), 0.65);
+  const revealed = polarisBets(placed);
+  assert.equal(revealed.bets[1].percent, Math.round(questionOf(game).chance * 100));
+  near(oddsOfYes(revealed.sold), revealed.bets[1].percent / 100);
+});
+
+test('a call has to be a whole percent from 1 to 99', () => {
+  const game = newGame(questions, 2);
+  for (const percent of [0, 100, 0.5, 50.5, -5, NaN, Infinity, '50', null, undefined]) {
+    assert.throws(() => placeBet(game, percent), /whole percent from 1 to 99/, `${percent}`);
   }
-});
-
-test('you can never bet more than you have, and the slider stops just before that', () => {
-  const random = seededRandom(8);
-  let stopped = 0;
-  for (let i = 0; i < 2000; i++) {
-    const polaris = 0.011 + random() * 0.978;
-    const game = { ...polarisOpens(newGame(askAll(polaris, true), i)), money: random() * 60 };
-    const { lowest, highest } = reachOf(game);
-    assert.ok(1 <= lowest && lowest <= percentOf(polaris) && percentOf(polaris) <= highest && highest <= 99);
-    for (const percent of [lowest, highest]) {
-      assert.ok(placeBet(game, chanceAt(percent, questionOf(game))).money >= 0);
-    }
-    for (const percent of [lowest - 1, highest + 1]) {
-      if (percent < 1 || percent > 99) continue;
-      stopped += 1;
-      assert.throws(() => placeBet(game, percent / 100), /costs more than you have/);
-    }
-  }
-  assert.ok(stopped > 1000);
-});
-
-test('with no money left, all you can do is agree', () => {
-  // 0.145 * 100 comes out a hair under 14.5 on a computer, so it's shown as 14%.
-  for (const [chance, percent] of [[0.187, 19], [0.145, 14], [0.011, 1], [0.989, 99]]) {
-    const game = { ...polarisOpens(newGame(askAll(chance, true), 1)), money: 0 };
-    assert.deepEqual(reachOf(game), { lowest: percent, highest: percent });
-    assert.equal(placeBet(game, chanceAt(percent, questionOf(game))).money, 0);
-  }
-});
-
-test('the first bet of a game can go anywhere, even against 98.9%', () => {
-  for (const chance of [0.011, 0.5, 0.989]) {
-    assert.deepEqual(reachOf(polarisOpens(newGame(askAll(chance, true), 1))), { lowest: 1, highest: 99 });
-  }
-});
-
-test("the slider's percents stand for themselves, except the one that means Polaris's exact chance", () => {
-  const question = { chance: 0.187 };
-  assert.equal(chanceAt(19, question), 0.187);
-  assert.equal(chanceAt(18, question), 0.18);
-  assert.equal(chanceAt(20, question), 0.2);
-  assert.equal(chanceAt(1, { chance: 0.011 }), 0.011);
-  assert.equal(chanceAt(99, { chance: 0.989 }), 0.989);
 });
 
 // --- Picking questions ---
@@ -261,50 +235,94 @@ test('the same seed gives the same game, and too few questions is an error', () 
   assert.throws(() => newGame(questions.slice(0, 20), 1), /5 questions from different weeks/);
 });
 
+// --- The real questions ---
+
+const comparesDays = ({ question }) => question.startsWith('Will the average');
+
 test('the real questions are in order, one a day at most, with chances the market can take', () => {
   assert.ok(questions.length >= 300);
   questions.forEach((question, i) => {
     if (i > 0) assert.ok(question.day > questions[i - 1].day);
     assert.ok(question.chance >= 0.01 && question.chance <= 0.99);
     assert.equal(typeof question.answer, 'boolean');
+    assert.equal(question.before === null, comparesDays(question));
     assert.equal(question.clues.length, 3);
+    for (const { fact, name, more } of question.clues) assert.ok(fact && name && more.endsWith('.'));
   });
 });
 
-test('the price and the hour in a question are read correctly', () => {
-  assert.deepEqual(askedIn('Will any hour in the Houston zone cost more than $70?'), { price: 70, hour: null });
-  assert.deepEqual(askedIn('Will any hour in the West zone cost less than \u2212$5?'), { price: -5, hour: null });
-  assert.deepEqual(askedIn("Will the average price in the South zone beat the day before's $1,013.32?"), { price: 1013.32, hour: null });
-  assert.deepEqual(askedIn('Will power in the West zone cost more than $18 at 2\u00a0PM?'), { price: 18, hour: 14 });
-  assert.deepEqual(askedIn('Will the priciest hour in the North zone be 5\u00a0PM or later?'), { price: null, hour: 17 });
-});
-
-test("every question settles on that day's real prices", () => {
-  const months = new Map();
-  for (const { day, zone, question, answer } of questions) {
-    const name = day.slice(0, 7);
-    if (!months.has(name)) months.set(name, [loadFile(name), loadFile(`bot-${name}`)]);
-    const [month, bot] = months.get(name);
-    const pick = (hours, prices) => prices.filter((_, i) => hours[i].startsWith(day));
-    const real = pick(month.hours, month.real[zone]);
-    assert.equal(real.length, 24);
-    assert.equal(pick(bot.hours, bot.zones[zone].forecast).length, 24);
-    assert.ok(real.every(Number.isFinite));
-
-    const { price, hour } = askedIn(question);
-    const highest = Math.max(...real);
-    const actual = question.startsWith('Will the average')
-      ? total(real) / 24 > price
-      : question.startsWith('Will the priciest hour')
-        ? real.indexOf(highest) >= hour
-        : question.startsWith('Will power')
-          ? real[hour] > price
-          : question.includes('more than')
-            ? highest > price
-            : Math.min(...real) < price;
-    assert.equal(actual, answer, `${day}: ${question}`);
+test('before your first move, no question puts more than 25 words on the screen', () => {
+  const wordsIn = (texts) => texts.join(' ').trim().split(/\s+/).length;
+  assert.equal(wordsIn(['Will it', '5\u00a0PM?']), 4);
+  for (const { question, clues } of questions) {
+    const seen = [HIDDEN_DAY, question, ...clues.flatMap(({ fact, name }) => [fact, name]), HINT, NO, YES];
+    assert.ok(wordsIn(seen) <= 25, `${wordsIn(seen)}: ${seen.join(' ')}`);
   }
 });
+
+test('the price and the hour in a question are read correctly', () => {
+  assert.deepEqual(askedIn('Will power ever cost over $70?'), { price: 70, hour: null });
+  assert.deepEqual(askedIn('Will power ever cost under \u2212$5?'), { price: -5, hour: null });
+  assert.deepEqual(askedIn("Will the average price beat the day before's $1,013.32?"), { price: 1013.32, hour: null });
+  assert.deepEqual(askedIn('Will power cost over $18 at 2\u00a0PM?'), { price: 18, hour: 14 });
+  assert.deepEqual(askedIn('Will prices peak before 5\u00a0PM?'), { price: null, hour: 17 });
+});
+
+// A day's 24 prices from the site's own monthly files
+const months = new Map();
+function pricesOn(day, zone, file = 'real') {
+  const name = file === 'real' ? day.slice(0, 7) : `bot-${day.slice(0, 7)}`;
+  if (!months.has(name)) months.set(name, loadFile(name));
+  const month = months.get(name);
+  const all = file === 'real' ? month.real[zone] : month.zones[zone].forecast;
+  return all.filter((_, i) => month.hours[i].startsWith(day));
+}
+const dayBefore = (day) => new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10);
+
+// Answer a question again from its own words and a day's real prices.
+function answerFrom({ question }, real) {
+  const { price, hour } = askedIn(question);
+  const [highest, lowest] = [Math.max(...real), Math.min(...real)];
+  if (question.startsWith('Will the average')) return total(real) / 24 > price;
+  if (question.startsWith('Will prices peak before')) return real.indexOf(highest) < hour;
+  if (question.startsWith('Will power ever cost over')) return highest > price;
+  if (question.startsWith('Will power ever cost under')) return lowest < price;
+  assert.match(question, /^Will power cost over \S+ at /);
+  return real[hour] > price;
+}
+
+test("every question settles on that day's real prices, and so does the day before's answer", () => {
+  for (const one of questions) {
+    const { day, zone, question, answer, before } = one;
+    const [real, earlier] = [day, dayBefore(day)].map((date) => pricesOn(date, zone));
+    for (const prices of [real, earlier]) assert.ok(prices.length === 24 && prices.every(Number.isFinite));
+    assert.equal(pricesOn(day, zone, 'forecast').length, 24);
+    assert.equal(answerFrom(one, real), answer, `${day}: ${question}`);
+    if (before !== null) assert.equal(answerFrom(one, earlier), before, `the day before ${day}: ${question}`);
+  }
+});
+
+test("a clue about the day before is that day's real price", () => {
+  let checked = 0;
+  for (const { day, zone, question, clues } of questions) {
+    const [{ fact, name }] = clues;
+    const earlier = pricesOn(dayBefore(day), zone);
+    const { hour } = askedIn(question);
+    const highest = Math.max(...earlier);
+    const expected = {
+      "day before's high": () => formatPrice(highest),
+      "day before's low": () => formatPrice(Math.min(...earlier)),
+      'day before': () => formatPrice(earlier[hour]),
+      "day before's peak": () => clockName(earlier.indexOf(highest)),
+    }[name];
+    if (!expected) continue;
+    assert.equal(fact, expected(), `${day}: ${name}`);
+    checked += 1;
+  }
+  assert.equal(checked, questions.filter((question) => !comparesDays(question)).length);
+});
+
+const clockName = (hour) => ({ 0: 'midnight', 12: 'noon' })[hour] ?? `${hour % 12}\u00a0${hour < 12 ? 'AM' : 'PM'}`;
 
 // --- Thousands of games ---
 
@@ -313,39 +331,38 @@ test('in 5,000 random games, the money always adds up', () => {
   for (let seed = 0; seed < 5000; seed++) {
     let game = newGame(questions, seed);
     while (game.state !== 'over') {
-      game = polarisOpens(game);
-      const { lowest, highest } = reachOf(game);
-      const percent = lowest + Math.floor(random() * (highest - lowest + 1));
-      const closed = polarisReplies(placeBet(game, chanceAt(percent, questionOf(game))));
-      assert.ok(closed.money >= 0);
-      game = settle(closed);
+      const revealed = polarisBets(placeBet(game, 1 + Math.floor(random() * 99)));
+      game = settle(revealed);
       const { answer, you, polaris } = game.rounds.at(-1);
-      const kept = total(closed.bets.map((bet) => bet.cost)) - closed.sold[answer ? 'yes' : 'no'];
-      near(kept + profit(you) + profit(polaris), 0); // nobody's money appears from nowhere
-      assert.ok(kept > -B * Math.LN2);
-      near(game.money, START_MONEY + total(game.rounds.map((round) => profit(round.you))));
+      // The market maker sold these shares at these odds, so it kept b * ln(0.5 / odds of what happened).
+      const odds = oddsOfYes(revealed.sold);
+      const kept = B * Math.log(0.5 / (answer ? odds : 1 - odds)) * 100;
+      assert.ok(Math.abs(you.made + polaris.made + kept) <= 1.001, 'nobody makes money from nowhere'); // two amounts, rounded to a cent
+      assert.ok(Number.isInteger(you.made) && Number.isInteger(polaris.made));
       game = nextQuestion(game);
     }
     assert.equal(game.rounds.length, GAME_LENGTH);
+    assert.equal(totalMade(game.rounds, 'you'), total(game.rounds.map((round) => round.you.made)));
   }
 });
 
 // --- Keeping score ---
 
-const round = (chance, answer) => ({ answer, you: { chance }, polaris: { chance: 0.5 } });
+const round = (yours, answer, its = 50) => ({ answer, you: { percent: yours, made: 0 }, polaris: { percent: its, made: 0 } });
 
 test('Brier scores match numbers worked out by hand', () => {
-  // ((0.8 - 1)^2 + (0.3 - 0)^2) / 2 = (0.04 + 0.09) / 2
-  near(brierScore([round(0.8, true), round(0.3, false)], 'you'), 0.065);
-  near(brierScore([round(0.8, true), round(0.3, false)], 'polaris'), 0.25); // always 50%
-  assert.equal(brierScore([round(1, true), round(0, false)], 'you'), 0); // perfect
+  near(missOf(80, true), 0.04); // (0.8 - 1)^2
+  near(missOf(30, false), 0.09); // (0.3 - 0)^2
+  near(brierScore([round(80, true), round(30, false)], 'you'), 0.065); // their average
+  near(brierScore([round(80, true), round(30, false)], 'polaris'), 0.25); // always 50%
+  assert.equal(brierScore([round(100, true), round(0, false)], 'you'), 0); // perfect
 });
 
 test('the lower Brier score wins, as shown on the page', () => {
-  assert.equal(winnerOf([round(0.8, true), round(0.3, false)]), 'you'); // 0.065 against 0.250
-  assert.equal(winnerOf([round(0.2, true)]), 'polaris'); // 0.640 against 0.250
-  assert.equal(winnerOf([round(0.5, true)]), null);
-  assert.equal(winnerOf([round(0.5002, true)]), null); // 0.2498 is shown as 0.250 too
+  assert.equal(winnerOf([round(80, true), round(30, false)]), 'you'); // 0.065 against 0.250
+  assert.equal(winnerOf([round(20, true)]), 'polaris'); // 0.640 against 0.250
+  assert.equal(winnerOf([round(50, true)]), null);
+  assert.equal(winnerOf([round(50.02, true)]), null); // 0.2498 is shown as 0.250 too
 });
 
 test('someone who is never wrong always wins, and agreeing with Polaris always ties', () => {
@@ -355,61 +372,121 @@ test('someone who is never wrong always wins, and agreeing with Polaris always t
     return winnerOf(game.rounds);
   };
   for (let seed = 0; seed < 2000; seed++) {
-    assert.equal(play(seed, ({ answer }) => (answer ? 0.99 : 0.01)), 'you');
-    assert.equal(play(seed, ({ chance }) => chance), null);
+    assert.equal(play(seed, ({ answer }) => (answer ? 99 : 1)), 'you');
+    assert.equal(play(seed, ({ chance }) => Math.round(chance * 100)), null);
   }
 });
 
-test('the words about your bet match the side you bought, and whether it paid', () => {
-  for (const chance of [0.05, 0.3, 0.5, 0.8]) {
-    for (const yours of [0.04, 0.2, 0.45, 0.6, 0.97]) {
-      for (const answer of [true, false]) {
-        const game = playQuestion(newGame(askAll(chance, answer), 1), yours);
-        const { side } = game.bets.find(({ who }) => who === 'you');
-        const [settled] = game.rounds;
-        assert.ok(describeBet(settled).endsWith(`so you bet on ${side}.`));
-        assert.equal(profit(settled.you) > 0, answer === (side === 'yes'));
-      }
-    }
+// --- What to learn from a game ---
+
+// A finished game from [your call, Polaris's call, the answer, the answer the day before]
+const finished = (...calls) => ({
+  rounds: calls.map(([yours, its, answer]) => round(yours, answer, its)),
+  questions: calls.map(([, , , before = null]) => ({ before })),
+});
+const EVEN = [50, 50, true]; // you both shrugged
+const lessonOf = (...calls) => describeLesson(finished(...calls));
+
+test('a win points at the day that won it', () => {
+  assert.equal(
+    lessonOf(EVEN, [80, 60, true], [70, 65, true], EVEN, EVEN),
+    'Keep reading clues the way you did on day 2: you said 80%, Polaris said 60%, and the answer was yes.',
+  );
+  // You never took a side, and won because Polaris was sure and wrong.
+  assert.equal(
+    lessonOf(EVEN, EVEN, [50, 90, false], EVEN, EVEN),
+    "Stay near 50% when you aren't sure: on day 3 you said 50%, Polaris said 90%, and the answer was no.",
+  );
+});
+
+test('a loss names the habit that would have helped the most, and the day it would have', () => {
+  assert.equal(
+    lessonOf(EVEN, [95, 60, false], EVEN, [80, 60, false], EVEN),
+    'Save your surest calls for your strongest clues: on day 2 you said 95%, and the answer was no.',
+  );
+  assert.equal(
+    lessonOf([55, 60, true], [55, 90, true], EVEN, [45, 20, false], EVEN),
+    'Go further when the clues are strong: on day 2 you said 55%, Polaris said 90%, and the answer was yes.',
+  );
+  assert.equal(
+    lessonOf(EVEN, EVEN, EVEN, [70, 40, false, false], EVEN),
+    'Start from the day before: for day 4 that was a no, you said 70%, and it was no again.',
+  );
+  // Nothing would have helped much, so look at the biggest difference.
+  assert.equal(
+    lessonOf([45, 40, false], EVEN, EVEN, EVEN, EVEN),
+    'Look where you and Polaris differ most: on day 1 you said 45%, Polaris said 40%, and the answer was no.',
+  );
+});
+
+test('in 5,000 random games, the lesson is one sentence, and what it says about that day is true', () => {
+  const random = seededRandom(21);
+  const starts = new Set();
+  for (let seed = 0; seed < 5000; seed++) {
+    let game = newGame(questions, seed);
+    const spread = random() * 49; // some players stay near 50%, and some go all the way
+    while (game.state !== 'over') game = nextQuestion(playQuestion(game, Math.round(50 + (random() * 2 - 1) * spread)));
+    const lesson = describeLesson(game);
+    assert.match(lesson, /^[A-Z][^.]+\.$/, lesson);
+    assert.ok(lesson.split(' ').length <= 25 && !/NaN|undefined|null/.test(lesson), lesson);
+    const day = Number(lesson.match(/day (\d)/)[1]) - 1;
+    const { answer, you, polaris } = game.rounds[day];
+    assert.ok(lesson.includes(`you said ${you.percent}%`), lesson);
+    if (lesson.includes('Polaris said')) assert.ok(lesson.includes(`Polaris said ${polaris.percent}%`), lesson);
+    assert.ok(lesson.endsWith(`was ${answer ? 'yes' : 'no'}.`) || lesson.endsWith(`was ${answer ? 'yes' : 'no'} again.`), lesson);
+    if (lesson.endsWith('again.')) assert.equal(game.questions[day].before, answer);
+    starts.add(lesson.split(/[:,]| the way| when/)[0]);
+  }
+  assert.equal(starts.size, 6, [...starts].join(' | ')); // every kind of lesson comes up
+});
+
+test('the first bet says what you are buying', () => {
+  assert.equal(teachShares(51), "You're buying yes shares. Each pays $1 if it's yes.");
+  assert.equal(teachShares(49), "You're buying no shares. Each pays $1 if it's no.");
+});
+
+// --- Your calls over many games ---
+
+test('calls are counted by how sure they were, whichever side they took', () => {
+  const nothing = readRecord(null);
+  assert.deepEqual(nothing, LEVELS.map((level) => ({ level, calls: 0, happened: 0 })));
+  const after = (...calls) => calls.reduce((record, [percent, answer]) => addCall(record, round(percent, answer)), nothing);
+  const row = (record, level) => record.find((one) => one.level === level);
+  assert.deepEqual(row(after([70, true]), 70), { level: 70, calls: 1, happened: 1 });
+  assert.deepEqual(row(after([30, false]), 70), { level: 70, calls: 1, happened: 1 }); // 30% yes is 70% no
+  assert.deepEqual(row(after([30, true], [72, false], [66, true]), 70), { level: 70, calls: 3, happened: 1 });
+  assert.deepEqual(row(after([99, true], [2, true]), 90), { level: 90, calls: 2, happened: 1 }); // nothing goes past 90
+  assert.deepEqual(after([50, true], [54, false], [46, true]), nothing); // hardly a call
+  assert.deepEqual(row(after([55, true], [45, false]), 60), { level: 60, calls: 2, happened: 2 });
+});
+
+test('a saved record comes back, and nonsense starts from nothing', () => {
+  const good = LEVELS.map((level) => ({ level, calls: 7, happened: 3 }));
+  assert.deepEqual(readRecord(JSON.stringify(good)), good);
+  const broken = (change) => JSON.stringify(good.map((row, i) => (i === 1 ? { ...row, ...change } : row)));
+  for (const text of [null, undefined, '', '{', 'null', '[]', '7', '{"level":60}', JSON.stringify(good.slice(1)),
+    JSON.stringify([...good, good[0]]), broken({ level: 65 }), broken({ calls: '7' }), broken({ calls: -1 }),
+    broken({ happened: 8 }), broken({ happened: 1.5 }), broken({ calls: null })]) {
+    assert.ok(readRecord(text).every(({ calls }) => calls === 0), `${text}`);
   }
 });
 
-test('a call under 50% can still be a bet on yes', () => {
-  // Polaris says 30%, you say 45%, and the answer is no: the right side of 50%, but a lost bet.
-  const [settled] = playQuestion(newGame(askAll(0.3, false), 1), 0.45).rounds;
-  assert.equal(describeBet(settled), 'You said more than Polaris, so you bet on yes.');
-  assert.ok(profit(settled.you) < 0);
-});
-
-test('agreeing with Polaris is no bet, so there is nothing to explain', () => {
-  assert.equal(describeBet(playQuestion(newGame(askAll(0.3, false), 1), 0.3).rounds[0]), '');
-});
-
-test('a streak counts right calls in a row and remembers the best', () => {
-  let streak = { current: 0, best: 0 };
-  const after = (chance, answer) => (streak = extendStreak(streak, round(chance, answer)));
-  assert.deepEqual(after(0.51, true), { current: 1, best: 1 });
-  assert.deepEqual(after(0.2, false), { current: 2, best: 2 });
-  assert.deepEqual(after(0.9, false), { current: 0, best: 2 });
-  assert.deepEqual(after(0.9, true), { current: 1, best: 2 });
-});
-
-test('a call of 50% picks no side, so it ends the streak whatever happens', () => {
-  const streak = { current: 3, best: 4 };
-  for (const answer of [true, false]) {
-    assert.deepEqual(extendStreak(streak, round(0.5, answer)), { current: 0, best: 4 });
-    // 49.6% and 50.4% are shown as 50%, so they count as 50% too.
-    assert.deepEqual(extendStreak(streak, round(0.496, answer)), { current: 0, best: 4 });
-    assert.deepEqual(extendStreak(streak, round(0.504, answer)), { current: 0, best: 4 });
-  }
-});
-
-test('a saved streak comes back, and nonsense starts from zero', () => {
-  assert.deepEqual(readStreak('{"current":3,"best":7}'), { current: 3, best: 7 });
-  for (const text of [null, undefined, '', '{', 'null', '[]', '7', '{"current":"3","best":7}', '{"current":-1,"best":2}',
-    '{"current":9,"best":7}', '{"current":1.5,"best":7}', '{"best":7}']) {
-    assert.deepEqual(readStreak(text), { current: 0, best: 0 }, `${text}`);
-  }
+test('if the browser refuses to store anything, your calls last until the page closes', () => {
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (name) => kept.get(name) ?? null, setItem: (name, text) => kept.set(name, text) };
+  const once = addCall(loadRecord(), round(80, true));
+  saveRecord(once);
+  assert.deepEqual(loadRecord(), once);
+  assert.ok(isSaved());
+  const refuse = () => {
+    throw new Error('storage is off');
+  };
+  globalThis.localStorage = { getItem: refuse, setItem: refuse };
+  const twice = addCall(once, round(80, true));
+  saveRecord(twice);
+  assert.deepEqual(loadRecord(), twice);
+  assert.ok(!isSaved());
+  delete globalThis.localStorage;
 });
 
 // --- The moon ---
@@ -419,10 +496,9 @@ test("the lit share of the moon's area is exactly the chance", () => {
   // pi * r * r / 2 and pi * r * width / 2, so together they should be share * pi * r * r.
   const r = 100;
   for (const share of [0, 0.011, 0.25, 0.5, 0.72, 0.989, 1]) {
-    const [, limb, width, height, bulge] = litShape(share, r).match(/^M0 -100A100 100 0 0 (\d) 0 100A([\d.]+) (\d+) 0 0 (\d) 0 -100Z$/);
-    assert.equal(limb, '0'); // the light starts at the left edge
+    const [, width, height, bulge] = litShape(share, r).match(/^M0 -100A([\d.]+) (\d+) 0 0 (\d) 0 100A100 100 0 0 1 0 -100Z$/);
     assert.equal(Number(height), r);
-    const signedWidth = bulge === '0' ? Number(width) : -Number(width);
+    const signedWidth = bulge === '1' ? Number(width) : -Number(width); // 1 curves out to the right, past the middle
     near((Math.PI * r * r) / 2 + (Math.PI * r * signedWidth) / 2, share * Math.PI * r * r, `share ${share}`);
   }
 });
@@ -441,11 +517,10 @@ test('a game that is reloaded after every step ends the same as one that never i
       assert.deepEqual(reloaded, game);
     };
     while (game.state !== 'over') {
-      step(polarisOpens);
-      const { lowest, highest } = reachOf(game);
-      const chance = chanceAt(Math.round(lowest + random() * (highest - lowest)), questionOf(game));
-      [(now) => placeBet(now, chance), polarisReplies, settle, nextQuestion].forEach(step);
+      const percent = 1 + Math.floor(random() * 99);
+      [(now) => placeBet(now, percent), polarisBets, settle, nextQuestion].forEach(step);
     }
     assert.equal(winnerOf(reloaded.rounds), winnerOf(game.rounds));
+    assert.equal(describeLesson(reloaded), describeLesson(game));
   }
 });
