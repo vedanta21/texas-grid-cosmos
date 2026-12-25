@@ -7,7 +7,7 @@ import pytest
 
 import spikes
 from bot import INPUT_GROUPS
-from export_bot_data import check_games, check_month, choose_chances, choose_shown, month_files, range_record, share
+from export_bot_data import check_month, check_questions, choose_chances, choose_shown, month_files, range_record, share
 from places import CITIES
 
 
@@ -201,9 +201,9 @@ QUESTION = {"day": "2026-02-16", "zone": "LZ_WEST", "clues": [CLUE] * 3, "before
     ],
 )
 def test_a_broken_question_never_reaches_the_site(change, complaint):
-    check_games([], [QUESTION, QUESTION | {"before": None}])
+    check_questions([QUESTION, QUESTION | {"before": None}])
     with pytest.raises(ValueError, match=complaint):
-        check_games([], [QUESTION, QUESTION | change])
+        check_questions([QUESTION, QUESTION | change])
 
 
 def test_a_share_is_only_rounded_once():

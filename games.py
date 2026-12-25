@@ -1,4 +1,4 @@
-"""Make the clues and questions for the two games, from hidden past days.
+"""Make the questions and clues for Predict, from hidden past days.
 
 Usage: .venv/bin/python games.py   (prints a few, and checks if the bot's odds hold)
 
@@ -27,7 +27,6 @@ class Clue(NamedTuple):
     known: pd.Timestamp | None  # when it became known, or None if it always was
     fact: str = ""  # the same clue at a glance, like "$24.27"...
     name: str = ""  # ...and what that is, like "day before"
-    price: float | None = None  # an average price, so the game can mark it on a scale
 
 
 class Days:
@@ -61,8 +60,9 @@ class Days:
         for table in (self.real, self.temperature, self.wind):
             days = days.intersection(table[zone].index)
         days = days[(days >= TEST_START) & (days <= TEST_END)]
-        # The clues also look at the two days before and the same weekday last week.
-        return [day for day in days if all(day - n * ONE_DAY in self.real[zone].index for n in (1, 2, 7))]
+        # The clues also look at the day before, at its prices and its forecast temperatures.
+        before = self.real[zone].index.intersection(self.temperature[zone].index)
+        return [day for day in days if day - ONE_DAY in before]
 
 
 def past_days(days, zone, day):
@@ -151,12 +151,6 @@ def wind_clue(days, zone, day):
     return Clue(f"West Texas should be {words}.", days.weather_known[day], fact, "wind farms")
 
 
-def average_clue(days, zone, day, ago, words):
-    earlier = day - ago * ONE_DAY
-    average = days.real[zone].loc[earlier].mean()
-    return Clue(f"{words}, the average price was {dollars(average)}.", prices_known(earlier), price=average)
-
-
 def highest_clue(days, zone, day):
     earlier = days.real[zone].loc[day - ONE_DAY]
     text = f"The day before, the priciest hour was {clock(earlier.idxmax())}, at {dollars(earlier.max())}."
@@ -178,51 +172,6 @@ def lowest_clue(days, zone, day):
 def same_hour_clue(days, zone, day, hour):
     before = dollars(days.real[zone].loc[day - ONE_DAY, hour])
     return Clue(f"The day before, it cost {before} at {clock(hour)}.", prices_known(day - ONE_DAY), before, "day before")
-
-
-def year_clue(days, zone, day):
-    average = days.real[zone].loc[day - 365 * ONE_DAY : day - ONE_DAY].to_numpy().mean()
-    text = f"Over the past year, the average price was {dollars(average)}."
-    return Clue(text, prices_known(day - ONE_DAY), price=average)
-
-
-# The Trading Floor
-
-
-def trading_day(days, zone, day):
-    """One hidden day to trade. Each contract pays the day's real average price."""
-    real, forecast = days.real[zone], days.forecast[zone]
-    past = past_days(days, zone, day)
-    misses = (forecast.loc[past].mean(axis=1) - real.loc[past].mean(axis=1)).abs()
-    polaris = forecast.loc[day].mean()
-    clues = [
-        season_clue(day),
-        year_clue(days, zone, day),
-        average_clue(days, zone, day, 7, "The same day a week earlier"),
-        average_clue(days, zone, day, 2, "Two days before"),
-        temperature_clue(days, zone, day),
-        change_clue(days, zone, day),
-        wind_clue(days, zone, day),
-        average_clue(days, zone, day, 1, "The day before"),
-        highest_clue(days, zone, day),
-        # The bot's inputs were all known by the deadline, so its forecast was too.
-        Clue(f"Polaris forecasts an average of {dollars(polaris)}.", days.weather_known[day], price=polaris),
-    ]
-    return {
-        "day": f"{day:%Y-%m-%d}",
-        "zone": zone,
-        "real": round(real.loc[day].mean(), 2),
-        "forecast": round(polaris, 2),
-        "usual_miss": round(misses.mean(), 2),
-        "public": round(real.loc[day - 7 * ONE_DAY : day - ONE_DAY].to_numpy().mean(), 2),
-        "clues": [
-            {"text": clue.text, "price": None if clue.price is None else round(clue.price, 2)}
-            for clue in check_clues(day, clues)
-        ],
-    }
-
-
-# The Prediction Market
 
 
 # What a question can be about: one number from each day's prices, or all 24 of them.
@@ -356,17 +305,16 @@ def question(days, zone, day, kind, random):
     }
 
 
-def make_games(inputs, known_at, forecasts, seed=2026):
-    """One trading day and one question for each test day, in a random zone each."""
+def make_questions(inputs, known_at, forecasts, seed=2026):
+    """One question for each test day, of a random kind in a random zone."""
     days = Days(inputs, known_at, forecasts)
     random = np.random.default_rng(seed)
     zones = list(ZONE_NAMES)
     playable = {zone: set(days.playable(zone)) for zone in zones}
-    trading, questions = [], []
-    for day in sorted(set.intersection(*playable.values())):
-        trading.append(trading_day(days, str(random.choice(zones)), day))
-        questions.append(question(days, str(random.choice(zones)), day, str(random.choice(KINDS)), random))
-    return trading, questions
+    return [
+        question(days, str(random.choice(zones)), day, str(random.choice(KINDS)), random)
+        for day in sorted(set.intersection(*playable.values()))
+    ]
 
 
 def show_odds(questions):
@@ -385,13 +333,9 @@ def show_odds(questions):
 def main():
     inputs, known_at = build_inputs(load_prices(), load_weather())
     forecasts = walk_forward(inputs, CHOOSING_START, TEST_END)
-    trading, questions = make_games(inputs, known_at, forecasts)
+    questions = make_questions(inputs, known_at, forecasts)
 
-    print(f"{len(trading)} trading days. For example:")
-    for name, value in trading[20].items():
-        print(f"  {name}: {value}")
-
-    print(f"\n{len(questions)} questions. For example:")
+    print(f"{len(questions)} questions. For example:")
     for name, value in questions[20].items():
         print(f"  {name}: {value}")
     print("\nThe bot's odds in the game")

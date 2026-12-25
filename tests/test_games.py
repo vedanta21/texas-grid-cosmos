@@ -1,17 +1,17 @@
-"""Tests for the games' clues, odds and questions, using made-up prices."""
+"""Tests for the clues, odds and questions of Predict, using made-up prices."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from games import (
-    KINDS, Clue, Days, chance_of, check_clues, clock, degrees, dollars, every_hour, friendly, highest, make_games,
-    possibilities, question, round_dollars, temperature_clue, wind_clue,
+    KINDS, Clue, Days, chance_of, check_clues, clock, degrees, dollars, every_hour, friendly, highest,
+    make_questions, possibilities, question, round_dollars, temperature_clue, wind_clue,
 )
 from inputs import build_inputs
 from places import CITIES, WIND_AREAS
 
-HIDDEN = {"real", "answer", "result"}  # the only things that may depend on the day itself
+HIDDEN = {"answer", "result"}  # the only things that may depend on the day itself
 
 
 def make_history(seed=0):
@@ -40,29 +40,29 @@ def make_history(seed=0):
     return prices.reset_index(drop=True), weather.reset_index(drop=True), forecasts.reset_index(drop=True)
 
 
-def games_from(prices, weather, forecasts):
-    return make_games(*build_inputs(prices, weather), forecasts)
+def questions_from(prices, weather, forecasts):
+    return make_questions(*build_inputs(prices, weather), forecasts)
 
 
 def test_nothing_a_player_sees_depends_on_the_day_itself_or_later():
     # Ruin every price from the hidden day on, and all weather and forecasts after
     # it. Only the answers may change. The clues, odds and questions must not.
     prices, weather, forecasts = make_history()
-    honest = games_from(prices, weather, forecasts)
-    assert len(honest[0]) == len(honest[1]) == 19
+    honest = questions_from(prices, weather, forecasts)
+    assert len(honest) == 19
 
     for i in [0, 6, 7, 18]:
-        day = pd.Timestamp(honest[0][i]["day"], tz="US/Central")
+        day = pd.Timestamp(honest[i]["day"], tz="US/Central")
         spoiled, later_weather, later = prices.copy(), weather.copy(), forecasts.copy()
         spoiled.loc[spoiled["Interval Start"] >= day, "SPP"] = 9e5
         after = day + pd.DateOffset(days=1)
         later_weather.loc[later_weather["Interval Start"] >= after, ["Temperature", "Wind Speed"]] = -9e5
         later.loc[later["Interval Start"] >= after, "Forecast"] = 9e5
 
-        for before, now in zip(honest, games_from(spoiled, later_weather, later)):
-            seen = lambda entry: {name: value for name, value in entry.items() if name not in HIDDEN}
-            assert seen(before[i]) == seen(now[i])
-        assert now[i] is not before[i]
+        now = questions_from(spoiled, later_weather, later)
+        seen = lambda entry: {name: value for name, value in entry.items() if name not in HIDDEN}
+        assert seen(honest[i]) == seen(now[i])
+        assert honest[i]["result"] != now[i]["result"]  # so the spoiled prices really got in
 
 
 def test_a_late_clue_stops_the_run():
