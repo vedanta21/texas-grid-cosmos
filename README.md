@@ -267,15 +267,17 @@ earlier quote moves.
 No habit always wins. Each of these played 1,086 games of Live Day against the usual three
 rivals: 362 practice days, with 3 different crowds of visitors (`tests/test_balance.mjs`).
 
-| How it plays                            | Came first | Made money | Average game      | Worst day |
-| --------------------------------------- | ---------: | ---------: | ----------------: | --------: |
-| A 22% gap that narrows, leaning a little |        54% |        73% | $15.72 +/- $4.59  |     -$734 |
-| The same, but it never leans            |        45% |        59% | -$3.68 +/- $5.83  |     -$758 |
-| The same, with a 4% gap                 |        30% |        34% | -$39.97 +/- $6.20 |     -$835 |
-| The same, with an 80% gap               |         6% |        11% | -$0.11 +/- $0.67  |     -$295 |
-| Starting from yesterday's prices        |        30% |        44% | -$58.85 +/- $19.53 |   -$4,919 |
-| Chasing the newest prices               |        39% |        55% | -$22.60 +/- $13.42 |   -$2,202 |
+| How it plays                             | Came first | Made money |       Average game | Worst day |
+| ---------------------------------------- | ---------: | ---------: | -----------------: | --------: |
+| A 22% gap that narrows, leaning a little |        54% |        73% |   $15.72 +/- $7.41 |     -$734 |
+| The same, but it never leans             |        45% |        59% |   -$3.68 +/- $9.56 |     -$758 |
+| The same, with a 4% gap                  |        30% |        34% |  -$39.97 +/- $9.72 |     -$835 |
+| The same, with an 80% gap                |         6% |        11% |   -$0.11 +/- $0.74 |     -$295 |
+| Starting from yesterday's prices         |        30% |        44% | -$58.85 +/- $33.84 |   -$4,919 |
+| Chasing the newest prices                |        39% |        55% | -$22.60 +/- $22.71 |   -$2,202 |
 
+- Here +/- counts days, not games. The 3 games on one day share its prices, so they'd make the
+  averages look surer than they are.
 - To lean is to lower both prices when you own too many contracts, and raise them when you owe
   some. Against the same visitors, it's worth about $19 a game.
 - In Predict, always saying 50% beats Polaris in 31% of games, guessing like the day before in

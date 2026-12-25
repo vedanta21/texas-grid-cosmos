@@ -1,7 +1,7 @@
 // Checks the rules of Predict. Run with: node --test "tests/*.mjs"
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { formatPrice } from '../site/js/scale.js';
@@ -16,8 +16,13 @@ import { addCall, isSaved, LEVELS, loadRecord, readRecord, saveRecord } from '..
 import { describeCloser, describeLesson, HIDDEN_DAY, HINT, NO, teachShares, YES } from '../site/predict/words.js';
 
 const NOTHING_SOLD = { yes: 0, no: 0 };
-const loadFile = (name) => JSON.parse(readFileSync(new URL(`../site/data/${name}.json`, import.meta.url)));
-const { questions } = loadFile('questions');
+const at = (name) => new URL(`../site/data/${name}.json`, import.meta.url);
+const loadFile = (name) => JSON.parse(readFileSync(at(name)));
+
+// The real questions are exported from the downloads, so they're not in the repo.
+const hasQuestions = existsSync(at('questions'));
+const { questions } = hasQuestions ? loadFile('questions') : { questions: [] };
+const needsQuestions = { skip: !hasQuestions };
 
 const near = (actual, expected, message) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, message ?? `${actual} should be ${expected}`);
@@ -162,14 +167,14 @@ test('Polaris is paid when it was closer than you, and pays when you were', () =
 
 // --- Moves ---
 
-test('a move leaves the old game as it was', () => {
+test('a move leaves the old game as it was', needsQuestions, () => {
   const game = newGame(questions, 5);
   const before = structuredClone(game);
   nextQuestion(playQuestion(game, 60));
   assert.deepEqual(game, before);
 });
 
-test('every move is turned away in every state but its own', () => {
+test('every move is turned away in every state but its own', needsQuestions, () => {
   const asking = newGame(questions, 9);
   const placed = placeBet(asking, 40);
   const revealed = polarisBets(placed);
@@ -194,7 +199,7 @@ test('every move is turned away in every state but its own', () => {
   assert.throws(() => placeBet(over, 40), /game is over/);
 });
 
-test('nothing about Polaris is in the game until you have answered', () => {
+test('nothing about Polaris is in the game until you have answered', needsQuestions, () => {
   const game = newGame(questions, 3);
   assert.deepEqual([game.bets, game.sold], [[], NOTHING_SOLD]);
   const placed = placeBet(game, 65);
@@ -205,7 +210,7 @@ test('nothing about Polaris is in the game until you have answered', () => {
   near(oddsOfYes(revealed.sold), revealed.bets[1].percent / 100);
 });
 
-test('a call has to be a whole percent from 1 to 99', () => {
+test('a call has to be a whole percent from 1 to 99', needsQuestions, () => {
   const game = newGame(questions, 2);
   for (const percent of [0, 100, 0.5, 50.5, -5, NaN, Infinity, '50', null, undefined]) {
     assert.throws(() => placeBet(game, percent), /whole percent from 1 to 99/, `${percent}`);
@@ -216,7 +221,7 @@ test('a call has to be a whole percent from 1 to 99', () => {
 
 const daysBetween = (a, b) => Math.abs(Date.parse(a.day) - Date.parse(b.day)) / 86400000;
 
-test('a game has 5 different questions, and no two are within a week of each other', () => {
+test('a game has 5 different questions, and no two are within a week of each other', needsQuestions, () => {
   const seen = new Set();
   for (let seed = 0; seed < 4000; seed++) {
     const game = newGame(questions, seed);
@@ -229,7 +234,7 @@ test('a game has 5 different questions, and no two are within a week of each oth
   assert.equal(seen.size, questions.length); // and every question gets its turn
 });
 
-test('the same seed gives the same game, and too few questions is an error', () => {
+test('the same seed gives the same game, and too few questions is an error', needsQuestions, () => {
   assert.deepEqual(newGame(questions, 77), newGame(questions, 77));
   assert.notDeepEqual(newGame(questions, 77).questions, newGame(questions, 78).questions);
   assert.throws(() => newGame(questions.slice(0, 20), 1), /5 questions from different weeks/);
@@ -239,7 +244,7 @@ test('the same seed gives the same game, and too few questions is an error', () 
 
 const comparesDays = ({ question }) => question.startsWith('Will the average');
 
-test('the real questions are in order, one a day at most, and Polaris is never sure of the answer', () => {
+test('the real questions are in order, one a day at most, and Polaris is never sure of the answer', needsQuestions, () => {
   assert.ok(questions.length >= 300);
   questions.forEach((question, i) => {
     if (i > 0) assert.ok(question.day > questions[i - 1].day);
@@ -251,7 +256,7 @@ test('the real questions are in order, one a day at most, and Polaris is never s
   });
 });
 
-test('before your first move, no question puts more than 25 words on the screen', () => {
+test('before your first move, no question puts more than 25 words on the screen', needsQuestions, () => {
   const wordsIn = (texts) => texts.join(' ').trim().split(/\s+/).length;
   assert.equal(wordsIn(['Will it', '5\u00a0PM?']), 4);
   for (const { question, clues } of questions) {
@@ -260,7 +265,7 @@ test('before your first move, no question puts more than 25 words on the screen'
   }
 });
 
-test('the price and the hour in a question are read correctly', () => {
+test('the price and the hour in a question are read correctly', needsQuestions, () => {
   assert.deepEqual(askedIn('Will power ever cost over $70?'), { price: 70, hour: null });
   assert.deepEqual(askedIn('Will power ever cost under \u2212$5?'), { price: -5, hour: null });
   assert.deepEqual(askedIn("Will the average price beat the day before's $1,013.32?"), { price: 1013.32, hour: null });
@@ -291,7 +296,7 @@ function answerFrom({ question }, real) {
   return real[hour] > price;
 }
 
-test("every question settles on that day's real prices, and so does the day before's answer", () => {
+test("every question settles on that day's real prices, and so does the day before's answer", needsQuestions, () => {
   for (const one of questions) {
     const { day, zone, question, answer, before } = one;
     const [real, earlier] = [day, dayBefore(day)].map((date) => pricesOn(date, zone));
@@ -302,7 +307,7 @@ test("every question settles on that day's real prices, and so does the day befo
   }
 });
 
-test("a clue about the day before is that day's real price", () => {
+test("a clue about the day before is that day's real price", needsQuestions, () => {
   let checked = 0;
   for (const { day, zone, question, clues } of questions) {
     const [{ fact, name }] = clues;
@@ -326,7 +331,7 @@ const clockName = (hour) => ({ 0: 'midnight', 12: 'noon' })[hour] ?? `${hour % 1
 
 // --- Thousands of games ---
 
-test('in 5,000 random games, the money always adds up', () => {
+test('in 5,000 random games, the money always adds up', needsQuestions, () => {
   const random = seededRandom(12);
   for (let seed = 0; seed < 5000; seed++) {
     let game = newGame(questions, seed);
@@ -365,7 +370,7 @@ test('the lower Brier score wins, as shown on the page', () => {
   assert.equal(winnerOf([round(50.02, true)]), null); // 0.2498 is shown as 0.250 too
 });
 
-test('someone who is never wrong always wins, and agreeing with Polaris always ties', () => {
+test('someone who is never wrong always wins, and agreeing with Polaris always ties', needsQuestions, () => {
   const play = (seed, call) => {
     let game = newGame(questions, seed);
     while (game.state !== 'over') game = nextQuestion(playQuestion(game, call(questionOf(game))));
@@ -419,7 +424,7 @@ test('a loss names the habit that would have helped the most, and the day it wou
   );
 });
 
-test('in 5,000 random games, the lesson is one sentence, and what it says about that day is true', () => {
+test('in 5,000 random games, the lesson is one sentence, and what it says about that day is true', needsQuestions, () => {
   const random = seededRandom(21);
   const starts = new Set();
   for (let seed = 0; seed < 5000; seed++) {
@@ -505,7 +510,7 @@ test("the lit share of the moon's area is exactly the chance", () => {
 
 // --- Reloading the page ---
 
-test('a game that is reloaded after every step ends the same as one that never is', () => {
+test('a game that is reloaded after every step ends the same as one that never is', needsQuestions, () => {
   const reload = (game) => JSON.parse(JSON.stringify(game)); // how the browser keeps it
   for (let seed = 0; seed < 40; seed++) {
     const random = seededRandom(seed);

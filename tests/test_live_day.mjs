@@ -1,5 +1,6 @@
 // Checks Live Day, the Daily Challenge and the spread game: what they know, what they say, and
-// where the money came from. The market itself is checked in test_market.mjs and test_day.mjs.
+// where the money came from. The market itself is checked in test_market.mjs and test_day.mjs,
+// and who wins in test_balance.mjs.
 // Run with: node --test "tests/*.mjs"
 //
 // Prices from the data files are in dollars. Money in a game is in whole cents.
@@ -10,10 +11,9 @@ import { test } from 'node:test';
 
 import { seededRandom } from '../site/js/random.js';
 import { squeeze } from '../site/js/scale.js';
-import { openDay, realAverage, seenBy, whatIsKnown } from '../site/market/day.js';
-import { addUpEveryone, HIGHEST, LIMIT, LOWEST, playOut } from '../site/market/market.js';
-import { pricesFrom, RIVALS } from '../site/market/rules.js';
-import { namesAt, seedOf, sumUp, TABLE, YOU } from '../site/market/year.js';
+import { realAverage, whatIsKnown } from '../site/market/day.js';
+import { addUpEveryone, HIGHEST, LIMIT, LOWEST } from '../site/market/market.js';
+import { TABLE, YOU } from '../site/market/year.js';
 import { LABELS, roundPrices } from '../site/trade/chart.js';
 import { cardOf, challengeOf, keepTry, keptTry, numberOf, todayInTexas } from '../site/trade/daily.js';
 import {
@@ -422,38 +422,7 @@ test('the card has your score, whether you beat Polaris, and one mark for each t
   assert.match(marks, /, [\u25b2\u25bc\u2013]{8}$/);
 });
 
-// --- Balance, on the real practice days ---
-
-test('careful play pays, and no habit always wins, over 1,086 real games', needsDays, () => {
-  const { days } = read('play');
-  const careful = { start: 'auction', gap: 0.22, narrow: true, lean: 'little', storm: 'same' };
-  const untouched = (known) => {
-    const [middle, half] = [sum(known.auction) / known.auction.length, known.size / 10];
-    return { buy: Math.round((middle - half) * 100), sell: Math.round((middle + half) * 100) };
-  };
-  const tally = (choose) => {
-    let first = 0;
-    const profits = [];
-    for (const day of days) {
-      for (const extra of [0, 1, 2]) {
-        const rules = [choose, ...TABLE.map((rival) => pricesFrom(RIVALS[rival].rule))];
-        const { traders } = playOut(openDay(day, seedOf(day) + extra * 1e8, namesAt(TABLE)), rules, seenBy(day), realAverage(day));
-        const all = traders.map(({ profit }) => profit);
-        const best = Math.max(...all);
-        if (all[YOU] === best) first += 1 / all.filter((profit) => profit === best).length;
-        profits.push(all[YOU]);
-      }
-    }
-    return { ...sumUp(profits), first: first / profits.length };
-  };
-  const [good, tight, wide, still] = [pricesFrom(careful), pricesFrom({ ...careful, gap: 0.04 }), pricesFrom({ ...careful, gap: 0.8 }), untouched].map(tally);
-  assert.ok(good.games >= 1000);
-  assert.ok(good.average > good.luck, `careful play makes ${good.average} give or take ${good.luck}`);
-  assert.ok(good.first > 0.45 && good.first < 0.65, `careful play is first in ${good.first}`);
-  for (const [name, worse] of Object.entries({ tight, wide, still })) {
-    assert.ok(worse.first < good.first - 0.15 && worse.average < good.average, `${name}: ${worse.first}, ${worse.average}`);
-  }
-});
+// --- The real hidden days ---
 
 test('every real hidden day opens and plays to the end, in both games', needsDays, () => {
   for (const [name, turns, place] of [['play', 8, TOWN], ['spread', 4, { spread: true }]]) {
