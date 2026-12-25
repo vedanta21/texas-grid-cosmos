@@ -10,9 +10,8 @@ This writes to site/data/:
   grid.json       ERCOT's own forecast of demand, wind and sun, for the newest day we have
   weather.json    the 11 places with weather forecasts, and which months have them
   weather-2026-01.json    one file per month: every hour's forecast at each place
-Four other files write the rest: play_days.py the hidden days to trade, desk_days.py the ones
-that the Desk replays, paper_trader.py the results of one simple idea, and export_bot_data.py the
-bot's forecasts and the questions.
+Three other files write the rest: desk_days.py the hidden days that the Desk replays, play_days.py
+the ones for Make a Market, and export_bot_data.py the bot's forecasts.
 """
 
 from math import cos, radians
@@ -26,18 +25,16 @@ from desk_price import add_fair_price, load_rows
 from download_grid import COLUMNS, check_day, load_grid
 from download_texas_map import COUNTY_FILE, MAP_DIR, STATE_FILE
 from export_bot_data import SCHEMA_VERSION, export_bot
-from games import make_questions
 from gap import forecast_gaps
 from inputs import build_inputs, check_no_late_inputs
 from live_record import load_chances, load_live, load_ranges
 from matches import find_matches
-from paper_trader import export_paper
 from places import CITIES, WIND_AREAS, ZONE_NAMES
 from play_days import export_play
 from prices import TEXAS_TIME, URI_FILE, load_power, load_prices, load_realtime, load_weather, read_with_times
 from ranges import add_ranges
 from simple_guess import add_simple_guess
-from site_files import SITE_DATA, hour_codes, numbers, save
+from site_files import SITE_DATA, delete_old_files, hour_codes, numbers, save
 
 # The days with a jump button. Uri lasted days, so its day is picked by price.
 JUMP_DAYS = ["2024-01-16", "2024-05-08", "2026-01-26"]
@@ -62,16 +59,14 @@ def main():
     check_no_late_inputs(inputs, known_at)
     last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
     replays = walk_forward(inputs, CHOOSING_START, last_day)
-    questions = make_questions(inputs, known_at, replays)
     live = load_live().merge(load_ranges(), on=["Interval Start", "Location"], how="left")
     gaps, real_time = forecast_gaps(inputs, known_at), load_realtime()
-    days = export_play(prices, real_time, replays, gaps, SITE_DATA)
+    days = export_play(prices, real_time, replays, SITE_DATA)
     desk_days = export_desk(add_fair_price(load_rows()), weather, load_power(), SITE_DATA)
-    export_paper(prices, real_time, SITE_DATA)
+    delete_old_files(SITE_DATA)
     now = pd.Timestamp.now(tz=TEXAS_TIME)
-    export_bot(add_ranges(replays), live, load_chances(), gaps, real_time, prices, questions, SITE_DATA, now)
-    print(f"Saved the bot's forecasts, and {len(questions)} questions")
-    print(f"Saved the hidden days: {desk_days} for the Desk, {days['play']} to play, {days['spread']} for the spread and {days['sealed']} sealed")
+    export_bot(add_ranges(replays), live, load_chances(), gaps, real_time, prices, SITE_DATA, now)
+    print(f"Saved the bot's forecasts, and the hidden days: {desk_days} for the Desk and {days} for Make a Market")
 
 
 def load_uri_prices():

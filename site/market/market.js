@@ -1,4 +1,4 @@
-// The market behind every game, the Strategy Lab and the rivals.
+// The market behind Make a Market. The lesson after a game plays whole years on it too.
 //
 // It trades one contract, which will pay some price that nobody running the market
 // knows yet. In each round, every trader posts two prices at the same time: what

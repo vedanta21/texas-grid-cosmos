@@ -29,7 +29,7 @@ test('at every turn, only the hours that are over are known', () => {
   assert.deepEqual(whatIsKnown(day, 7).finished, day.real.slice(0, 21));
   assert.deepEqual(whatIsKnown(day, 7).newest, [18, 19, 20]);
   assert.deepEqual([whatIsKnown(day, 3).low, whatIsKnown(day, 3).high, whatIsKnown(day, 3).firstWidth], [13, 27, 20]);
-  // The short spread game has 4 turns of 6 hours, and reads the range at the same moments.
+  // A day can also have 4 turns of 6 hours, and then it reads the range at the same moments.
   assert.deepEqual(whatIsKnown(day, 1, 4).finished, [0, 1, 2, 3, 4, 5]);
   assert.deepEqual([whatIsKnown(day, 3, 4).low, whatIsKnown(day, 3, 4).high], [16, 24]);
 });
@@ -115,11 +115,6 @@ test('prices near or below zero still work', () => {
   const quote = (price) => pricesFrom(rule)({ ...whatIsKnown(pretend({ auction: flat(price) }), 0), contracts: 0 });
   assert.deepEqual(quote(-20), { buy: -2200, sell: -1800 });
   assert.deepEqual(quote(0), { buy: -100, sell: 100 }); // sized as if power cost $10
-  // The gap between two zones can be near zero while power itself costs $50.
-  const spread = pretend({ auction: flat(-2), size: 50, peak: 60 });
-  assert.deepEqual(pricesFrom(rule)({ ...whatIsKnown(spread, 0), contracts: 0 }), { buy: -700, sell: 300 });
-  assert.equal(whatIsKnown(spread, 0).stormy, false);
-  assert.equal(whatIsKnown({ ...spread, peak: 100 }, 0).stormy, true);
 });
 
 test('what a contract pays is the average in whole cents, over 23, 24 or 25 hours', () => {

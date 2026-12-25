@@ -110,10 +110,6 @@ export function biggestMoment(game, trader = YOU) {
   return biggest.gain === 0 ? null : biggest;
 }
 
-// How each turn went, for the card you can copy: up, down, or nothing happened
-export const marksOf = (game, trader = YOU) =>
-  whereItCameFrom(game, trader).turns.map(({ gap, move }) => Math.sign(gap + move));
-
 // --- Keeping a game ---
 
 export const packed = ({ day, seed, rivals, market }) => ({

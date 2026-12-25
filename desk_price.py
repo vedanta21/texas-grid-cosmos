@@ -39,7 +39,7 @@ from simple_guess import load_zones_only
 
 ONE_DAY = pd.Timedelta(days=1)
 
-# The practice year. The Desk never uses the year after it, which stays sealed.
+# The practice year. The Desk never uses the year after it, because Polaris is graded on that one.
 FIRST_DAY = pd.Timestamp(CHOOSING_START)
 LAST_DAY = pd.Timestamp(TEST_START) - ONE_DAY
 
@@ -72,7 +72,7 @@ STOP_SLIP = 0.033  # of the day's usual price: how far past its own price a stop
 
 
 def load_rows():
-    """The rows for 2024 and the practice year. The sealed year is dropped before anything else happens."""
+    """The rows for 2024 and the practice year. The year after it is dropped before anything else happens."""
     prices, quarters = load_prices(), load_quarters()
     end = pd.Timestamp(TEST_START, tz=TEXAS_TIME)
     return quarter_rows(prices[prices["Interval Start"] < end], quarters[quarters["Interval Start"] < end])

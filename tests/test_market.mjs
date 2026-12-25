@@ -1,4 +1,4 @@
-// Checks the market that every game and the Strategy Lab share. Run with: node --test "tests/*.mjs"
+// Checks the market behind Make a Market. Run with: node --test "tests/*.mjs"
 //
 // Money here is in whole cents, so 2700 is $27.00.
 

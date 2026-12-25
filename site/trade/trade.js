@@ -1,30 +1,28 @@
-// Make a Market: trade one contract that pays a hidden day's average price, while the day plays
-// out in turns. The same page runs the Daily Challenge and the spread game.
+// Make a Market: trade one contract that pays a hidden day's average price, while the day
+// plays out in turns.
 //
 // The rules are in game.js and ../market/. This file shows them and passes on your moves.
 
-import { loadIndex, loadPlayDays, loadSpreadDays } from '../js/data.js';
+import { loadIndex, loadPlayDays } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { onPress } from '../js/press.js';
 import { ask } from '../market/ask.js';
 import { expected, TURNS } from '../market/day.js';
-import { keepLastGame } from '../market/last_game.js';
 import { RIVALS } from '../market/rules.js';
 import { measureStyle } from '../market/style.js';
 import { TABLE, YOU } from '../market/year.js';
 import { TRUTH } from '../play/truth.js';
 import { breathe } from '../sky/sky.js';
 import { createChart } from './chart.js';
-import { cardOf, challengeOf, keepTry, keptTry, todayInTexas } from './daily.js';
 import { isOver, knownNow, knownSoFar, newGame, packed, playTurn, standings, startingPrices, turnsOver, unpacked, worthNow } from './game.js';
 import { createHandles } from './handles.js';
 import { playBack } from './replay.js';
 import { signFor } from './signs.js';
 import { createTable } from './table.js';
 import {
-  accountOf, colorOf, describeStart, describeTurn, endOf, introduce, lessonFrom, linesNow, money, openingLines, resultOf, revealOf, signed,
-  spreadLesson, styleOf,
+  accountOf, colorOf, describeStart, describeTurn, endOf, introduce, lessonFrom, linesNow, money, openingLines, resultOf, revealOf,
+  signed, styleOf,
 } from './words.js';
 
 const TURN = 2200; // milliseconds for 3 hours to pass
@@ -38,7 +36,6 @@ const PAGE = /* html */ `
   <div class="ending" hidden>
     <p class="moment"></p>
     <p class="lesson"></p>
-    <div class="card" hidden><pre></pre><button class="action copy" type="button">Copy my result</button></div>
   </div>
   <div class="foot">
     <div class="do">
@@ -46,8 +43,7 @@ const PAGE = /* html */ `
       <button class="quiet center" type="button">Center on the light</button>
     </div>
     <div class="next" hidden>
-      <a class="action test" href="#/play/lab"></a>
-      <button class="again" type="button"></button>
+      <button class="action again" type="button">Play another day</button>
       <button class="quiet watch" type="button">Watch again</button>
     </div>
     <ol class="players" aria-label="Everyone at the table, best first"></ol>
@@ -59,7 +55,7 @@ const PAGE = /* html */ `
     <section class="rivals"></section>
     <section class="rules">
       <h2>How it works</h2>
-      <p class="pays"></p>
+      <p>A contract pays the average of the real-time prices in one zone, over one day. The faint line is the auction from the day before, the market's own best guess at each hour. Real prices land on it as stars.</p>
       <p>Everyone posts two prices at the same moment, and each visitor takes the best one. A wide gap earns more from each trade and wins fewer of them. You can own or owe up to 10 contracts.</p>
       <p>About 1 visitor in 5 is better informed, and nearly knows how the day will end. The others guess around the point of light. The bar at midnight is where the average should land 8 times in 10, judging by the 90 days before.</p>
       <p>To make a market is to offer both at once, a price to buy at and a price to sell at. On the chart, a rival's two prices are the ends of a thin bar, and each dot is a visitor it won.</p>
@@ -69,25 +65,20 @@ const PAGE = /* html */ `
   <p class="spoken" role="status"></p>
 `;
 
-const ABOUT = {
-  zone: 'A contract pays the average of the real-time prices in one zone, over one day. The faint line is the auction from the day before, the market\'s own best guess at each hour. Real prices land on it as stars.',
-  spread: 'A spread is the difference between two prices. This contract pays West Texas\'s real-time price minus Houston\'s, averaged over one day. When West Texas has more wind than its power lines can carry away, power there gets cheaper than in Houston, and the spread drops below $0.',
-};
-
 let visit = null; // set while the page is on screen
 
-// Games wait here while you're on another page, and through a reload.
+// Your game waits here while you're on another page, and through a reload.
 const KEPT_AS = 'texas-grid-cosmos-live-day-1'; // give it a new number if a game's parts ever change
 const RIVALS_AS = 'texas-grid-cosmos-rivals';
-const kept = recall(KEPT_AS) ?? {};
-const games = {}; // by page: trade, daily and spread
-keepWhenHidden(KEPT_AS, () => ({ ...kept, ...Object.fromEntries(Object.entries(games).map(([name, game]) => [name, packed(game)])) }));
+const kept = recall(KEPT_AS)?.trade; // the one from before a reload
+let latest = null;
+keepWhenHidden(KEPT_AS, () => ({ trade: latest ? packed(latest) : kept }));
 
 export function unmount() {
   visit.abort();
 }
 
-export async function mount(root, page) {
+export async function mount(root) {
   visit = new AbortController();
   const { signal } = visit;
   root.className = 'page trade';
@@ -96,16 +87,9 @@ export async function mount(root, page) {
   const find = (selector) => root.querySelector(selector);
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
 
-  const isSpread = page === 'spread';
-  const isDaily = page === 'daily';
-  const turns = isSpread ? 4 : TURNS;
-  const [days, { zones }] = await Promise.all([isSpread ? loadSpreadDays() : loadPlayDays(), loadIndex()]);
+  const [days, { zones }] = await Promise.all([loadPlayDays(), loadIndex()]);
   if (signal.aborted) return; // you left while the days were loading
-  const placeOf = ({ zone }) => (isSpread ? { spread: true } : zones.find(({ id }) => id === zone));
 
-  const date = todayInTexas();
-  const challenge = isDaily ? challengeOf(date, days) : null;
-  let counts = isDaily; // is this the one daily try that counts?
   let game = null;
   let place = null;
   let chart = null;
@@ -114,7 +98,6 @@ export async function mount(root, page) {
   let stop = null; // stops the chart of the game before
   whenLeaving(signal, () => stop?.abort());
 
-  find('.pays').textContent = isSpread ? ABOUT.spread : ABOUT.zone;
   setUpRivals();
 
   // --- Starting ---
@@ -123,11 +106,11 @@ export async function mount(root, page) {
     stop?.abort();
     stop = new AbortController();
     game = fresh;
-    place = placeOf(game.day);
+    place = zones.find(({ id }) => id === game.day.zone);
 
     const holder = find('.chart');
     holder.replaceChildren();
-    chart = createChart(holder, { day: game.day, turns, side: (width) => (width < 560 ? 84 : 120), rivals: game.rivals, signal: stop.signal });
+    chart = createChart(holder, { day: game.day, turns: TURNS, side: (width) => (width < 560 ? 84 : 120), rivals: game.rivals, signal: stop.signal });
     handles = createHandles(holder, chart, {
       signal: stop.signal,
       onChange(yours) {
@@ -141,10 +124,10 @@ export async function mount(root, page) {
     const posted = game.market.prices.at(-1);
     handles.fitTo(knownSoFar(game)[0].size);
     chart.jump(turnsOver(game));
-    handles.set(posted ? posted[YOU] : startingPrices(game.day, turns));
+    handles.set(posted ? posted[YOU] : startingPrices(game.day));
     if (isOver(game)) showEnd(false);
     else showTurn();
-    find('.spoken').textContent = turnsOver(game) === 0 ? describeStart(game, handles.prices()) : describeTurn(game, place);
+    find('.spoken').textContent = turnsOver(game) === 0 ? describeStart(game, handles.prices()) : describeTurn(game);
   }
 
   function pickDay() {
@@ -152,10 +135,9 @@ export async function mount(root, page) {
     return others[Math.floor(Math.random() * others.length)];
   }
 
-  // Your place in the game, kept in the one place it belongs
+  // Where you are now, for when you come back
   function keep() {
-    if (isDaily && counts) keepTry(date, packed(game));
-    else games[page] = game;
+    latest = game;
   }
 
   // --- A turn ---
@@ -163,9 +145,9 @@ export async function mount(root, page) {
   function showTurn() {
     root.dataset.stage = 'pricing';
     const turn = turnsOver(game);
-    const [title, hint] = turn === 0 ? openingLines(place, isDaily && counts) : linesNow(game, place);
+    const [title, hint] = turn === 0 ? openingLines(place) : linesNow(game);
     say(title, hint);
-    find('.do .action').textContent = `Open until ${endOf(turn, turns)}`;
+    find('.do .action').textContent = `Open until ${endOf(turn, TURNS)}`;
     find('.do').hidden = false;
     find('.next').hidden = find('.ending').hidden = true;
     find('.moment').replaceChildren();
@@ -204,7 +186,7 @@ export async function mount(root, page) {
     find('.center').ariaDisabled = true; // your prices are posted now
     chart.show({ knowns: knownSoFar(game), market: game.market, lines: false });
     chart.run(turnsOver(game), TURN, () => {
-      find('.spoken').textContent = describeTurn(game, place);
+      find('.spoken').textContent = describeTurn(game);
       if (isOver(game)) showEnd(true);
       else showTurn();
     });
@@ -214,7 +196,7 @@ export async function mount(root, page) {
     chart.show({ watched: trader });
     const id = game.rivals[trader - 1];
     if (isOver(game)) return;
-    const [, hint] = turnsOver(game) === 0 ? openingLines(place, isDaily && counts) : linesNow(game, place);
+    const [, hint] = turnsOver(game) === 0 ? openingLines(place) : linesNow(game);
     find('.hint').textContent = trader === null ? hint : `${RIVALS[id].name}: ${introduce(id)}`;
     find('.spoken').textContent = trader === null ? '' : find('.hint').textContent;
   }
@@ -226,22 +208,13 @@ export async function mount(root, page) {
     handles.show(false);
     find('.do').hidden = true;
     find('.next').hidden = find('.ending').hidden = false;
-    say(resultOf(game), revealOf(game, place));
+    say(resultOf(game), revealOf(game));
     table.show(standings(game), true);
     const profit = worthNow(game);
     if (isFresh && profit !== 0) breathe(profit > 0 ? 'up' : 'down');
 
-    find('.card').hidden = !(isDaily && counts);
-    find('.chart').classList.toggle('with-card', isDaily && counts);
-    if (isDaily && counts) find('.card pre').textContent = cardOf(date, game);
-    const again = find('.again');
-    again.textContent = isDaily ? 'Play it again for practice' : isSpread ? 'Play another spread' : 'Play another day';
-    again.className = `again ${isSpread ? 'action' : 'quiet'}`;
-    find('.test').hidden = isSpread;
-    find('.test').textContent = 'Test my style on a year';
-    find('.test').className = `test ${isDaily && counts ? 'quiet' : 'action'}`;
-    find('.lesson').textContent = isSpread ? spreadLesson() : '';
-    if (!isSpread) learn(game, profit);
+    find('.lesson').textContent = '';
+    learn(game);
     explain(profit);
     playBack(chart, game, find('.moment'));
     if (isFresh) goToTitle();
@@ -254,7 +227,7 @@ export async function mount(root, page) {
   }
 
   // Measure the way you played, and try one change at a time over the whole year.
-  async function learn(finished, profit) {
+  async function learn(finished) {
     const rule = measureStyle(finished.market, finished.day);
     const practice = await loadPlayDays();
     const result = await ask('improve', practice, { rule }).catch((error) => {
@@ -262,15 +235,13 @@ export async function mount(root, page) {
       return null;
     });
     if (result === null || signal.aborted || game !== finished) return;
-    const { before, change } = result;
+    const { before } = result;
     find('.lesson').textContent = lessonFrom(result, rule, finished);
-    find('.test').textContent = change ? 'Try it on a year' : 'Test my style on a year';
     const style = document.createElement('p');
     style.textContent =
       `Your style, measured from this game: ${styleOf(rule)}. Over ${before.games} past days it averages ${signed(Math.round(before.average))} a game, ` +
       `give or take ${money(Math.round(before.luck))} of luck, and its worst day is ${signed(before.worst)}.`;
     find('.account').append(style);
-    keepLastGame({ day: finished.day.day, zone: finished.day.zone, profit, rule, change: change?.rule ?? null });
   }
 
   function explain(profit) {
@@ -286,12 +257,11 @@ export async function mount(root, page) {
 
   function setUpRivals() {
     const box = find('.rivals');
-    box.innerHTML = `<h2>${isDaily ? 'Your rivals' : 'Choose up to 3 rivals'}</h2>`;
+    box.innerHTML = '<h2>Choose up to 3 rivals</h2>';
     for (const [id, { name, says }] of Object.entries(RIVALS)) {
-      if (isDaily && !TABLE.includes(id)) continue;
-      const line = document.createElement(isDaily ? 'p' : 'label');
+      const line = document.createElement('label');
       line.className = 'rival';
-      line.innerHTML = `${isDaily ? '' : `<input type="checkbox" value="${id}">`}${signFor(id)}<span><strong>${name}</strong> ${says}</span>`;
+      line.innerHTML = `<input type="checkbox" value="${id}">${signFor(id)}<span><strong>${name}</strong> ${says}</span>`;
       box.append(line);
     }
     box.insertAdjacentHTML('beforeend', '<p class="small" hidden>They join your next game.</p><p>One rival alone makes an easy table: careful prices win most games.</p>');
@@ -309,14 +279,13 @@ export async function mount(root, page) {
       }
       // Before the first turn nothing has happened yet, so they can sit down right away.
       if (turnsOver(game) === 0) {
-        begin(newGame(game.day, { turns, rivals: chosen() }));
+        begin(newGame(game.day, { rivals: chosen() }));
         keep();
       } else find('.rivals .small').hidden = false;
     });
   }
 
   function rivalsWanted() {
-    if (isDaily) return TABLE;
     try {
       const wanted = JSON.parse(localStorage.getItem(RIVALS_AS));
       return Array.isArray(wanted) && wanted.length <= 3 && wanted.every((id) => id in RIVALS) ? wanted : TABLE;
@@ -333,31 +302,11 @@ export async function mount(root, page) {
   });
   on(find('.watch'), 'click', () => playBack(chart, game, find('.moment')));
   onPress(find('.again'), root, () => {
-    if (isDaily) {
-      counts = false;
-      begin(newGame(challenge.day, { seed: challenge.seed }));
-    } else {
-      begin(newGame(pickDay(), { turns, rivals: rivalsWanted() }));
-    }
+    begin(newGame(pickDay(), { rivals: rivalsWanted() }));
     keep();
     goToTitle();
   }, signal);
-  on(find('.copy'), 'click', async () => {
-    const button = find('.copy');
-    try {
-      await navigator.clipboard.writeText(find('.card pre').textContent);
-      button.textContent = 'Copied';
-    } catch {
-      window.getSelection().selectAllChildren(find('.card pre'));
-      button.textContent = 'Selected, now copy it';
-    }
-  });
 
-  if (isDaily) {
-    const before = keptTry(date);
-    begin((before && unpacked(before, days)) ?? newGame(challenge.day, { seed: challenge.seed }));
-  } else {
-    begin(games[page] ?? (kept[page] && unpacked(kept[page], days)) ?? newGame(pickDay(), { turns, rivals: rivalsWanted() }));
-    keep();
-  }
+  begin(latest ?? (kept && unpacked(kept, days)) ?? newGame(pickDay(), { rivals: rivalsWanted() }));
+  keep();
 }

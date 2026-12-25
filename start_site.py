@@ -77,7 +77,7 @@ def refresh_site_data():
     if missing:
         raise SystemExit("Run these first:\n" + "\n".join(f"  .venv/bin/python {name}" for name in sorted(missing)))
 
-    finished = export_site_data.SITE_DATA / "questions.json"  # the last file written
+    finished = export_site_data.SITE_DATA / "bot.json"  # the last file written
     watched = [*SOURCES, *SITE.parent.glob("*.py"), LIVE_FILE, RANGES_FILE, CHANCES_FILE, GRID_FILE]
     newest_source = max(path.stat().st_mtime for path in watched if path.exists())
     if not finished.exists() or finished.stat().st_mtime < newest_source:

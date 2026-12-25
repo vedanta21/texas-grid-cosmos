@@ -3,8 +3,8 @@
 // A contract pays the day's average real-time price. The day plays out in turns of a few
 // hours, and after each turn that turn's real prices come in. whatIsKnown() is the only
 // way from a day's prices to the people trading it. It hands over the auction's prices and
-// the hours that are already over, and never a later one. So people, Polaris, the rivals
-// and the Lab's rules all see the same thing, and nobody can peek.
+// the hours that are already over, and never a later one. So people, Polaris and the other
+// rivals all see the same thing, and nobody can peek.
 //
 // The better-informed visitors are the one exception, and the game says so.
 
@@ -44,10 +44,8 @@ export function whatIsKnown(day, turn, turns = TURNS) {
     low: low[range], // where the day's average will likely land, worked out before this turn
     high: high[range],
     firstWidth: high[0] - low[0],
-    // A gap of 20% means 20% of this. In the spread game the auction's prices are only a
-    // difference, so those days bring the price of power along.
-    size: Math.max(Math.abs(day.size ?? mean(auction)), SMALLEST_SIZE),
-    stormy: (day.peak ?? Math.max(...auction)) >= STORM,
+    size: Math.max(Math.abs(mean(auction)), SMALLEST_SIZE), // a gap of 20% means 20% of this
+    stormy: Math.max(...auction) >= STORM,
   };
 }
 

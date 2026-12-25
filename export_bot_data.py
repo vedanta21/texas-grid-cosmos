@@ -1,11 +1,10 @@
-"""Write the bot's forecasts and the questions for Predict as JSON for the website.
+"""Write the bot's forecasts as JSON for the website.
 
 export_site_data.py runs this. It writes to site/data/:
   bot.json           how the bot scored, and which months have forecasts
   bot-2026-01.json   one file per month: every forecast, its likely range, what pushed it,
                      and each day's chance of a price spike
   polaris.csv        every forecast next to its real price, for people to download
-  questions.json     the questions for Predict
 
 Every file is checked first, and a mistake stops the export instead of reaching
 the site. schema_version goes up whenever the shape of a file changes, so a page
@@ -336,32 +335,13 @@ def summary(replays, live, gaps, real_time, prices, months, now):
     }
 
 
-def check_questions(questions):
-    """Stop with an error if a question breaks a rule the game relies on."""
-    for entry in questions:
-        if not TEST_START <= entry["day"] <= TEST_END:
-            raise ValueError(f"{entry['day']} is outside the bot's test.")
-        if entry["zone"] not in CITIES:
-            raise ValueError(f"No such zone: {entry['zone']}")
-        if not 0 < entry["chance"] < 1:
-            raise ValueError(f"A chance must be between 0 and 1, not {entry['chance']}.")
-        if not isinstance(entry["answer"], bool):
-            raise ValueError("An answer must be true or false.")
-        if not (entry["before"] is None or isinstance(entry["before"], bool)):
-            raise ValueError("The day before's answer must be true, false or nothing.")
-        if len(entry["clues"]) != 3 or not all(clue[part] for clue in entry["clues"] for part in ("fact", "name", "more")):
-            raise ValueError(f"{entry['day']} needs 3 clues, each with a fact, a name and a sentence.")
-
-
-def export_bot(replays, live, live_chances, gaps, real_time, prices, questions, folder, now):
+def export_bot(replays, live, live_chances, gaps, real_time, prices, folder, now):
     shown, chances = choose_shown(replays, live), choose_chances(replays, live, live_chances)
     months = month_files(shown, chances, prices)
-    check_questions(questions)
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")
     table = make_spreadsheet(shown, chances, prices)
     save_table(table, folder / "polaris.csv")
     download = {"rows": len(table), "megabytes": round((folder / "polaris.csv").stat().st_size / 1e6, 1)}
     record = summary(replays, live, gaps, real_time, prices, months, now)
-    save({**record, "download": download}, folder / "bot.json")
-    save({"schema_version": SCHEMA_VERSION, "questions": questions}, folder / "questions.json")
+    save({**record, "download": download}, folder / "bot.json")  # last, because start_site.py goes by its date

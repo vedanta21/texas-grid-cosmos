@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { seededRandom } from '../site/js/random.js';
 import { hoursOver, openDay, realAverage, seenBy, TURNS } from '../site/market/day.js';
 import { playOut } from '../site/market/market.js';
-import { GAPS, isRule, LEANS, pricesFrom, RIVALS, STARTS } from '../site/market/rules.js';
+import { GAPS, LEANS, pricesFrom, RIVALS, STARTS } from '../site/market/rules.js';
 import { bestChange, contractsBefore, measureStyle, oneChange } from '../site/market/style.js';
 import { compare, playDay, playYear, seedOf, sumUp, TABLE, YOU } from '../site/market/year.js';
 import { pretendDays } from './pretend_days.mjs';
@@ -26,17 +26,17 @@ test('the average, the share won, the worst and the luck, by hand', () => {
   assert.equal(compare([300, 100, 200], [200, -200, 0]).average, 200);
 });
 
-test('a day is always the same game, in the Lab and in a game you play yourself', () => {
+test('a day is always the same game, for a rule and in a game you play yourself', () => {
   const day = DAYS[8];
   assert.equal(seedOf(day), 20250109);
-  const inTheLab = playDay(day, RULE);
+  const byRule = playDay(day, RULE);
   const byHand = playOut(
     openDay(day, seedOf(day), ['You', 'Polaris', 'Echo', 'Comet']),
     [RULE, ...TABLE.map((rival) => RIVALS[rival].rule)].map(pricesFrom), seenBy(day), realAverage(day),
   );
-  assert.deepEqual(inTheLab, byHand);
-  assert.deepEqual(playDay(day, RULE), inTheLab);
-  assert.deepEqual(playYear(DAYS, RULE)[8], inTheLab.traders.map(({ profit }) => profit));
+  assert.deepEqual(byRule, byHand);
+  assert.deepEqual(playDay(day, RULE), byRule);
+  assert.deepEqual(playYear(DAYS, RULE)[8], byRule.traders.map(({ profit }) => profit));
 });
 
 test('one game is enough to measure a style', () => {
@@ -87,14 +87,6 @@ test('every change to a rule touches one part and stays inside the choices', () 
   }
 });
 
-test('a kept rule is only used if every part of it still exists', () => {
-  for (const { rule } of Object.values(RIVALS)) assert.ok(isRule(rule));
-  assert.ok(isRule(JSON.parse(JSON.stringify(RULE))));
-  for (const broken of [null, undefined, {}, 'auction', { ...RULE, gap: 0.21 }, { ...RULE, start: 'moon' }, { ...RULE, lean: undefined }, { ...RULE, narrow: 1 }, { ...RULE, storm: '' }]) {
-    assert.ok(!isRule(broken), JSON.stringify(broken));
-  }
-});
-
 test('the best change is really the best, and only counts when it beats luck', () => {
   const rule = { ...RULE, gap: 0.05, lean: 'none' };
   const yours = (one) => playYear(DAYS, one).map((profits) => profits[YOU]);
@@ -117,14 +109,12 @@ test('the background worker answers like the page would', async () => {
   await import('../site/market/worker.js');
   const say = (data) => listeners.forEach((listen) => listen({ data: structuredClone(data) }));
   say({ set: 1, days: DAYS });
-  say({ id: 7, job: 'play', set: 1, rules: [RULE, RIVALS.saturn.rule] });
-  say({ id: 8, job: 'play', set: 1, rules: [RULE], first: 10, last: 20, rivals: ['saturn'] });
-  say({ id: 9, job: 'improve', set: 1, rule: { ...RULE, gap: 0.05 } });
-  say({ id: 10, job: 'play', set: 99, rules: [RULE] });
-  assert.deepEqual(answers[0], { id: 7, answer: [playYear(DAYS, RULE), playYear(DAYS, RIVALS.saturn.rule)] });
-  assert.deepEqual(answers[1], { id: 8, answer: [playYear(DAYS.slice(10, 20), RULE, ['saturn'])] });
-  assert.deepEqual(answers[2].answer, bestChange(DAYS, { ...RULE, gap: 0.05 }));
-  assert.equal(answers[3].id, 10);
-  assert.ok(answers[3].problem); // a bad job gets an answer too, so nothing waits forever
+  say({ id: 7, job: 'improve', set: 1, rule: { ...RULE, gap: 0.05 } });
+  say({ id: 8, job: 'improve', set: 1, rule: RULE, first: 10, last: 20, rivals: ['saturn'] });
+  say({ id: 9, job: 'improve', set: 99, rule: RULE });
+  assert.deepEqual(answers[0], { id: 7, answer: bestChange(DAYS, { ...RULE, gap: 0.05 }) });
+  assert.deepEqual(answers[1], { id: 8, answer: bestChange(DAYS.slice(10, 20), RULE, ['saturn']) });
+  assert.equal(answers[2].id, 9);
+  assert.ok(answers[2].problem); // a bad job gets an answer too, so nothing waits forever
   delete globalThis.self;
 });

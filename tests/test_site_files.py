@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from prices import save_table, swapped_in
-from site_files import save
+from site_files import delete_old_files, save
 
 
 def test_a_write_that_fails_halfway_keeps_the_old_file(tmp_path, monkeypatch):
@@ -43,6 +43,14 @@ def test_the_old_file_stays_until_the_new_one_is_done(tmp_path):
         fresh.write_text("new")
         assert file.read_text() == "old"
     assert file.read_text() == "new"
+
+
+def test_only_the_files_of_old_games_are_deleted(tmp_path):
+    for name in ["questions.json", "paper.json", "spread.json", "sealed.json", "bot.json", "play.json", "polaris.csv"]:
+        (tmp_path / name).write_text("{}")
+    delete_old_files(tmp_path)
+    delete_old_files(tmp_path)  # the next export finds nothing to delete
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["bot.json", "play.json", "polaris.csv"]
 
 
 def test_two_programs_can_save_the_same_file_at_once(tmp_path):

@@ -33,15 +33,6 @@
   font-weight: 600;
 }
 
-/* The pages inside this one, on the right */
-.choices .within {
-  margin-left: auto;
-}
-
-.choices a.small {
-  font-size: 1rem;
-}
-
 @media (max-width: 640px) {
   .choices {
     gap: 0 1.1rem;
@@ -49,9 +40,5 @@
 
   .choices a {
     font-size: 1rem;
-  }
-
-  .choices a.small {
-    font-size: 0.9375rem;
   }
 }

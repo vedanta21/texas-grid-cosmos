@@ -99,8 +99,8 @@ const PAGE = /* html */ `
     <ul>
       <li class="misses" hidden></li>
       <li>
-        The map, the forecasts and Predict use the auction's day-ahead prices. The trading games show those too, but
-        pay out on real-time prices, which are set on the day itself.
+        The map and the forecasts use the auction's day-ahead prices. Both games pay out on real-time prices, which
+        are set on the day itself.
       </li>
       <li>Polaris's weather forecasts cover just 11 places, a rough stand-in for a state this big.</li>
       <li>The games use play money and days that are over. Nothing here is advice about real money.</li>

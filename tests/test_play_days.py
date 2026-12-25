@@ -1,4 +1,4 @@
-"""Tests for the hidden days behind Live Day, the spread game and the Strategy Lab."""
+"""Tests for the hidden days behind Make a Market."""
 
 import copy
 import csv
@@ -9,8 +9,9 @@ import pandas as pd
 import pytest
 
 import play_days
+from bot import TEST_START
 from places import CITIES
-from play_days import HOURS_EACH, PRICES, SPREAD, TURNS, check_days, likely_ranges, make_days, spread_hours, zone_hours
+from play_days import HOURS_EACH, PRICES, TURNS, check_days, export_play, likely_ranges, make_days, zone_hours
 from prices import PRICES_FILE, REALTIME_FILE
 from site_files import SITE_DATA
 
@@ -120,18 +121,6 @@ def test_a_day_keeps_its_zone_when_more_days_arrive():
     assert {entry["zone"] for entry in many} == set(ZONES)
 
 
-def test_the_spread_is_west_minus_houston():
-    prices, real, said = made_up()
-    prices["SPP"] = prices["Location"].map({"LZ_HOUSTON": 30.0, "LZ_WEST": 24.0})
-    real["Real Time"] = real["Location"].map({"LZ_HOUSTON": 40.0, "LZ_WEST": 25.0}) + real["Interval Start"].dt.hour
-    gaps = said[said["Location"] == "LZ_WEST"].assign(Forecast=-7.0)
-    entry = make_days(spread_hours(prices, real, gaps), "2025-04-02", "2025-04-02")[0]
-    assert entry["zone"] == SPREAD
-    assert set(entry["auction"]) == {-6.0} and set(entry["real"]) == {-15.0} and set(entry["polaris"]) == {-7.0}
-    assert set(entry["yesterday"]) == {-15.0}
-    assert (entry["size"], entry["peak"]) == (27.0, 30.0)  # the usual price of power, and the higher zone's top
-
-
 def test_broken_days_are_caught():
     good = make_days(zone_hours(*made_up()), "2025-04-01", "2025-04-03")
     check = lambda days: check_days(days, "2025-04-01", "2025-04-03", CITIES)
@@ -158,6 +147,15 @@ def test_broken_days_are_caught():
             check(broken(change))
 
 
+def test_the_game_only_gets_days_from_before_the_bots_test(monkeypatch, tmp_path):
+    assert play_days.PRACTICE[1] < TEST_START
+    monkeypatch.setattr(play_days, "PRACTICE", ("2025-04-01", "2025-04-04"))
+    assert export_play(*made_up(), tmp_path) == 4
+    assert [path.name for path in tmp_path.iterdir()] == ["play.json"]
+    contents = json.loads((tmp_path / "play.json").read_text())
+    assert [entry["day"] for entry in contents["days"]] == [f"2025-04-0{date}" for date in range(1, 5)]
+
+
 # --- The real files ---
 
 needs_files = pytest.mark.skipif(
@@ -167,10 +165,9 @@ needs_files = pytest.mark.skipif(
 
 
 @needs_files
-@pytest.mark.parametrize("name", ["play", "sealed", "spread"])
-def test_every_price_on_the_site_is_the_downloaded_one(name):
+def test_every_price_on_the_site_is_the_downloaded_one():
     """Read the downloads with Python's own csv reader, so a mistake in our code can't hide itself."""
-    contents = json.loads((SITE_DATA / f"{name}.json").read_text())
+    contents = json.loads((SITE_DATA / "play.json").read_text())
 
     def read(path, column):
         found = {}
@@ -186,15 +183,11 @@ def test_every_price_on_the_site_is_the_downloaded_one(name):
     assert len(contents["days"]) > 300
     for entry in contents["days"]:
         for mine, source in [("auction", auction), ("real", real)]:
-            if entry["zone"] == SPREAD:
-                expected = [west - houston for west, houston in zip(source["LZ_WEST", entry["day"]], source["LZ_HOUSTON", entry["day"]])]
-            else:
-                expected = source[entry["zone"], entry["day"]]
-            assert entry[mine] == pytest.approx(expected, abs=0.0051)
+            assert entry[mine] == pytest.approx(source[entry["zone"], entry["day"]], abs=0.0051)
 
 
 @needs_files
-def test_the_sealed_days_and_the_practice_days_never_overlap():
-    play, sealed, spread = (json.loads((SITE_DATA / f"{name}.json").read_text()) for name in ["play", "sealed", "spread"])
-    assert play["last"] < sealed["first"] and spread["last"] < sealed["first"]
-    assert max(entry["day"] for entry in play["days"] + spread["days"]) < min(entry["day"] for entry in sealed["days"])
+def test_no_day_on_the_site_is_from_the_bots_test():
+    contents = json.loads((SITE_DATA / "play.json").read_text())
+    assert contents["last"] < TEST_START
+    assert max(entry["day"] for entry in contents["days"]) < TEST_START

@@ -2,9 +2,6 @@
 // it, and the moment that made or lost the most.
 
 import { expected } from '../market/day.js';
-import { whenLeaving } from '../js/leaving.js';
-import { TABLE } from '../market/year.js';
-import { createChart } from './chart.js';
 import { knownSoFar } from './game.js';
 import { colorOf, momentOf } from './words.js';
 
@@ -31,27 +28,4 @@ export function playBack(chart, game, caption) {
   chart.onDrawn(() => caption.classList.toggle('shown', mark !== null && chart.now() >= mark.at));
   chart.jump(0);
   chart.run(game.market.rounds, LENGTH);
-}
-
-// The same in an empty box, for a game the Strategy Lab played. market is what playDay() in
-// ../market/year.js gives: the rule comes first, and then the usual rivals.
-export function showGame(box, { day, market }, signal) {
-  box.classList.add('replay');
-  const picture = document.createElement('div');
-  picture.className = 'picture';
-  picture.role = 'img';
-  picture.ariaLabel = `The day hour by hour, with the rule's prices. ${momentOf({ day, market })?.text ?? 'Nobody traded.'}`;
-  const caption = document.createElement('p');
-  caption.className = 'moment';
-  const again = document.createElement('button');
-  again.type = 'button';
-  again.className = 'quiet';
-  again.textContent = 'Watch again';
-  box.append(picture, caption, again);
-
-  const chart = createChart(picture, { day, turns: market.rounds, side: () => 58, rivals: TABLE, signal });
-  const play = () => playBack(chart, { day, market }, caption);
-  again.addEventListener('click', play, { signal });
-  whenLeaving(signal, () => box.classList.remove('replay'));
-  play();
 }

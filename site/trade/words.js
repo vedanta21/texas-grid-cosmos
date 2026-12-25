@@ -41,21 +41,14 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 // --- The two lines at the top ---
 //
-// The first is about you, and the second is about the day. place is { city } for a zone,
-// or { spread: true } for West Texas against Houston.
+// The first is about you, and the second is about the day.
 
-export function openingLines(place, isDaily) {
-  if (place.spread) {
-    return ['A hidden day: will West Texas pay more than Houston?', 'Each contract pays the difference, which can be below $0.'];
-  }
-  if (isDaily) {
-    return [`Everyone gets this hidden day in ${place.city}.`, "Each contract pays the day's average price, and one try counts."];
-  }
+export function openingLines(place) {
   return [`A hidden day in ${place.city}: what will power cost?`, "Each contract pays the day's average. Buy below, sell above."];
 }
 
-export function linesNow(game, place) {
-  return [aboutYou(game), aboutTheDay(game, place)];
+export function linesNow(game) {
+  return [aboutYou(game), aboutTheDay(game)];
 }
 
 function aboutYou({ market }) {
@@ -74,7 +67,7 @@ const hasTraded = ({ market }) => market.visits.some(({ trader }) => trader === 
 
 const mean = (numbers) => numbers.reduce((sum, number) => sum + number, 0) / numbers.length;
 
-function aboutTheDay(game, place) {
+function aboutTheDay(game) {
   const { turn, turns, finished, newest, auction, size } = knownNow(game);
   const first = finished.length - newest.length;
   const surprise = mean(newest) - mean(auction.slice(first, finished.length));
@@ -84,7 +77,6 @@ function aboutTheDay(game, place) {
   const what = small
     ? `${hours} went about as the auction guessed.`
     : `${hours} came in ${amount} ${surprise > 0 ? 'above' : 'below'} the auction's guess.`;
-  if (place.spread) return what;
 
   if (turn === turns - 1) return `${what} ${atStake(game)}`;
   const missed = game.market.visits.filter(({ round, full }) => round === turn && full.includes(YOU)).length;
@@ -123,14 +115,7 @@ export function resultOf(game) {
   return `You came ${ties ? 'joint ' : ''}${nth(mine.place)} of\u00a0${count}, with\u00a0${amount}`; // no line ends inside these
 }
 
-export function revealOf({ day, market }, place) {
-  const date = formatDay(day.day);
-  if (place.spread) {
-    const more = market.real >= 0 ? 'more' : 'less';
-    return `It was ${date}. West Texas paid ${money(Math.abs(market.real))} ${more} than Houston.`;
-  }
-  return `It was ${date}, and power averaged ${money(market.real)}.`;
-}
+export const revealOf = ({ day, market }) => `It was ${formatDay(day.day)}, and power averaged ${money(market.real)}.`;
 
 // The biggest moment, as a time and what happened then
 export function momentOf(game) {
@@ -184,9 +169,6 @@ function leadOf(change, rule, game) {
   return holdLess && kind === 'move' && gain > 0 ? 'Holding on paid off this time' : '';
 }
 
-export const spreadLesson = () =>
-  "What you traded is called a spread: power can get dearer in both places at once, and your contracts won't move at all.";
-
 // For "More": how your money was made, in two numbers that add up to the profit
 export function accountOf(game) {
   const { gap, move } = whereItCameFrom(game);
@@ -210,7 +192,7 @@ function aboutTheLight(game) {
   return `A contract is worth about ${formatPrice(expected(known))} now, and will likely pay from ${formatPrice(known.low)} to ${formatPrice(known.high)}.`;
 }
 
-export function describeTurn(game, place) {
+export function describeTurn(game) {
   const { market } = game;
   const turn = turnsOver(game);
   const mine = market.visits.filter(({ trader, round }) => trader === YOU && round === turn);
@@ -222,8 +204,8 @@ export function describeTurn(game, place) {
   const prices = `New prices, ${hoursOf(turn - 1, market.rounds)}: ${newest.map((price) => formatPrice(price)).join(', ')}.`;
   const order = standings(game).map(({ name, worth }) => `${name} ${signed(worth)}`).join(', ');
   const now = isOver(game)
-    ? `${resultOf(game)}. ${revealOf(game, place)}`
-    : `${aboutTheLight(game)} ${linesNow(game, place).join(' ')}`;
+    ? `${resultOf(game)}. ${revealOf(game)}`
+    : `${aboutTheLight(game)} ${linesNow(game).join(' ')}`;
   return `${trades.join(' ')} ${prices} ${now} In order: ${order}.`;
 }
 

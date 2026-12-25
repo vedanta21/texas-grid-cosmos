@@ -1,4 +1,4 @@
-// The first Trading Floor's rules. The site no longer has this game: Live Day took its place.
+// The first Trading Floor's rules. The site no longer has this game: Make a Market took its place.
 // The rules stay here so the tests can replay its old games on the shared market.
 //
 // You run a tiny market for one hidden day in one zone. A contract pays that

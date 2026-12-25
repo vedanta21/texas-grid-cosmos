@@ -36,8 +36,6 @@ python3 -m venv .venv
 .venv/bin/python realtime.py
 .venv/bin/python desk_price.py
 .venv/bin/python playbook.py
-.venv/bin/python paper_trader.py
-.venv/bin/python games.py
 .venv/bin/python -m pytest
 ```
 
@@ -71,20 +69,14 @@ It also saves ERCOT's own forecasts of demand, wind and solar power for the next
   gives the chance of a price spike, says why it predicted that, lists its worst misses,
   shows what its forecasts are worth to a battery, and how West Texas and Houston swap places
   every day.
-- **Play** holds the games. They use real past days and play money.
+- **Play** holds two games. They use real past days and play money.
   - **The Desk** replays a real, hidden power day on a trading screen, from 6 AM to midnight.
     A contract pays one zone's average real-time price for that day. You start with $10,000 of
     play money, and buy, sell or short with market, limit and stop orders. At midnight you see
     the date, and the one trade that mattered most.
-  - **Trade** gives you a hidden day in one zone. A contract pays that day's average real-time
-    price. Before every 3 hours you post a price to buy at and a price to sell at, and so do up
-    to three rivals. **Daily** is the same day for everyone, once a day, and **Spread** trades
-    the gap between West Texas and Houston.
-  - **Lab** turns a way of trading into one sentence and plays it on a whole year at once. The
-    newest 12 months stay sealed until you ask for a grade, and only the first look is clean.
-  - **Paper Trader**, inside the Lab, sells at the auction and buys back in real time every day,
-    with and without one storm.
-  - **Predict** asks how sure you are about five hidden days, and then says how sure Polaris was.
+  - **Make a Market** gives you a hidden day in one zone. A contract pays that day's average
+    real-time price. Before every 3 hours you post a price to buy at and a price to sell at, and
+    so do up to three rivals.
 - **Planner** finds the cheapest hours of a day to run something, and the hours when wind and
   sun can cover the most of what the grid needs.
 - **About** covers how the market works, the sources and the limits.
@@ -104,8 +96,8 @@ newer than the page. Add `--phone` to open the site on a phone on the same Wi-Fi
 The site is plain HTML, CSS and JavaScript in `site/`, with nothing to build. Each tab
 has its own folder, and its code loads only when you open it. `site/sky/` draws the sky,
 `site/texas/` draws the 3D Texas that Home and Cosmos share, `site/market/` holds the rules
-that every trading game but the Desk shares, and `site/tokens.css` holds every color, size and
-sky setting. The Desk has rules of its own, in `site/desk/engine.js`.
+of Make a Market, `site/desk/engine.js` holds the Desk's, and `site/tokens.css` holds every
+color, size and sky setting.
 Its tests need [Node](https://nodejs.org):
 
 ```
@@ -215,9 +207,6 @@ hours for all three. Expensive hours are the top 5% in each zone.
 - The auction charged $2.57 more than real time on average, almost all of it from January 23 to
   31. On January 26 it averaged $718, and real time came in at $161. Without those nine days,
   the two averages are 3 cents apart.
-- Its odds in Predict hold up too. Asked every kind of question about every zone and day, 14,360
-  in all, Polaris was 80% sure on average and right 80% of the time. The game only asks the
-  ones it was less than 85% sure about, because the rest are no contest (`games.py`).
 - In dollars, a simulated 1 MW battery that goes by Polaris would have made $31,163 in the
   year in the average zone, or 84% of what a perfect forecast could make. The best simple
   guess, last week's price, would have made $25,459. West Texas paid the most (`battery.py`).
@@ -250,24 +239,6 @@ and solar power, which `power.py` forecasts. It averages the two.
 .venv/bin/python trial.py
 ```
 
-### Selling at the auction, buying back in real time
-
-`paper_trader.py` tests one simple idea on every day from January 1, 2024 to December 19, 2026:
-sell 1 megawatt-hour in every hour's auction, spread evenly over the 8 zones, and buy it back at
-the real-time price. It's play money, and it leaves out fees and the cash a real trader has to
-set aside.
-
-|                                |   Total |             A day |  Days |
-| ------------------------------ | ------: | ----------------: | ----: |
-| Every day                      | $40,647 | $37.50 +/- $39.58 | 1,084 |
-| Without January 23 to 31, 2026 | $18,664 | $17.36 +/- $25.48 | 1,075 |
-
-- +/- is two standard errors: how far luck alone could move the average. Both are bigger than
-  the averages, so this may be no edge at all.
-- Nine days of one storm made 54% of the money. On January 26 the auction averaged $718, real
-  time came in at $161, and that one day made $13,357.
-- Its worst drop was $12,815, from August 18, 2024 to February 19, 2025, with or without the storm.
-
 ### The Desk
 
 The Desk replays 363 days from December 24, 2024 to December 23, 2025, each in one zone. The
@@ -284,7 +255,8 @@ at this time of day over the last 60 days, and how much of its last move usually
 After a move of 3% in an hour, the next hour brought 4.9% more of the same on the simple price,
 and 0.0% on the fair one (luck explains 0.3%).
 
-Each habit holds one contract at a time. The numbers are dollars a day, after costs:
+Each habit holds one contract at a time. The numbers are dollars a day, after costs, and +/- is
+two standard errors: how far luck alone could move the average.
 
 | Habit                   |   Simple price |     Fair price | Played on the Desk | Worst day |
 | ----------------------- | -------------: | -------------: | -----------------: | --------: |
@@ -331,15 +303,15 @@ before the one you're playing. On the whole record up to December 23, 2025, none
 
 That's what a fair price does: what a simple rule could collect is already in it.
 
-### The games
+### Make a Market
 
-The games, the rivals and the Lab all run on the same rules. A strategy is a function: what's
-known at that moment goes in, and a price to buy at and a price to sell at come out. The same
-day and seed always give the same game, and a test changes every later price to check that no
-earlier quote moves.
+You and the rivals play by the same rules. A strategy is a function: what's known at that
+moment goes in, and a price to buy at and a price to sell at come out. The same day and seed
+always give the same game, and a test changes every later price to check that no earlier quote
+moves.
 
-No habit always wins. Each of these played 1,086 games of Live Day against the usual three
-rivals: 362 practice days, with 3 different crowds of visitors (`tests/test_balance.mjs`).
+No habit always wins. Each of these played 1,086 games against the usual three rivals: 362
+hidden days, with 3 different crowds of visitors (`tests/test_balance.mjs`).
 
 | How it plays                             | Came first | Made money |       Average game | Worst day |
 | ---------------------------------------- | ---------: | ---------: | -----------------: | --------: |
@@ -354,11 +326,7 @@ rivals: 362 practice days, with 3 different crowds of visitors (`tests/test_bala
   averages look surer than they are.
 - To lean is to lower both prices when you own too many contracts, and raise them when you owe
   some. Against the same visitors, it's worth about $19 a game.
-- In Predict, always saying 50% beats Polaris in 31% of games, guessing like the day before in
-  39%, and reading the wind as well in 44%. Wild guesses win 14% and lose the most.
-- The Lab's own warning: of 200 random rules, the best one in each month averaged $28.48 a game
-  in that month and $1.61 on the rest of the year. In 11 months out of 12, it did worse.
-- These are games. Real markets have far better-informed rivals, fees and no do-overs, so none
+- This is a game. Real markets have far better-informed rivals, fees and no do-overs, so none
   of this says what would happen with real money.
 
 ### Does it work outside Texas?

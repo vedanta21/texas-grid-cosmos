@@ -1,6 +1,6 @@
 // The frame around every section. The address picks which one is on screen:
 // #/about opens about/about.js. An address can also name one of a section's own
-// pages, like the Lab in #/play/lab.
+// pages, like Make a Market in #/play/trade.
 //
 // Each section is a file with two functions. mount(root, page) fills an empty box on
 // the page and starts the section. unmount() stops everything mount started.
@@ -36,8 +36,9 @@ const main = document.querySelector('main');
 const tabs = document.querySelector('nav');
 const links = [...tabs.querySelectorAll('a')];
 
-// Both games used to be tabs of their own, and people may have kept those links.
-const MOVED = { trade: '#/play/trade', predict: '#/play/predict' };
+// Two games used to be tabs of their own, and people may have kept those links. The first one
+// is Make a Market now, and the second is gone.
+const MOVED = { trade: '#/play/trade', predict: '#/play/desk' };
 
 let running = null; // the section on screen
 let first = true; // until a section has opened

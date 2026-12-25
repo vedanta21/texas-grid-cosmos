@@ -1,6 +1,5 @@
-// Checks Live Day, the Daily Challenge and the spread game: what they know, what they say, and
-// where the money came from. The market itself is checked in test_market.mjs and test_day.mjs,
-// and who wins in test_balance.mjs.
+// Checks Make a Market: what you can know, what it says, and where the money came from. The
+// market itself is checked in test_market.mjs and test_day.mjs, and who wins in test_balance.mjs.
 // Run with: node --test "tests/*.mjs"
 //
 // Prices from the data files are in dollars. Money in a game is in whole cents.
@@ -16,15 +15,14 @@ import { addUpEveryone, HIGHEST, LIMIT, LOWEST } from '../site/market/market.js'
 import { TABLE, YOU } from '../site/market/year.js';
 import { TRUTH } from '../site/play/truth.js';
 import { LABELS, roundPrices } from '../site/trade/chart.js';
-import { cardOf, challengeOf, keepTry, keptTry, numberOf, todayInTexas } from '../site/trade/daily.js';
 import {
-  biggestMoment, isOver, knownNow, knownSoFar, marksOf, newGame, packed, playTurn, standings, startingPrices, turnsOver,
+  biggestMoment, isOver, knownNow, knownSoFar, newGame, packed, playTurn, standings, startingPrices, turnsOver,
   unpacked, whereItCameFrom, worthNow,
 } from '../site/trade/game.js';
 import { fitPrices, TIP, typePrice } from '../site/trade/handles.js';
 import {
   accountOf, describeTurn, endOf, hoursOf, lessonFrom, linesNow, momentOf, openingLines, readPrice, resultOf, revealOf, signed,
-  signedWhole, spreadLesson, styleOf,
+  signedWhole, styleOf,
 } from '../site/trade/words.js';
 import { flat, noisy, pretend, pretendDays } from './pretend_days.mjs';
 
@@ -33,7 +31,6 @@ const hasDays = existsSync(new URL('../site/data/play.json', import.meta.url));
 const needsDays = { skip: !hasDays };
 
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
-const TOWN = { city: 'Dallas' };
 const NOBODY = { buy: LOWEST, sell: HIGHEST }; // nobody trades at these
 const DAYS = pretendDays(60);
 
@@ -80,13 +77,12 @@ test('a tiny game, by hand', () => {
   const { turns, gap, move } = whereItCameFrom(end);
   assert.deepEqual(turns[0], { turn: 0, trades: 3, gap: 400, held: 1, moved: 100, move: 100 });
   assert.deepEqual([gap, move], [400, 100]);
-  assert.deepEqual(marksOf(end), [1, 0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(accountOf(end), { gap: 400, move: 100, profit: 500, informed: { trades: 1, gain: 100 } });
 
   const moment = momentOf(end);
   assert.equal(`${moment.text} ${moment.amount}`, 'Midnight to 3 AM: your gap earned the most, from 3 trades. +$4.00');
   assert.equal(resultOf(end), 'You finished with +$5.00');
-  assert.equal(revealOf(end, TOWN), 'It was Thursday, April 3, 2025, and power averaged $21.00.');
+  assert.equal(revealOf(end), 'It was Thursday, April 3, 2025, and power averaged $21.00.');
 });
 
 // --- Money ---
@@ -123,21 +119,20 @@ test('a game with no trades ends at exactly $0, and still says something true', 
   assert.equal(worthNow(end), 0);
   assert.equal(biggestMoment(end), null);
   assert.equal(momentOf(end), null);
-  assert.deepEqual(marksOf(end), flat(0, 8));
   assert.deepEqual(accountOf(end), { gap: 0, move: 0, profit: 0, informed: { trades: 0, gain: 0 } });
   assert.match(resultOf(end), /with\s\$0\.00$/);
   const halfway = play(newGame(DAYS[0]), () => NOBODY, 4);
-  assert.equal(linesNow(halfway, TOWN)[0], 'No trades yet. Smaller gaps win more visitors.');
-  assert.match(describeTurn(halfway, TOWN), /^No visitor traded with you\./);
+  assert.equal(linesNow(halfway)[0], 'No trades yet. Smaller gaps win more visitors.');
+  assert.match(describeTurn(halfway), /^No visitor traded with you\./);
 });
 
 test('nobody passes the limit, and the page says so when you reach it', () => {
   const greedy = play(newGame(TINY, { rivals: [] }), () => ({ buy: 9000, sell: 9001 }), 3);
   assert.equal(greedy.market.traders[YOU].contracts, LIMIT);
-  assert.equal(linesNow(greedy, TOWN)[0], 'You own 10, the most you can. Lower your sell price.');
+  assert.equal(linesNow(greedy)[0], 'You own 10, the most you can. Lower your sell price.');
   const generous = play(newGame(TINY, { rivals: [] }), () => ({ buy: -9001, sell: -9000 }), 3);
   assert.equal(generous.market.traders[YOU].contracts, -LIMIT);
-  assert.equal(linesNow(generous, TOWN)[0], 'You owe 10, the most you can. Raise your buy price.');
+  assert.equal(linesNow(generous)[0], 'You owe 10, the most you can. Raise your buy price.');
 });
 
 // --- What you can see ---
@@ -151,7 +146,7 @@ test('no peeking: everything on the screen is the same whatever the later prices
     market: { ...game.market, visitors: game.market.visitors.map((one, i) => ({ ...one, informed: i % 3 === 0, value: values[i % values.length] })) },
   });
   const everythingShown = (game) => ({
-    knowns: knownSoFar(game), lines: turnsOver(game) > 0 && linesNow(game, TOWN), spoken: turnsOver(game) > 0 && describeTurn(game, TOWN),
+    knowns: knownSoFar(game), lines: turnsOver(game) > 0 && linesNow(game), spoken: turnsOver(game) > 0 && describeTurn(game),
     order: standings(game), account: whereItCameFrom(game), prices: game.market.prices, visits: game.market.visits,
   });
   let held = 0;
@@ -190,14 +185,12 @@ test('each turn adds its own hours, and the last one leaves nothing to guess', (
 const wordsIn = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
 
 test('at most 25 words come before your first move', () => {
-  const places = [{ city: 'Corpus Christi' }, { spread: true }];
+  const places = [{ city: 'Corpus Christi' }];
   if (hasDays) places.push(...read('index').zones);
   for (const place of places) {
-    for (const isDaily of [false, true]) {
-      const lines = [...openingLines(place, isDaily), ...Object.values(LABELS), TIP];
-      assert.ok(wordsIn(lines) <= 25, `${wordsIn(lines)} words: ${lines.join(' / ')}`);
-      assert.ok(wordsIn([...lines, TRUTH]) <= 30); // the small line that both games always show
-    }
+    const lines = [...openingLines(place), ...Object.values(LABELS), TIP];
+    assert.ok(wordsIn(lines) <= 25, `${wordsIn(lines)} words: ${lines.join(' / ')}`);
+    assert.ok(wordsIn([...lines, TRUTH]) <= 30); // the small line that both games always show
   }
 });
 
@@ -205,7 +198,7 @@ test('the first line says which way you want the price to go', () => {
   const holding = (contracts, visits = [{ trader: YOU }]) => {
     const game = play(newGame(DAYS[1], { rivals: [] }), () => NOBODY, 1);
     const traders = [{ ...game.market.traders[YOU], contracts }];
-    return linesNow({ ...game, market: { ...game.market, traders, visits } }, TOWN)[0];
+    return linesNow({ ...game, market: { ...game.market, traders, visits } })[0];
   };
   assert.equal(holding(4), 'You own 4, so you want the price to rise.');
   assert.equal(holding(-4), 'You owe 4, so you want the price to fall.');
@@ -216,16 +209,13 @@ test('the first line says which way you want the price to go', () => {
 test('the second line compares the newest hours with the auction, and points out the dearest ones', () => {
   // The auction's dearest hour starts at 7 PM.
   const auction = flat(20).map((price, hour) => (hour === 19 ? 90 : price));
-  const after = (turn, changes) => linesNow(play(newGame(pretend({ auction, ...changes })), () => NOBODY, turn), TOWN)[1];
+  const after = (turn, changes) => linesNow(play(newGame(pretend({ auction, ...changes })), () => NOBODY, turn))[1];
   assert.equal(after(1, { real: flat(32.4) }), "Midnight to 3 AM came in $12 above the auction's guess.");
   assert.equal(after(2, { real: flat(12.5) }), "3 to 6 AM came in $7.50 below the auction's guess.");
   assert.equal(after(1, { real: flat(20.2) }), 'Midnight to 3 AM went about as the auction guessed.');
   assert.match(after(6, {}), / Its dearest hours come next, so a wide gap is safer\.$/);
   const early = flat(20).map((price, hour) => (hour === 16 ? 90 : price)); // 4 PM
   assert.match(after(6, { auction: early }), / It expects cheaper hours: you can narrow your gap\.$/);
-  // The spread has no dearest hours to point at.
-  const spread = play(newGame(pretend({ auction, size: 20, peak: 90 }), { turns: 4 }), () => NOBODY, 3);
-  assert.doesNotMatch(linesNow(spread, { spread: true })[1], /dearest/);
 });
 
 test('hours read like speech', () => {
@@ -285,7 +275,7 @@ test('the lesson is one sentence, about the one change that helped', () => {
     lessonFrom({ before, change: null }, rule, game),
     'Your style holds up: over 362 past days it averages +$5.00 a game, give or take $3.10 of luck, and its worst day is \u2212$200.00.',
   );
-  for (const text of [say('lean', { lean: 'little' }), lessonFrom({ before, change: null }, rule, game), spreadLesson()]) {
+  for (const text of [say('lean', { lean: 'little' }), lessonFrom({ before, change: null }, rule, game)]) {
     assert.equal(text.match(/[.!?](\s|$)/g).length, 1, text);
   }
   assert.equal(styleOf(rule), "from yesterday's prices, 22% gap, never leaning");
@@ -298,7 +288,7 @@ test('gains carry a sign, in cents and in whole dollars', () => {
 });
 
 test('a turn is told in full for people who listen to the page', () => {
-  const said = describeTurn(playTurn(tinyGame(), { buy: 1900, sell: 2200 }), TOWN);
+  const said = describeTurn(playTurn(tinyGame(), { buy: 1900, sell: 2200 }));
   assert.equal(
     said,
     'You bought 2 at $19.00. You sold 1 at $22.00. New prices, midnight to 3 AM: $28.00, $28.00, $28.00. ' +
@@ -376,75 +366,19 @@ test('a kept game that no longer fits is dropped', () => {
   for (const one of broken) assert.equal(unpacked(one, DAYS), null);
 });
 
-// --- The Daily Challenge ---
-
-test('the date is the one in Texas, in winter and in summer', () => {
-  const at = (moment) => todayInTexas(new Date(moment));
-  assert.deepEqual([at('2026-12-25T05:59:00Z'), at('2026-12-25T06:00:00Z')], ['2026-12-24', '2026-12-25']);
-  assert.deepEqual([at('2027-07-01T04:59:00Z'), at('2027-07-01T05:00:00Z')], ['2027-06-30', '2027-07-01']);
-  assert.deepEqual(['2026-12-24', '2027-01-01', '2028-12-24'].map(numberOf), [1, 9, 732]);
-});
-
-test('everyone gets the same day and visitors on a date, and no day repeats until all have been used', () => {
-  const dateAfter = (count) => new Date(Date.UTC(2026, 11, 24 + count)).toISOString().slice(0, 10);
-  assert.deepEqual(challengeOf('2027-02-14', DAYS), challengeOf('2027-02-14', structuredClone(DAYS)));
-  const round = Array.from({ length: DAYS.length }, (_, i) => challengeOf(dateAfter(i), DAYS));
-  assert.equal(new Set(round.map(({ day }) => day.day)).size, DAYS.length);
-  assert.equal(new Set(round.map(({ seed }) => seed)).size, DAYS.length);
-  assert.notDeepEqual(round.map(({ day }) => day.day), DAYS.map(({ day }) => day)); // shuffled
-  const again = challengeOf(dateAfter(DAYS.length), DAYS);
-  assert.equal(again.day.day, round[0].day.day);
-  assert.notEqual(again.seed, round[0].seed); // the same day, with other visitors
-  assert.ok(challengeOf('2020-01-01', DAYS).day); // a computer whose clock is wrong still gets one
-});
-
-test('the scored try is kept for its own date only', () => {
-  const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const use = (storage) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
-  const kept = {};
-  try {
-    use({ getItem: (name) => kept[name] ?? null, setItem: (name, value) => (kept[name] = value) });
-    assert.equal(keptTry('2026-12-24'), null);
-    const { day, seed } = challengeOf('2026-12-24', DAYS);
-    const game = play(newGame(day, { seed }), around(0.1), 5);
-    keepTry('2026-12-24', packed(game));
-    assert.deepEqual(unpacked(keptTry('2026-12-24'), DAYS), game);
-    assert.equal(keptTry('2026-12-25'), null);
-    // A browser that refuses to store anything doesn't stop the game.
-    use({ getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } });
-    keepTry('2026-12-24', packed(game));
-    assert.equal(keptTry('2026-12-24'), null);
-  } finally {
-    if (real) Object.defineProperty(globalThis, 'localStorage', real);
-    else delete globalThis.localStorage;
-  }
-});
-
-test('the card has your score, whether you beat Polaris, and one mark for each turn', () => {
-  const card = (...amounts) => cardOf('2026-12-24', endedWith(...amounts)).split('\n');
-  assert.deepEqual(card(6102, 100, 0, 0), ['Texas Grid Cosmos, day 1', 'December 24, 2026: +$61.02 in play money', 'Beat Polaris, \u2013\u2013\u2013\u2013\u2013\u2013\u2013\u2013']);
-  assert.match(card(-500, 100, 0, 0)[2], /^Polaris won, /);
-  assert.match(card(100, 100, 0, 0)[2], /^Tied with Polaris, /);
-  const { day, seed } = challengeOf('2026-12-30', DAYS);
-  const [, , marks] = cardOf('2026-12-30', play(newGame(day, { seed }), around(0.1))).split('\n');
-  assert.match(marks, /, [\u25b2\u25bc\u2013]{8}$/);
-});
-
 // --- The real hidden days ---
 
-test('every real hidden day opens and plays to the end, in both games', needsDays, () => {
-  for (const [name, turns, place] of [['play', 8, TOWN], ['spread', 4, { spread: true }]]) {
-    for (const day of read(name).days) {
-      let game = newGame(day, { turns });
-      const { buy, sell } = startingPrices(day, turns);
-      assert.ok(buy < sell, day.day);
-      while (!isOver(game)) {
-        game = playTurn(game, { buy, sell });
-        if (isOver(game)) break;
-        const [mine, theirs] = linesNow(game, place);
-        assert.ok(mine.length <= 56 && theirs.length <= 110, `${mine} / ${theirs}`);
-      }
-      assert.ok(resultOf(game).length <= 45 && !/NaN|undefined/.test(describeTurn(game, place) + revealOf(game, place)), day.day);
+test('every real hidden day opens and plays to the end', needsDays, () => {
+  for (const day of read('play').days) {
+    let game = newGame(day);
+    const { buy, sell } = startingPrices(day);
+    assert.ok(buy < sell, day.day);
+    while (!isOver(game)) {
+      game = playTurn(game, { buy, sell });
+      if (isOver(game)) break;
+      const [mine, theirs] = linesNow(game);
+      assert.ok(mine.length <= 56 && theirs.length <= 110, `${mine} / ${theirs}`);
     }
+    assert.ok(resultOf(game).length <= 45 && !/NaN|undefined/.test(describeTurn(game) + revealOf(game)), day.day);
   }
 });

@@ -1,8 +1,8 @@
 // Rules for setting two prices, and the rivals who follow them.
 //
 // A strategy is a function: what a trader can see now goes in, and a buy price and a sell
-// price come out, in whole cents. pricesFrom() turns a rule from the Strategy Lab into one.
-// The rivals are rules too, so you can open any of them in the Lab.
+// price come out, in whole cents. pricesFrom() turns a rule into one. The rivals follow rules,
+// and style.js finds the rule that comes closest to the way you played.
 
 import { averageWith } from './day.js';
 import { HIGHEST, LOWEST } from './market.js';
@@ -27,10 +27,6 @@ export const STARTS = {
 export const GAPS = [0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8];
 export const LEANS = { none: 0, little: 0.05, lot: 0.15 }; // of the gap, for each contract
 export const STORMS = { same: 1, double: 2, out: Infinity }; // times the gap
-
-// Whether something kept in the browser is still a rule that this page knows
-export const isRule = (kept) =>
-  kept?.start in STARTS && GAPS.includes(kept.gap) && typeof kept.narrow === 'boolean' && kept.lean in LEANS && kept.storm in STORMS;
 
 // A rule: { start, gap, narrow, lean, storm }. The gap runs from the buy price to the sell
 // price, as a share of the day's price.

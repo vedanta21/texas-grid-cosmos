@@ -150,7 +150,7 @@ def test_how_far_past_its_price_a_stop_trades_by_hand():
 @pytest.mark.skipif(not (PRICES_FILE.exists() and QUARTERS_FILE.exists()), reason="needs the downloaded prices")
 def test_no_simple_habit_earns_money_on_the_fair_price():
     rows = add_fair_price(load_rows())
-    assert rows["Day"].max() == LAST_DAY  # the sealed year never comes near the Desk
+    assert rows["Day"].max() == LAST_DAY  # the year after it never comes near the Desk
     practice = rows[rows["Day"] >= FIRST_DAY]
     assert practice["Day"].nunique() > 350 and practice["Fair"].notna().all()
 

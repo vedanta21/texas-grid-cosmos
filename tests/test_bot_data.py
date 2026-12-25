@@ -7,7 +7,7 @@ import pytest
 
 import spikes
 from bot import INPUT_GROUPS
-from export_bot_data import check_month, check_questions, choose_chances, choose_shown, month_files, range_record, share
+from export_bot_data import check_month, choose_chances, choose_shown, month_files, range_record, share
 from places import CITIES
 
 
@@ -182,28 +182,6 @@ def test_a_broken_month_is_refused(month, change, complaint):
     check_month(month)
     with pytest.raises(ValueError, match=complaint):
         check_month(break_it(month, change))
-
-
-CLUE = {"fact": "$24.27", "name": "day before", "more": "The day before, it cost $24.27 at 2 PM."}
-QUESTION = {"day": "2026-02-16", "zone": "LZ_WEST", "clues": [CLUE] * 3, "before": False, "chance": 0.5, "answer": True}
-
-
-@pytest.mark.parametrize(
-    "change, complaint",
-    [
-        ({"day": "2021-02-16"}, "outside the bot's test"),
-        ({"zone": "HB_WEST"}, "No such zone"),
-        ({"chance": 1.0}, "between 0 and 1"),
-        ({"answer": 1}, "true or false"),
-        ({"before": 0}, "true, false or nothing"),
-        ({"clues": [CLUE] * 2}, "3 clues"),
-        ({"clues": [CLUE, CLUE, CLUE | {"fact": ""}]}, "3 clues"),
-    ],
-)
-def test_a_broken_question_never_reaches_the_site(change, complaint):
-    check_questions([QUESTION, QUESTION | {"before": None}])
-    with pytest.raises(ValueError, match=complaint):
-        check_questions([QUESTION, QUESTION | change])
 
 
 def test_a_share_is_only_rounded_once():

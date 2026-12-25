@@ -67,12 +67,7 @@
   height: clamp(17rem, calc(100svh - 22.2rem), 36rem);
 }
 
-.trade[data-stage="over"] .chart.with-card {
-  height: clamp(17rem, calc(100svh - 22.5rem), 36rem);
-}
-
-.trade .chart canvas,
-.replay canvas {
+.trade .chart canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -272,30 +267,6 @@
   }
 }
 
-.trade .ending:has(.card:not([hidden])) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 3rem;
-  margin-bottom: 0.4rem;
-}
-
-.trade .card {
-  display: flex;
-  align-items: center;
-  gap: 1.75rem;
-  grid-row: 1 / 3;
-  grid-column: 2;
-}
-
-.trade .card pre {
-  margin: 0;
-  padding-left: 1rem;
-  border-left: 1px solid var(--muted);
-  color: var(--starlight);
-  font: inherit;
-  line-height: 1.55;
-}
-
 /* Everything else */
 
 /* At the right end of the row that starts with More, so it takes no room of its own */
@@ -348,13 +319,6 @@
   cursor: default;
 }
 
-/* The replay on its own, in the Strategy Lab */
-
-.replay .picture {
-  position: relative;
-  height: clamp(16rem, 52svh, 28rem);
-}
-
 @media (max-width: 640px) {
   .trade .words {
     min-height: 8.75rem;
@@ -388,23 +352,6 @@
 
   .trade[data-stage="over"] .words {
     min-height: 0;
-  }
-
-  .trade .ending:has(.card:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .trade .card {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.6rem;
-    grid-row: 1;
-    grid-column: 1;
-    margin: 0.25rem 0 0.9rem;
-  }
-
-  .trade .card .action {
-    justify-content: center;
   }
 
   .trade .handles label {

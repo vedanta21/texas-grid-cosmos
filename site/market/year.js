@@ -1,7 +1,7 @@
 // Plays a rule on many hidden days, and sums up how it went.
 //
 // The date is the seed. So each day always brings the same visitors, to a game you play
-// yourself and to the Lab, and two rules can be compared on exactly the same games.
+// yourself and to a rule, and two rules can be compared on exactly the same games.
 
 import { inviteVisitors, realAverage, seenBy, TURNS } from './day.js';
 import { openMarket, playOut } from './market.js';

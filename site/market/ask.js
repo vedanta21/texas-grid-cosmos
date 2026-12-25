@@ -1,9 +1,8 @@
 // Sends long jobs to the background and gives back a promise of the answer.
 //
-//   const [results] = await ask('play', days, { rules: [rule] });
 //   const { before, change } = await ask('improve', days, { rule });
 //
-// Both also take { rivals }, and { first, last } to use only some of the days, like slice().
+// It also takes { rivals }, and { first, last } to use only some of the days, like slice().
 
 let worker = null;
 let sent = new WeakMap(); // the lists of days the worker already has
@@ -37,24 +36,4 @@ function start() {
     [worker, sent] = [null, new WeakMap()]; // so the next job starts a new one
   });
   return started;
-}
-
-// For a slider, which moves faster than a year can be played. While one job runs, this
-// remembers only the newest of the others, so the page never falls behind your finger.
-export function newestOnly(run) {
-  let [running, next] = [false, null];
-  return async (request) => {
-    next = { request };
-    if (running) return;
-    running = true;
-    try {
-      while (next) {
-        const { request: now } = next;
-        next = null;
-        await run(now);
-      }
-    } finally {
-      running = false;
-    }
-  };
 }

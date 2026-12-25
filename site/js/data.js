@@ -66,14 +66,9 @@ async function loadChecked(name) {
 export const loadBot = () => loadChecked('bot');
 export const loadMatches = () => loadChecked('matches'); // the zones whose prices match most often
 export const loadGrid = () => loadChecked('grid'); // ERCOT's own forecast of demand, wind and sun
-// The hidden days to trade. The sealed year only loads when someone asks to be graded on it.
-export const loadPlayDays = async () => (await loadChecked('play')).days;
-export const loadSpreadDays = async () => (await loadChecked('spread')).days;
-export const loadSealedDays = async () => (await loadChecked('sealed')).days;
 export const loadDesk = () => loadChecked('desk/index'); // how many days the Desk can replay
 export const loadDeskDay = (number) => loadChecked(`desk/${number}`);
-export const loadPaper = () => loadChecked('paper'); // selling at the auction and buying back in real time
-export const loadQuestions = async () => (await loadChecked('questions')).questions;
+export const loadPlayDays = async () => (await loadChecked('play')).days; // the hidden days for Make a Market
 
 // A month of forecasts, or null for a month from before the bot's test.
 export async function loadForecasts(name) {

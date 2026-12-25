@@ -20,7 +20,6 @@ const hasDays = existsSync(file);
 const DAYS = hasDays ? JSON.parse(readFileSync(file, 'utf8')).days : [];
 const needsDays = { skip: !hasDays };
 
-const TOWN = { city: 'Dallas' };
 const NOBODY = { buy: LOWEST, sell: HIGHEST }; // nobody trades at these
 
 function play(game, choose, until = Infinity) {
@@ -41,18 +40,18 @@ function sellersOnly(day = pretend()) {
   return { ...game, market: { ...game.market, visitors: game.market.visitors.map((one) => ({ ...one, value: 1000 })) } };
 }
 
-const hintOf = (game) => linesNow(game, TOWN)[1];
+const hintOf = (game) => linesNow(game)[1];
 
 // --- When you can't buy or sell any more ---
 
 test('when you own the most you can, the page counts the visitors you had no room for', () => {
   const buying = () => ({ buy: 1900, sell: 9000 });
   const one = play(sellersOnly(), buying, 1); // you bought 8 of 8
-  assert.equal(linesNow(one, TOWN)[0], 'You own 8, so you want the price to rise.');
+  assert.equal(linesNow(one)[0], 'You own 8, so you want the price to rise.');
   assert.doesNotMatch(hintOf(one), /room/);
   const two = play(one, buying, 2); // 2 more fit, and 6 don't
   assert.equal(two.market.traders[YOU].contracts, LIMIT);
-  assert.deepEqual(linesNow(two, TOWN), [
+  assert.deepEqual(linesNow(two), [
     'You own 10, the most you can. Lower your sell price.',
     "3 to 6 AM came in $10 above the auction's guess. You had no room for 6 more visitors.",
   ]);
@@ -150,7 +149,7 @@ test('every line fits in the room the page keeps for it, however you play', need
     for (const choose of [() => startingPrices(day), around(0.1), around(0.3), () => NOBODY]) {
       let game = playTurn(newGame(day), choose(newGame(day)));
       while (!isOver(game)) {
-        const [title, hint] = linesNow(game, TOWN);
+        const [title, hint] = linesNow(game);
         assert.ok(title.length <= 52 && hint.length <= 110, `${title} / ${hint}`);
         game = playTurn(game, choose(game));
       }
@@ -209,5 +208,5 @@ test('before the first turn, the page tells what the picture shows', () => {
 
 test('after a turn, it tells both lines at the top too', () => {
   const game = play(sellersOnly(), () => ({ buy: 1900, sell: 9000 }), 2);
-  assert.ok(describeTurn(game, TOWN).includes(linesNow(game, TOWN).join(' ')));
+  assert.ok(describeTurn(game).includes(linesNow(game).join(' ')));
 });

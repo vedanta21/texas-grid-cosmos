@@ -64,16 +64,6 @@ export const PAGE = /* html */ `
         <a href="#/play/trade">Play a day</a>
       </li>
       <li>
-        <h3>Strategy Lab</h3>
-        <p>Turn the way you trade into one sentence, and watch it play a whole year of days at once.</p>
-        <a href="#/play/lab">Build a rule</a>
-      </li>
-      <li>
-        <h3>Predict</h3>
-        <p>Read three clues, say how sure you are, then see how sure Polaris was and what really happened.</p>
-        <a href="#/play/predict">Make a call</a>
-      </li>
-      <li>
         <h3>Bot</h3>
         <p>Put Polaris's forecast next to the real price for any day, and see its worst misses.</p>
         <a href="#/bot">Meet the bot</a>
