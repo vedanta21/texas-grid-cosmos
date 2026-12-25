@@ -282,6 +282,7 @@
 }
 
 .trade .rival input {
+  flex: none; /* or a long line beside it squeezes the box, and the names no longer line up */
   width: 1.15rem;
   min-height: 0;
   height: 1.15rem;

@@ -258,7 +258,15 @@
 }
 
 .lab .side dd button {
+  position: relative;
   min-height: 0;
+}
+
+/* The number is shorter than a fingertip, so the space around it counts as the button too. */
+.lab .side dd button::after {
+  content: "";
+  position: absolute;
+  inset: -0.55rem 0;
 }
 
 .lab .side [data-color="up"] {
