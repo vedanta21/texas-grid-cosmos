@@ -5,6 +5,7 @@
 
 const PAGES = {
   trade: { name: 'Trade', load: () => import('../trade/trade.js') },
+  lab: { name: 'Lab', load: () => import('../lab/lab.js') },
   predict: { name: 'Predict', load: () => import('../predict/predict.js') },
   daily: { name: 'Daily', inside: 'trade', load: () => import('../trade/trade.js') },
   spread: { name: 'Spread', inside: 'trade', load: () => import('../trade/trade.js') },
