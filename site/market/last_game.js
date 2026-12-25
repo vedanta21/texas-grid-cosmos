@@ -1,5 +1,5 @@
-// Your last game of Live Day, kept in this browser so the Lab can start from the way you
-// played it.
+// Your last game of Make a Market, kept in this browser so the Lab can start from the way
+// you played it.
 
 import { isRule } from './rules.js';
 
@@ -18,7 +18,7 @@ export function keepLastGame(game) {
 export function lastGame() {
   try {
     const game = JSON.parse(localStorage.getItem(NAME));
-    if (!isRule(game?.rule)) return null;
+    if (!isRule(game?.rule) || !/^\d{4}-\d\d-\d\d$/.test(game.day)) return null;
     return { ...game, change: isRule(game.change) ? game.change : null };
   } catch {
     return null;

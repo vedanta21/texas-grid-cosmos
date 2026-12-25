@@ -1,4 +1,4 @@
-// Turns a game of Live Day into sentences. Money comes in as whole cents.
+// Turns a game of Make a Market into sentences. Money comes in as whole cents.
 
 import { formatClock, formatDay } from '../js/data.js';
 import { formatPrice } from '../js/scale.js';
@@ -62,13 +62,15 @@ function aboutYou({ market }) {
   const { contracts } = market.traders[YOU];
   const many = Math.abs(contracts);
   if (many === LIMIT) {
-    return contracts > 0 ? `You own ${LIMIT}, the most you can. Lower your prices.` : `You owe ${LIMIT}, the most you can. Raise your prices.`;
+    // Your other price can't trade before this one makes room.
+    return contracts > 0 ? `You own ${LIMIT}, the most you can. Lower your sell price.` : `You owe ${LIMIT}, the most you can. Raise your buy price.`;
   }
   if (contracts > 0) return `You own ${many}, so you want the price to rise.`;
   if (contracts < 0) return `You owe ${many}, so you want the price to fall.`;
-  const traded = market.visits.some(({ trader }) => trader === YOU);
-  return traded ? "You own none and owe none, so you're safe." : 'Nobody took your prices. Try a smaller gap.';
+  return hasTraded({ market }) ? "You own none and owe none, so you're safe." : 'No trades yet. Smaller gaps win more visitors.';
 }
+
+const hasTraded = ({ market }) => market.visits.some(({ trader }) => trader === YOU);
 
 const mean = (numbers) => numbers.reduce((sum, number) => sum + number, 0) / numbers.length;
 
@@ -84,14 +86,29 @@ function aboutTheDay(game, place) {
     : `${hours} came in ${amount} ${surprise > 0 ? 'above' : 'below'} the auction's guess.`;
   if (place.spread) return what;
 
-  // The auction says when the dearest hours should be. Point them out just before, when
-  // anything can still happen, and just after, when most of the doubt is gone.
+  if (turn === turns - 1) return `${what} ${atStake(game)}`;
+  const missed = game.market.visits.filter(({ round, full }) => round === turn && full.includes(YOU)).length;
+  if (missed > 0) return `${what} You had no room for ${plural(missed, 'more visitor')}.`;
+
+  // The auction says when the dearest hours should be. The light can move the most then. Once
+  // they're over, say so only if it expects every hour that's left to be clearly cheaper.
   const dearest = auction.indexOf(Math.max(...auction));
-  const next = whatIsKnown(game.day, turn, turns).finished.length;
-  const later = turn + 1 < turns ? whatIsKnown(game.day, turn + 1, turns).finished.length : auction.length;
-  if (dearest >= next && dearest < later) return `${what} The dearest hours come next, so leave room.`;
-  if (dearest >= first && dearest < finished.length) return `${what} The dearest hours are over, so you can tighten up.`;
+  const next = finished.length;
+  const later = whatIsKnown(game.day, turn + 1, turns).finished.length;
+  if (dearest >= next && dearest < later) return `${what} Its dearest hours come next, so a wide gap is safer.`;
+  const cheaper = auction[dearest] - Math.max(...auction.slice(next)) > size / 4;
+  if (dearest >= first && dearest < next && cheaper) return `${what} It expects cheaper hours: you can narrow your gap.`;
   return what;
+}
+
+// What the last turn is about: where you'd end if nobody traded with you again. The likely
+// range is right about 8 times in 10.
+function atStake(game) {
+  const { cash, contracts } = game.market.traders[YOU];
+  if (contracts === 0) return `Last turn: only a new trade can change your ${signedWhole(cash)}.`;
+  const { low, high } = knownNow(game);
+  const [from, to] = [low, high].map((price) => cash / 100 + contracts * price).sort((a, b) => a - b);
+  return `Last turn: so far you'd likely end at ${signedWhole(Math.floor(from) * 100)} to ${signedWhole(Math.ceil(to) * 100)}.`;
 }
 
 // --- The end ---
@@ -128,23 +145,43 @@ export function momentOf(game) {
   return { ...moment, text: `${when}: ${what}.`, amount: signed(gain) };
 }
 
+// Does a rule move its prices further than the one before did, for each contract it holds?
+const leansMore = (rule, before) => before.lean === 'none' || rule.lean === 'lot';
+
 // What to learn, in one sentence: the one change that would have helped your style the most,
 // over a year of days. It comes from bestChange() in ../market/style.js.
 const CHANGES = {
   gap: (rule, before) => (rule.gap > before.gap ? 'Leave a wider gap' : 'Leave a smaller gap'),
   narrow: (rule) => (rule.narrow ? 'Tighten your gap as the light narrows' : 'Keep your gap as wide at night as in the morning'),
   lean: (rule, before) =>
-    before.lean === 'none' || (before.lean === 'little' && rule.lean === 'lot')
+    leansMore(rule, before)
       ? 'Lower both prices when you own too many, and raise them when you owe'
       : 'Move your prices less when you hold contracts',
   start: () => 'Start from the auction, and correct it with the hours that are over',
   storm: (rule) => (rule.storm === 'double' ? 'Double your gap on stormy days' : 'Keep your usual gap on stormy days'),
 };
 
-export function lessonFrom({ before, change }, rule) {
-  const days = `over ${before.games} past days`;
-  if (!change) return `Your style holds up: ${days}, no single change clearly beats it.`;
-  return `${CHANGES[change.part](change.rule, rule)}: ${days}, that adds ${money(Math.round(change.more.average))} a game to your style.`;
+export function lessonFrom({ before, change }, rule, game) {
+  const { games, average, luck, worst } = change ? change.more : before;
+  const days = `over ${games} past days`;
+  const share = `a game, give or take ${money(Math.round(luck))} of luck`; // an average never comes without it
+  if (!change) {
+    const start = average > luck ? 'Your style holds up' : 'No single change clearly helps your style';
+    return `${start}: ${days} it averages ${signed(Math.round(average))} ${share}, and its worst day is ${signed(worst)}.`;
+  }
+  const what = CHANGES[change.part](change.rule, rule);
+  const lead = leadOf(change, rule, game);
+  const advice = lead ? `${lead}, but ${what[0].toLowerCase()}${what.slice(1)}` : what;
+  return `${advice}: ${days}, that adds ${money(Math.round(average))} ${share}, and costs ${money(Math.max(0, -worst))} on its worst day.`;
+}
+
+// The lesson is about a whole year, so it can go against the game you just played. Then it
+// starts by saying so.
+function leadOf(change, rule, game) {
+  if (!hasTraded(game)) return 'Nobody traded with you this time';
+  const { kind, gain } = biggestMoment(game) ?? {};
+  const holdLess = change.part === 'lean' && leansMore(change.rule, rule);
+  return holdLess && kind === 'move' && gain > 0 ? 'Holding on paid off this time' : '';
 }
 
 export const spreadLesson = () =>
@@ -165,6 +202,14 @@ export const styleOf = ({ start, gap, narrow, lean }) =>
 
 // --- For screen readers: everything one turn changed ---
 
+// Before the first turn there's only the picture to tell, and your two prices.
+export const describeStart = (game, { buy, sell }) => `${aboutTheLight(game)} You buy at ${money(buy)} and sell at ${money(sell)}.`;
+
+function aboutTheLight(game) {
+  const known = knownNow(game);
+  return `A contract is worth about ${formatPrice(expected(known))} now, and will likely pay from ${formatPrice(known.low)} to ${formatPrice(known.high)}.`;
+}
+
 export function describeTurn(game, place) {
   const { market } = game;
   const turn = turnsOver(game);
@@ -178,7 +223,7 @@ export function describeTurn(game, place) {
   const order = standings(game).map(({ name, worth }) => `${name} ${signed(worth)}`).join(', ');
   const now = isOver(game)
     ? `${resultOf(game)}. ${revealOf(game, place)}`
-    : `A contract is worth about ${formatPrice(expected(knownNow(game)))} now, and will likely pay from ${formatPrice(knownNow(game).low)} to ${formatPrice(knownNow(game).high)}. ${aboutYou(game)}`;
+    : `${aboutTheLight(game)} ${linesNow(game, place).join(' ')}`;
   return `${trades.join(' ')} ${prices} ${now} In order: ${order}.`;
 }
 

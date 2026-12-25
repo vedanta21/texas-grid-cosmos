@@ -6,7 +6,7 @@
 // Both also take { rivals }, and { first, last } to use only some of the days, like slice().
 
 let worker = null;
-const sent = new WeakMap(); // the lists of days the worker already has
+let sent = new WeakMap(); // the lists of days the worker already has
 const waiting = new Map();
 let count = 0;
 
@@ -34,6 +34,7 @@ function start() {
   started.addEventListener('error', () => {
     for (const { reject } of waiting.values()) reject(new Error("The background worker didn't start. Reload the page."));
     waiting.clear();
+    [worker, sent] = [null, new WeakMap()]; // so the next job starts a new one
   });
   return started;
 }

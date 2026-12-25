@@ -69,6 +69,7 @@
     max-width: 25rem;
     text-align: right;
     text-wrap: balance;
+    text-shadow: var(--halo), var(--halo), var(--halo), var(--halo), var(--halo), var(--halo); /* the clouds pass behind it */
   }
 
   /* Below the first screen */

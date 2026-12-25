@@ -4,7 +4,7 @@
 // while you're in there.
 
 const PAGES = {
-  trade: { name: 'Trade', load: () => import('../trade/trade.js') },
+  trade: { name: 'Make a Market', load: () => import('../trade/trade.js') },
   lab: { name: 'Lab', load: () => import('../lab/lab.js') },
   predict: { name: 'Predict', load: () => import('../predict/predict.js') },
   daily: { name: 'Daily', inside: 'trade', load: () => import('../trade/trade.js') },
@@ -22,7 +22,7 @@ export function unmount() {
 }
 
 export async function mount(root, page = FIRST) {
-  if (!(page in PAGES)) {
+  if (!Object.hasOwn(PAGES, page)) {
     window.location.replace(`#/play/${FIRST}`); // the address changes, so this section opens again
     return;
   }
@@ -32,10 +32,19 @@ export async function mount(root, page = FIRST) {
   root.className = 'play';
   root.append(menuFor(page, inside), box);
 
-  const section = await load();
-  if (!root.isConnected) return; // you left while it was loading
-  running = section;
-  await section.mount(box, page);
+  try {
+    const section = await load();
+    if (!root.isConnected) return; // you left while it was loading
+    running = section;
+    await section.mount(box, page);
+  } catch (error) {
+    // Say it under the menu, so you can still open the other pages.
+    if (!root.isConnected) return;
+    console.error(error);
+    unmount();
+    box.className = 'problem';
+    box.textContent = `This page didn't open. ${error.message}`;
+  }
 }
 
 function menuFor(page, inside) {

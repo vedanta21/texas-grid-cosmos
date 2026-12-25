@@ -1,4 +1,4 @@
-// A game of Live Day: one hidden day, you, and up to 3 rivals.
+// A game of Make a Market: one hidden day, you, and up to 3 rivals.
 //
 // The market's rules are in ../market/. This file plays a turn, says what everyone is worth
 // so far, and works out afterward where the money came from. It never draws anything.

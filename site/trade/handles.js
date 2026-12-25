@@ -4,16 +4,21 @@
 import { HIGHEST, LOWEST } from '../market/market.js';
 import { money, readPrice } from './words.js';
 
+export const TIP = 'Drag'; // beside the first line, until you've moved a price
+const ARROWS = '<svg viewBox="-6 -9 12 18" aria-hidden="true"><path d="M0-7V7M-4-3 0-7 4-3M-4 3 0 7 4 3"/></svg>';
+
 const TAGS = /* html */ `
   <i class="grip sell"></i>
   <i class="grip buy"></i>
-  <label class="sell"><span>Sell</span><input inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Your sell price"></label>
+  <label class="sell"><small class="tip" aria-hidden="true">${ARROWS}${TIP}</small><span>Sell</span><input inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Your sell price"></label>
   <label class="buy"><span>Buy</span><input inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Your buy price"></label>
 `;
 
 const MOVED = 4; // pixels, before a press counts as a drag
 const REACH = 22; // pixels above and below a line that still grab it
 const STEPS = [5, 10, 25, 50, 100, 500, 1000, 5000]; // cents
+
+let hasMoved = false; // have you moved a price since the page loaded?
 
 const roundTo = (step, cents) => Math.round(cents / step) * step;
 const nextStep = (least) => STEPS.find((step) => step >= least) ?? STEPS.at(-1);
@@ -47,6 +52,8 @@ export function createHandles(holder, chart, { signal, onChange }) {
   const tags = { buy: box.querySelector('label.buy'), sell: box.querySelector('label.sell') };
   const grips = { buy: box.querySelector('.grip.buy'), sell: box.querySelector('.grip.sell') };
   const inputs = { buy: tags.buy.querySelector('input'), sell: tags.sell.querySelector('input') };
+  const tip = box.querySelector('.tip');
+  tip.hidden = hasMoved;
 
   let prices = { buy: 0, sell: 100 };
   let nudge = 25; // cents for one press of an arrow key
@@ -57,6 +64,13 @@ export function createHandles(holder, chart, { signal, onChange }) {
     prices = fitPrices(next, moved, least);
     for (const [name, input] of Object.entries(inputs)) input.value = money(prices[name]);
     onChange(prices);
+  }
+
+  // Each move you make comes through here. Once a turn is open, your prices are posted and stay put.
+  function move(next, moved, least) {
+    if (locked) return;
+    hasMoved = tip.hidden = true;
+    set(next, moved, least);
   }
 
   // Follow the chart: a tag sits on the outer side of its line, so the two never touch.
@@ -80,17 +94,17 @@ export function createHandles(holder, chart, { signal, onChange }) {
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
 
   on(holder, 'pointerdown', (event) => {
-    if (locked || event.button !== 0) return;
+    if (locked || grab || event.button !== 0) return; // a second finger can't take over
     const down = event.clientY - holder.getBoundingClientRect().top;
     const { top, bottom } = chart.lower();
     const near = event.target.closest('.sell, .buy');
     if (!near && (down < top || down > bottom)) return;
     const what = near ? (near.classList.contains('sell') ? 'sell' : 'buy') : 'both';
-    grab = { what, from: event.clientY, down, line: near ? lineOf(what) : down, prices, moved: false };
+    grab = { finger: event.pointerId, what, from: event.clientY, down, line: near ? lineOf(what) : down, prices, moved: false };
   });
 
   on(window, 'pointermove', (event) => {
-    if (!grab) return;
+    if (event.pointerId !== grab?.finger) return;
     const by = event.clientY - grab.from;
     if (!grab.moved) {
       if (Math.abs(by) < MOVED) return;
@@ -109,11 +123,18 @@ export function createHandles(holder, chart, { signal, onChange }) {
     }
   });
 
-  on(window, 'pointerup', () => {
-    if (grab?.what === 'both' && !grab.moved) centerOn(roundTo(stepAt(grab.down), cents(grab.down)));
+  on(window, 'pointerup', ({ pointerId }) => {
+    if (pointerId !== grab?.finger) return;
+    if (grab.moved) move(prices);
+    else if (grab.what === 'both') centerOn(roundTo(stepAt(grab.down), cents(grab.down)));
     release();
   });
-  on(window, 'pointercancel', release);
+  // The browser took the finger over to scroll the page. So it never meant to move a price.
+  on(window, 'pointercancel', ({ pointerId }) => {
+    if (pointerId !== grab?.finger) return;
+    if (grab.moved) set(grab.prices);
+    release();
+  });
   function release() {
     grab = null;
     delete holder.dataset.dragging;
@@ -121,22 +142,28 @@ export function createHandles(holder, chart, { signal, onChange }) {
 
   function centerOn(middle) {
     const half = (prices.sell - prices.buy) / 2;
-    set({ buy: Math.round(middle - half), sell: Math.round(middle + half) });
+    move({ buy: Math.round(middle - half), sell: Math.round(middle + half) });
   }
 
   for (const [name, input] of Object.entries(inputs)) {
-    on(input, 'change', () => {
+    const take = () => {
       const typed = readPrice(input.value);
       if (Number.isNaN(typed)) set(prices); // not a price, so go back to the last one
-      else set(typePrice(prices, name, typed), name);
-    });
+      else move(typePrice(prices, name, typed), name);
+    };
+    on(input, 'change', take);
     on(input, 'focus', () => input.select());
     on(input, 'keydown', (event) => {
+      if (event.key === 'Enter') {
+        input.blur(); // takes the number, and puts away a phone's keyboard
+        if (!window.matchMedia('(pointer: coarse)').matches) input.focus(); // a real keyboard stays in the box
+      }
       const way = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-      if (event.key === 'Enter') input.blur();
       if (!way) return;
       event.preventDefault();
-      set({ ...prices, [name]: prices[name] + way * nudge * (event.shiftKey ? 4 : 1) }, name, nudge);
+      take(); // you may have typed a number without pressing Enter
+      move({ ...prices, [name]: prices[name] + way * nudge * (event.shiftKey ? 4 : 1) }, name, nudge);
+      input.select(); // so the next thing you type replaces the whole number
     });
   }
 

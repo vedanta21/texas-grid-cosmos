@@ -1,4 +1,4 @@
-// Live Day: trade one contract that pays a hidden day's average price, while the day plays
+// Make a Market: trade one contract that pays a hidden day's average price, while the day plays
 // out in turns. The same page runs the Daily Challenge and the spread game.
 //
 // The rules are in game.js and ../market/. This file shows them and passes on your moves.
@@ -22,7 +22,7 @@ import { playBack } from './replay.js';
 import { signFor } from './signs.js';
 import { createTable } from './table.js';
 import {
-  accountOf, colorOf, describeTurn, endOf, introduce, lessonFrom, linesNow, money, openingLines, resultOf, revealOf, signed,
+  accountOf, colorOf, describeStart, describeTurn, endOf, introduce, lessonFrom, linesNow, money, openingLines, resultOf, revealOf, signed,
   spreadLesson, styleOf,
 } from './words.js';
 
@@ -60,6 +60,7 @@ const PAGE = /* html */ `
       <p class="pays"></p>
       <p>Everyone posts two prices at the same moment, and each visitor takes the best one. A wide gap earns more from each trade and wins fewer of them. You can own or owe up to 10 contracts.</p>
       <p>About 1 visitor in 5 is better informed, and nearly knows how the day will end. The others guess around the point of light. The bar at midnight is where the average should land 8 times in 10, judging by the 90 days before.</p>
+      <p>To make a market is to offer both at once, a price to buy at and a price to sell at. On the chart, a rival's two prices are the ends of a thin bar, and each dot is a visitor it won.</p>
       <p class="small">Real prices, play money. The hidden days run from December 24, 2024 to December 23, 2025, in dollars per megawatt-hour. Polaris's settings were chosen on that year too, so it may do a little better here than on new days. Nothing here says what real trading would earn.</p>
     </section>
   </details>
@@ -133,6 +134,7 @@ export async function mount(root, page) {
       },
     });
     table = createTable(find('.players'), game.rivals, watchRival, stop.signal);
+    find('.rivals .small').hidden = true; // whoever you chose is at the table now
 
     const posted = game.market.prices.at(-1);
     handles.fitTo(knownSoFar(game)[0].size);
@@ -140,6 +142,7 @@ export async function mount(root, page) {
     handles.set(posted ? posted[YOU] : startingPrices(game.day, turns));
     if (isOver(game)) showEnd(false);
     else showTurn();
+    find('.spoken').textContent = turnsOver(game) === 0 ? describeStart(game, handles.prices()) : describeTurn(game, place);
   }
 
   function pickDay() {
@@ -178,11 +181,12 @@ export async function mount(root, page) {
     find('.hint').textContent = hint;
   }
 
-  // Is there anything for "Center on the light" to do?
+  // Is there anything for "Center on the light" to do? A button that's really disabled would
+  // drop the keyboard's focus, so this one only says so.
   function markCenter() {
     if (!game || isOver(game)) return;
     const { buy, sell } = handles.prices();
-    find('.center').disabled = Math.abs((buy + sell) / 2 - middle()) < 1;
+    find('.center').ariaDisabled = Math.abs((buy + sell) / 2 - middle()) < 1;
   }
   const middle = () => Math.round(expected(knownNow(game)) * 100);
 
@@ -195,6 +199,7 @@ export async function mount(root, page) {
     keep();
     root.dataset.stage = 'trading';
     handles.lock(true);
+    find('.center').ariaDisabled = true; // your prices are posted now
     chart.show({ knowns: knownSoFar(game), market: game.market, lines: false });
     chart.run(turnsOver(game), TURN, () => {
       find('.spoken').textContent = describeTurn(game, place);
@@ -209,6 +214,7 @@ export async function mount(root, page) {
     if (isOver(game)) return;
     const [, hint] = turnsOver(game) === 0 ? openingLines(place, isDaily && counts) : linesNow(game, place);
     find('.hint').textContent = trader === null ? hint : `${RIVALS[id].name}: ${introduce(id)}`;
+    find('.spoken').textContent = trader === null ? '' : find('.hint').textContent;
   }
 
   // --- The end ---
@@ -236,10 +242,13 @@ export async function mount(root, page) {
     if (!isSpread) learn(game, profit);
     explain(profit);
     playBack(chart, game, find('.moment'));
-    if (isFresh) {
-      find('h1').tabIndex = -1;
-      find('h1').focus({ preventScroll: true });
-    }
+    if (isFresh) goToTitle();
+  }
+
+  // The button you pressed is gone, so bring the keyboard and screen readers to the new words.
+  function goToTitle() {
+    find('h1').tabIndex = -1;
+    find('h1').focus({ preventScroll: true });
   }
 
   // Measure the way you played, and try one change at a time over the whole year.
@@ -252,7 +261,7 @@ export async function mount(root, page) {
     });
     if (result === null || signal.aborted || game !== finished) return;
     const { before, change } = result;
-    find('.lesson').textContent = lessonFrom(result, rule);
+    find('.lesson').textContent = lessonFrom(result, rule, finished);
     find('.test').textContent = change ? 'Try it on a year' : 'Test my style on a year';
     const style = document.createElement('p');
     style.textContent =
@@ -283,7 +292,7 @@ export async function mount(root, page) {
       line.innerHTML = `${isDaily ? '' : `<input type="checkbox" value="${id}">`}${signFor(id)}<span><strong>${name}</strong> ${says}</span>`;
       box.append(line);
     }
-    box.insertAdjacentHTML('beforeend', '<p class="small" hidden>They join your next game.</p>');
+    box.insertAdjacentHTML('beforeend', '<p class="small" hidden>They join your next game.</p><p>One rival alone makes an easy table: careful prices win most games.</p>');
     const boxes = [...box.querySelectorAll('input')];
     const chosen = () => boxes.filter(({ checked }) => checked).map(({ value }) => value);
     const update = () => boxes.forEach((one) => (one.disabled = !one.checked && chosen().length === 3));
@@ -297,8 +306,10 @@ export async function mount(root, page) {
         // It can't be kept, so the usual three come back next time.
       }
       // Before the first turn nothing has happened yet, so they can sit down right away.
-      if (turnsOver(game) === 0) begin(newGame(game.day, { turns, rivals: chosen() }));
-      else find('.rivals .small').hidden = false;
+      if (turnsOver(game) === 0) {
+        begin(newGame(game.day, { turns, rivals: chosen() }));
+        keep();
+      } else find('.rivals .small').hidden = false;
     });
   }
 
@@ -315,7 +326,9 @@ export async function mount(root, page) {
   // --- Your moves ---
 
   onPress(find('.do .action'), root, open, signal);
-  on(find('.center'), 'click', () => handles.centerOn(middle()));
+  on(find('.center'), 'click', () => {
+    if (find('.center').ariaDisabled !== 'true') handles.centerOn(middle());
+  });
   on(find('.watch'), 'click', () => playBack(chart, game, find('.moment')));
   onPress(find('.again'), root, () => {
     if (isDaily) {
@@ -325,6 +338,7 @@ export async function mount(root, page) {
       begin(newGame(pickDay(), { turns, rivals: rivalsWanted() }));
     }
     keep();
+    goToTitle();
   }, signal);
   on(find('.copy'), 'click', async () => {
     const button = find('.copy');

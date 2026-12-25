@@ -32,7 +32,8 @@
   --halo: 0 0 4px var(--void); /* one layer of the darkness behind words */
 
   /* Space */
-  --side: clamp(1rem, 2.6vw, 2.25rem); /* the page's left and right edges */
+  /* The page's left and right edges. On a phone held sideways, they stay clear of the notch. */
+  --side: max(clamp(1rem, 2.6vw, 2.25rem), env(safe-area-inset-left), env(safe-area-inset-right));
   --page-width: 68rem;
 
   /* Movement */

@@ -20,7 +20,7 @@ import {
   biggestMoment, isOver, knownNow, knownSoFar, marksOf, newGame, packed, playTurn, standings, startingPrices, turnsOver,
   unpacked, whereItCameFrom, worthNow,
 } from '../site/trade/game.js';
-import { fitPrices, typePrice } from '../site/trade/handles.js';
+import { fitPrices, TIP, typePrice } from '../site/trade/handles.js';
 import {
   accountOf, describeTurn, endOf, hoursOf, lessonFrom, linesNow, momentOf, openingLines, readPrice, resultOf, revealOf, signed,
   signedWhole, spreadLesson, styleOf,
@@ -126,17 +126,17 @@ test('a game with no trades ends at exactly $0, and still says something true', 
   assert.deepEqual(accountOf(end), { gap: 0, move: 0, profit: 0, informed: { trades: 0, gain: 0 } });
   assert.match(resultOf(end), /with\s\$0\.00$/);
   const halfway = play(newGame(DAYS[0]), () => NOBODY, 4);
-  assert.equal(linesNow(halfway, TOWN)[0], 'Nobody took your prices. Try a smaller gap.');
+  assert.equal(linesNow(halfway, TOWN)[0], 'No trades yet. Smaller gaps win more visitors.');
   assert.match(describeTurn(halfway, TOWN), /^No visitor traded with you\./);
 });
 
 test('nobody passes the limit, and the page says so when you reach it', () => {
   const greedy = play(newGame(TINY, { rivals: [] }), () => ({ buy: 9000, sell: 9001 }), 3);
   assert.equal(greedy.market.traders[YOU].contracts, LIMIT);
-  assert.equal(linesNow(greedy, TOWN)[0], 'You own 10, the most you can. Lower your prices.');
+  assert.equal(linesNow(greedy, TOWN)[0], 'You own 10, the most you can. Lower your sell price.');
   const generous = play(newGame(TINY, { rivals: [] }), () => ({ buy: -9001, sell: -9000 }), 3);
   assert.equal(generous.market.traders[YOU].contracts, -LIMIT);
-  assert.equal(linesNow(generous, TOWN)[0], 'You owe 10, the most you can. Raise your prices.');
+  assert.equal(linesNow(generous, TOWN)[0], 'You owe 10, the most you can. Raise your buy price.');
 });
 
 // --- What you can see ---
@@ -193,7 +193,7 @@ test('at most 25 words come before your first move', () => {
   if (hasDays) places.push(...read('index').zones);
   for (const place of places) {
     for (const isDaily of [false, true]) {
-      const lines = [...openingLines(place, isDaily), ...Object.values(LABELS)];
+      const lines = [...openingLines(place, isDaily), ...Object.values(LABELS), TIP];
       assert.ok(wordsIn(lines) <= 25, `${wordsIn(lines)} words: ${lines.join(' / ')}`);
     }
   }
@@ -208,7 +208,7 @@ test('the first line says which way you want the price to go', () => {
   assert.equal(holding(4), 'You own 4, so you want the price to rise.');
   assert.equal(holding(-4), 'You owe 4, so you want the price to fall.');
   assert.equal(holding(0), "You own none and owe none, so you're safe.");
-  assert.equal(holding(0, []), 'Nobody took your prices. Try a smaller gap.');
+  assert.equal(holding(0, []), 'No trades yet. Smaller gaps win more visitors.');
 });
 
 test('the second line compares the newest hours with the auction, and points out the dearest ones', () => {
@@ -218,8 +218,9 @@ test('the second line compares the newest hours with the auction, and points out
   assert.equal(after(1, { real: flat(32.4) }), "Midnight to 3 AM came in $12 above the auction's guess.");
   assert.equal(after(2, { real: flat(12.5) }), "3 to 6 AM came in $7.50 below the auction's guess.");
   assert.equal(after(1, { real: flat(20.2) }), 'Midnight to 3 AM went about as the auction guessed.');
-  assert.match(after(6, {}), / The dearest hours come next, so leave room\.$/);
-  assert.match(after(7, {}), / The dearest hours are over, so you can tighten up\.$/);
+  assert.match(after(6, {}), / Its dearest hours come next, so a wide gap is safer\.$/);
+  const early = flat(20).map((price, hour) => (hour === 16 ? 90 : price)); // 4 PM
+  assert.match(after(6, { auction: early }), / It expects cheaper hours: you can narrow your gap\.$/);
   // The spread has no dearest hours to point at.
   const spread = play(newGame(pretend({ auction, size: 20, peak: 90 }), { turns: 4 }), () => NOBODY, 3);
   assert.doesNotMatch(linesNow(spread, { spread: true })[1], /dearest/);
@@ -263,11 +264,13 @@ test('the biggest moment names its hours, what happened, and how much', () => {
 
 test('the lesson is one sentence, about the one change that helped', () => {
   const rule = { start: 'yesterday', gap: 0.22, narrow: false, lean: 'none', storm: 'same' };
-  const before = { games: 362 };
-  const say = (part, change, from = rule) => lessonFrom({ before, change: { part, rule: { ...from, ...change }, more: { average: 1234.4 } } }, from);
+  const before = { games: 362, average: 500, luck: 310.2, worst: -20000 };
+  const more = { games: 362, average: 1234.4, luck: 310.2, worst: -5510 };
+  const game = play(playTurn(tinyGame(), { buy: 1900, sell: 2200 }), () => NOBODY);
+  const say = (part, change, from = rule) => lessonFrom({ before, change: { part, rule: { ...from, ...change }, more } }, from, game);
   assert.equal(
     say('lean', { lean: 'little' }),
-    'Lower both prices when you own too many, and raise them when you owe: over 362 past days, that adds $12.34 a game to your style.',
+    'Lower both prices when you own too many, and raise them when you owe: over 362 past days, that adds $12.34 a game, give or take $3.10 of luck, and costs $55.10 on its worst day.',
   );
   assert.match(say('gap', { gap: 0.3 }), /^Leave a wider gap: /);
   assert.match(say('gap', { gap: 0.15 }), /^Leave a smaller gap: /);
@@ -276,8 +279,11 @@ test('the lesson is one sentence, about the one change that helped', () => {
   assert.match(say('lean', { lean: 'little' }, { ...rule, lean: 'lot' }), /^Move your prices less when you hold contracts: /);
   assert.match(say('start', { start: 'auction' }), /^Start from the auction, and correct it with the hours that are over: /);
   assert.match(say('storm', { storm: 'double' }), /^Double your gap on stormy days: /);
-  assert.equal(lessonFrom({ before, change: null }, rule), 'Your style holds up: over 362 past days, no single change clearly beats it.');
-  for (const text of [say('lean', { lean: 'little' }), lessonFrom({ before, change: null }, rule), spreadLesson()]) {
+  assert.equal(
+    lessonFrom({ before, change: null }, rule, game),
+    'Your style holds up: over 362 past days it averages +$5.00 a game, give or take $3.10 of luck, and its worst day is \u2212$200.00.',
+  );
+  for (const text of [say('lean', { lean: 'little' }), lessonFrom({ before, change: null }, rule, game), spreadLesson()]) {
     assert.equal(text.match(/[.!?](\s|$)/g).length, 1, text);
   }
   assert.equal(styleOf(rule), "from yesterday's prices, 22% gap, never leaning");
@@ -295,7 +301,7 @@ test('a turn is told in full for people who listen to the page', () => {
     said,
     'You bought 2 at $19.00. You sold 1 at $22.00. New prices, midnight to 3 AM: $28.00, $28.00, $28.00. ' +
       'A contract is worth about $21.00 now, and will likely pay from $11.00 to $29.00. You own 1, so you want the price to rise. ' +
-      'In order: You +$5.00.',
+      "Midnight to 3 AM came in $8.00 above the auction's guess. In order: You +$5.00.",
   );
 });
 

@@ -6,7 +6,8 @@
 
 .choices {
   display: flex;
-  gap: 1.75rem;
+  flex-wrap: wrap; /* for very big letters */
+  gap: 0 1.75rem;
   max-width: calc(var(--page-width) + 2 * var(--side));
   margin: 0 auto;
   padding: 0 var(--side);
@@ -43,7 +44,7 @@
 
 @media (max-width: 640px) {
   .choices {
-    gap: 1.1rem;
+    gap: 0 1.1rem;
   }
 
   .choices a {

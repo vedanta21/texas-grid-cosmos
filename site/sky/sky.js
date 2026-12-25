@@ -83,7 +83,9 @@ export function startSky(canvas) {
     redraw();
   });
   window.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'mouse') return;
+    // With reduced motion the sky never follows the mouse. If it remembered where the mouse
+    // went, the next redraw would jump there.
+    if (event.pointerType !== 'mouse' || stage.motion.reduced) return;
     pointer.x = (event.clientX / stage.size.width) * 2 - 1;
     pointer.y = 1 - (event.clientY / stage.size.height) * 2;
   });

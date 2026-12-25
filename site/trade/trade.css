@@ -1,4 +1,4 @@
-/* Live Day. One column: what to know, the chart, everyone at the table, and the one button. */
+/* Make a Market. One column: what to know, the chart, everyone at the table, and the one button. */
 
 .trade {
   display: grid;
@@ -12,7 +12,24 @@
   visibility: hidden; /* until the days have loaded */
 }
 
+/* Room for the longest lines the page can say, so the chart stays put between turns. */
 .trade .words {
+  min-height: 5rem;
+}
+
+@media (max-width: 1000px) {
+  .trade .words {
+    min-height: 6.4rem; /* the hint may need two lines */
+  }
+}
+
+@media (max-width: 890px) {
+  .trade .words {
+    min-height: 9rem; /* and so may the title */
+  }
+}
+
+.trade[data-stage="over"] .words {
   min-height: 5rem;
 }
 
@@ -47,7 +64,7 @@
 
 /* At the end it makes room for the words under it. */
 .trade[data-stage="over"] .chart {
-  height: clamp(17rem, calc(100svh - 20.5rem), 36rem);
+  height: clamp(17rem, calc(100svh - 22.2rem), 36rem);
 }
 
 .trade[data-stage="over"] .chart.with-card {
@@ -120,6 +137,24 @@
   font-size: 1.125rem;
   font-weight: 600;
   text-align: right;
+}
+
+/* Above the upper price, until you've moved one */
+.trade .tip {
+  position: absolute;
+  bottom: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text);
+  font-size: var(--small-size);
+}
+
+.trade .tip svg {
+  width: 0.6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 .trade .handles[data-locked] {
@@ -202,7 +237,7 @@
   justify-content: center;
 }
 
-.trade .center:disabled {
+.trade .center[aria-disabled="true"] {
   color: var(--muted);
   text-decoration-color: transparent;
   cursor: default;
@@ -225,10 +260,16 @@
 }
 
 .trade .lesson {
-  min-height: 1.7rem;
+  min-height: 3.4rem; /* it arrives a little later, and nothing should move then */
   color: var(--starlight);
   font-size: 1.125rem;
   text-wrap: pretty;
+}
+
+@media (max-width: 1000px) {
+  .trade .lesson {
+    min-height: 5.1rem;
+  }
 }
 
 .trade .ending:has(.card:not([hidden])) {
@@ -307,7 +348,7 @@
 
 @media (max-width: 640px) {
   .trade .words {
-    min-height: 7.6rem;
+    min-height: 8.75rem;
   }
 
   .trade h1 {
@@ -324,11 +365,16 @@
   }
 
   .trade .chart {
-    height: clamp(17rem, calc(100svh - 24.5rem), 30rem);
+    height: clamp(17rem, calc(100svh - 25.65rem), 30rem);
   }
 
   .trade[data-stage="over"] .chart {
-    height: clamp(15rem, calc(100svh - 33.5rem), 30rem);
+    height: clamp(15rem, calc(100svh - 35rem), 30rem);
+  }
+
+  .trade .lesson {
+    min-height: 7.5rem;
+    font-size: 1rem;
   }
 
   .trade[data-stage="over"] .words {
@@ -358,6 +404,11 @@
     padding-left: 0.6rem;
     row-gap: 0;
     line-height: 1.15;
+  }
+
+  .trade .tip {
+    bottom: 100%;
+    left: 0.6rem;
   }
 
   .trade .handles input {

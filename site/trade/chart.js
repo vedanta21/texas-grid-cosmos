@@ -23,7 +23,7 @@ const REACH = 1.6; // how far the light goes, where 1 is the edge of the likely 
 const LAND = 0.88; // a turn's last price lands a little before the turn ends, and settles
 const RISE = 0.14; // of a turn, for a star or a trade to settle
 
-export const LABELS = { hours: 'Each hour', auction: 'auction', average: 'Likely average' };
+export const LABELS = { hours: 'Hourly', auction: 'auction', average: 'Likely average' };
 
 const unsqueeze = (level) => Math.sinh(level) * 25; // the other way round from squeeze()
 const settle = (share) => 1 - (1 - Math.min(1, Math.max(0, share))) ** 3; // start fast, then ease
