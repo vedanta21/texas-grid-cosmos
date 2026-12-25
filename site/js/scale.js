@@ -6,6 +6,8 @@
 // near $0 and like a logarithm (each step multiplies the price) far above it.
 // Unlike a logarithm, it also works for zero and for negative prices.
 
+import { keepTogether } from './data.js';
+
 const NEAR_ZERO = 25; // dollars; below this the scale is close to ordinary
 const HEIGHT_PER_STEP = 0.64; // tall enough to see, short enough that $9,000 stays on screen
 const TOP_PRICE = 9000;
@@ -82,6 +84,10 @@ export function formatPrice(price, whole = false) {
   const text = (whole ? wholeDollars : dollars).format(price);
   return text === '-$0' ? '$0' : text.replace('-', '\u2212');
 }
+
+// For sentences: a line never ends inside "8 AM", and never between a minus sign and its amount,
+// or −$10 would read like $10. The invisible \u2060 stops a line from ending there.
+export const keepWhole = (text) => keepTogether(text).replaceAll('\u2212$', '\u2212\u2060$');
 
 // How a price compares with the same hour one week earlier, in words. Prices are whole
 // cents, so compare them as cents: 28.53 - 28.52 isn't exactly 0.01 on a computer.

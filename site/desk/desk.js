@@ -3,11 +3,12 @@
 // engine.js decides what happens, chart.js draws it, and this file runs the clock between
 // them. Nothing on this page looks further ahead than whatIsKnown() does.
 
-import { formatDay, keepWhole, loadDesk, loadDeskDay, loadIndex } from '../js/data.js';
+import { formatDay, loadDesk, loadDeskDay, loadIndex } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { closePopover, openPopover } from '../js/popovers.js';
 import { onPress } from '../js/press.js';
+import { keepWhole } from '../js/scale.js';
 import { TRUTH } from '../play/truth.js';
 import { breathe, hushSky } from '../sky/sky.js';
 import { accountWorth, act, advance, averageEntry, ladder, marginUsed, openDesk, openProfit, priceNow, problemWith, replay, skip, START, waitingOrders } from './engine.js';

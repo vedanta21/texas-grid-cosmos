@@ -1,7 +1,7 @@
 // The conditions beside the chart: weather, grid, clock and Playbook. They show evidence and
 // never advice. Everything comes from whatIsKnown(), so a panel can't show what isn't out yet.
 
-import { keepWhole } from '../js/data.js';
+import { keepWhole } from '../js/scale.js';
 import { makeSvg } from '../js/svg.js';
 import { clockLine, compared, FORECAST_NOTE, GRID_NOTE, playbookText, setupRecord } from './words.js';
 

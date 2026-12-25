@@ -3,10 +3,11 @@
 //
 // The rules are in game.js and ../market/. This file shows them and passes on your moves.
 
-import { keepWhole, loadIndex, loadPlayDays } from '../js/data.js';
+import { loadIndex, loadPlayDays } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { onPress } from '../js/press.js';
+import { keepWhole } from '../js/scale.js';
 import { ask } from '../market/ask.js';
 import { expected, TURNS } from '../market/day.js';
 import { RIVALS } from '../market/rules.js';

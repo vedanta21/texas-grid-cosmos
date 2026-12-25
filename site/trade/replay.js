@@ -1,7 +1,7 @@
 // Plays a finished game back in 10 seconds: what a contract was worth, your two prices around
 // it, and the moment that made or lost the most.
 
-import { keepWhole } from '../js/data.js';
+import { keepWhole } from '../js/scale.js';
 import { expected } from '../market/day.js';
 import { knownSoFar } from './game.js';
 import { colorOf, momentOf } from './words.js';

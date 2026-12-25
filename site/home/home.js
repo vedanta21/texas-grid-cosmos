@@ -1,10 +1,10 @@
 // The home page: what this is, how the bot does, and the ways in. Behind the words,
 // Texas hangs in space as a constellation of its 8 zones at this hour's real prices.
 
-import { keepWhole, loadBot } from '../js/data.js';
+import { loadBot } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
 import { loadNow } from '../js/now.js';
-import { formatPrice } from '../js/scale.js';
+import { formatPrice, keepWhole } from '../js/scale.js';
 import { dimSky, showSky, stage } from '../sky/sky.js';
 import { openTexas } from '../texas/texas.js';
 import { playOpening } from './opening.js';

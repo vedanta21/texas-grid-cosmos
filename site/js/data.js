@@ -125,10 +125,6 @@ export const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
 // Never split "3 AM" or "$5 too high" over two lines.
 export const keepTogether = (text) => text.replace(/ (AM|PM|high|low)\b/g, '\u00a0$1');
 
-// The same, and never a minus sign from its amount either, or −$10 would read like $10. The
-// invisible \u2060 stops a line from ending there.
-export const keepWhole = (text) => keepTogether(text).replaceAll('\u2212$', '\u2212\u2060$');
-
 // CST is Texas winter time and CDT is summer time.
 export function formatHour(code) {
   return `${formatClock(clockHour(code))} ${code.endsWith('-06') ? 'CST' : 'CDT'}`;

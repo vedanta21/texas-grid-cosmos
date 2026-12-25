@@ -1,10 +1,10 @@
 // The About section: what this is, who it helps, how the market works, and its limits.
 // It's words, plus a few numbers read from the data so they can't go out of date.
 
-import { dayOf, formatDay, keepWhole, loadBot, loadIndex, loadMatches } from '../js/data.js';
+import { dayOf, formatDay, loadBot, loadIndex, loadMatches } from '../js/data.js';
 import { loadNow } from '../js/now.js';
 import { STAR } from '../js/polaris.js';
-import { formatPrice, GAP_AT_REST, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
+import { formatPrice, GAP_AT_REST, keepWhole, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
 import { describeMatches, describeRealTime } from './words.js';
 
 const PAGE = /* html */ `

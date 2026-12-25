@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { capitalize, keepTogether, keepWhole } from '../site/js/data.js';
-import { describeGap, formatPrice } from '../site/js/scale.js';
+import { capitalize, keepTogether } from '../site/js/data.js';
+import { describeGap, formatPrice, keepWhole } from '../site/js/scale.js';
 
 test('a price shows dollars and cents, with a real minus sign', () => {
   assert.equal(formatPrice(9052.53), '$9,052.53');
