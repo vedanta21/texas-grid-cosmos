@@ -1,0 +1,65 @@
+// The Desk has to be fair: on the practice year's real days, no simple habit may earn money on
+// average after costs, and neither may waiting for the crowd to come to you. This plays the days
+// through the real order engine, in several threads. To see the numbers, run it alone:
+// node --test tests/test_desk_fair.mjs
+
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { test } from 'node:test';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+
+import { clockHabits, deskDays, FOLDER, gainsOn, HABITS, playHabit, playPatient, profitOf, summary } from './desk_habits.mjs';
+
+const skip = !existsSync(new URL('index.json', FOLDER)); // the days are exported, not part of the repo
+const PARTS = Math.min(8, Math.max(1, availableParallelism() - 2));
+const WAYS = [null, 1, 1.25, 1.5]; // how far from the fair price to wait, in halves of the gap. null is at the best price.
+
+// Every thread plays its own share of the days, and gives back one result for each.
+const JOBS = {
+  habits: (days) => days.map((day) => Object.fromEntries(Object.entries(HABITS).map(([name, wish]) => [name, profitOf(playHabit(day, wish))]))),
+  patience: (days) => days.filter(({ number }) => number % 4 === 0).map((day) => WAYS.map((far) => {
+    const gains = gainsOn(day, playPatient(day, { far }));
+    const total = (value) => gains.reduce((sum, { size, gain }) => sum + size * value(gain), 0);
+    return { contracts: total(() => 1), gained: total((gain) => gain), fees: total(() => day.terms.fee), most: Math.max(0, ...gains.map(({ gain }) => gain / day.terms.fee)) };
+  })),
+};
+
+const everyDay = async (job) => (await Promise.all(Array.from({ length: PARTS }, (_, part) => new Promise((resolve, reject) => {
+  new Worker(new URL(import.meta.url), { workerData: { job, part } }).once('message', resolve).once('error', reject);
+})))).flat();
+
+if (isMainThread) {
+  test('no simple habit earns money on average after costs', { skip }, async (t) => {
+    const played = await everyDay('habits');
+    for (const name of Object.keys(HABITS)) {
+      const { days, mean, luck, won, worst } = summary(played.map((results) => results[name]));
+      t.diagnostic(`${name.padEnd(24)} ${mean.toFixed(0).padStart(6)} a day, luck ${luck.toFixed(0)}, won ${Math.round(won * 100)}%, worst ${worst.toFixed(0)}, ${days} days`);
+      assert.ok(days > 350 && mean < 0, `${name} earns ${mean.toFixed(0)} a day`);
+    }
+  });
+
+  test('no hour of the day is worth more than luck', { skip }, () => {
+    const days = deskDays().map(clockHabits);
+    for (const name of Object.keys(days[0])) {
+      const { mean, luck } = summary(days.map((results) => results[name]));
+      assert.ok(mean <= luck, `${name} earns ${mean.toFixed(0)} a day, and luck explains ${luck.toFixed(0)}`);
+    }
+  });
+
+  // Whoever waits gets part of the gap instead of paying it. That may earn back some of the fee,
+  // but no contract may ever gain more than it costs.
+  test('waiting patiently on both sides never earns more than its fees', { skip }, async (t) => {
+    const played = await everyDay('patience');
+    assert.ok(played.length > 85);
+    WAYS.forEach((far, i) => {
+      const total = (name) => played.reduce((sum, ways) => sum + ways[i][name], 0);
+      const contracts = total('contracts');
+      const most = Math.max(...played.map((ways) => ways[i].most));
+      t.diagnostic(`waiting ${far === null ? 'at the best price' : `${far} half gaps away`}: ${(contracts / played.length).toFixed(0)} contracts a day, each ${(total('gained') / contracts).toFixed(2)} better than fair, for ${(total('fees') / contracts).toFixed(2)} in fees`);
+      assert.ok(contracts > 500 && most <= 1, `one contract gained ${most.toFixed(2)} times its fee`);
+    });
+  });
+} else {
+  parentPort.postMessage(JOBS[workerData.job](deskDays().filter((_, i) => i % PARTS === workerData.part)));
+}
