@@ -54,6 +54,7 @@ const PAGE = /* html */ `
   <p class="ways">
     <span>A good rule earns a little on most days and survives the worst one.</span>
     <a class="quiet" href="#/play/trade">Play a day with yours</a>
+    <a class="quiet" href="#/play/paper">Or test one simple idea in the Paper Trader</a>
   </p>
 `;
 

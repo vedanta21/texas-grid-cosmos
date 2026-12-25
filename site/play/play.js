@@ -9,6 +9,7 @@ const PAGES = {
   predict: { name: 'Predict', load: () => import('../predict/predict.js') },
   daily: { name: 'Daily', inside: 'trade', load: () => import('../trade/trade.js') },
   spread: { name: 'Spread', inside: 'trade', load: () => import('../trade/trade.js') },
+  paper: { name: 'Paper Trader', inside: 'lab', load: () => import('../paper/paper.js') },
 };
 
 const FIRST = 'trade';
