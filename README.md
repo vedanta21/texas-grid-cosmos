@@ -1,8 +1,8 @@
 # Texas Grid Cosmos
 
-Every morning, a small model called Polaris forecasts the next day's electricity prices in
-Texas: every hour, in 8 zones, before the market sets them. Then it grades itself in public,
-bad days included.
+A small model called Polaris forecasts the next day's wholesale electricity prices in Texas:
+every hour, in 8 zones, before the market sets them. Then it's graded in public, bad days
+included.
 
 **[Open the live site](https://vedanta21.github.io/texas-grid-cosmos/)**
 
@@ -29,8 +29,8 @@ peeking.
 - **The deadline** is 10:00 AM Central on the day before. The newest prices it uses were posted on the
   afternoon before that deadline. The weather is what was forecast 48 hours ahead, never what
   happened. Nothing from after the deadline is used, in training or in testing.
-- **The check:** scrambling every price and weather value from after the deadline leaves each
-  forecast exactly the same (`tests/`).
+- **The check:** scrambling every price and weather value from after the deadline left all 365
+  forecasts exactly the same. That took one long run. `tests/` repeats it on made-up prices.
 
 ## Results
 
@@ -70,27 +70,30 @@ separately: 2,594 were calm and 326 extreme.
 
 ## The live record
 
-The replay was worked out after the fact, so the real test is the live record. It began with
-December 25, 2026, and it's small. [The site](https://vedanta21.github.io/texas-grid-cosmos/#bot) shows
-how many days it has, next to its score, and never mixes them with the replay.
+The replay was worked out after the fact, so the real test is the live record. It began with December 25,
+2026, a forecast made by hand with an earlier version of Polaris. December 26 and 27 were missed, because
+nothing ran by itself yet. [The site](https://vedanta21.github.io/texas-grid-cosmos/#bot) shows how many
+days it has, next to its score, and never mixes them with the replay.
 
-- GitHub's servers make each forecast after 6:00 AM Central and publish it here before the 10:00 AM
-  deadline. They grade it after ERCOT posts the prices, usually by 1:30 PM.
-- Each forecast is saved with the time it was made, the model's version, and when its inputs came out.
+- A job on GitHub's servers is set to make each forecast after 6:00 AM Central and publish it here
+  before the 10:00 AM deadline. It grades the forecast after ERCOT posts the prices, usually by 1:30 PM.
+- Each forecast is saved with the time it was made, the model's version, and when its newest inputs were
+  due out.
 - A day without a forecast by the deadline is marked as missed, for good. If ERCOT is late, the day
   is pending.
 - Old lines can't be changed quietly. Each line of [`live_log.csv`](live_log.csv) carries a fingerprint
   that depends on every line before it, and each day's files are signed and entered in a public list.
 
-Check it yourself with `python live_log.py`. [DETAILS.md](DETAILS.md#the-live-record) explains how.
+Check it yourself with `.venv/bin/python live_log.py`. [DETAILS.md](DETAILS.md#the-live-record) explains how.
 
 ## Limits
 
 - One year of testing is one winter. The next storm will be different.
-- Two other versions of the model were scored on the same year. One missed by 11.86 and the other by
-  12.13. Seeing three scores makes the best one look a little better than it is.
-- It's assumed that a weather forecast is out 7 hours after it's started. That's a careful guess, since
-  the source doesn't publish the times.
+- At least three other versions of the model were scored on the same year. Two did worse, at 11.86 and
+  12.13. One did better, at 9.55, but it was adjusted after seeing this year. So only new days can test it,
+  and `trial.py` does that until March 31, 2027.
+- It's assumed that a weather forecast is out 7 hours after it's started. The source only shows the real
+  time for its newest ones. On December 26, 2026, those took 5.4 and 6.5 hours.
 - Beating two simple guesses doesn't mean it makes money. Professional forecasts see far more. Trades and
   batteries on the site are simulations, with no real orders.
 - For real grid alerts, follow [ERCOT](https://www.ercot.com).
@@ -112,12 +115,14 @@ The tests need [Node](https://nodejs.org) too:
 node --test "tests/*.mjs"
 ```
 
-GitHub makes the live forecast, so nobody has to. To run it by hand, between 6 and 10 AM Central:
+To make a forecast by hand, between 6 and 10 AM Central:
 
 ```
-git pull
 .venv/bin/python daily.py
 ```
+
+It stays on your computer, so it doesn't count. The owner of this repo can start the real one at any
+time, under Actions, Daily, Run workflow. A day that already has its forecast never gets a second one.
 
 ## What's where
 

@@ -7,8 +7,8 @@ export const PAGE = /* html */ `
     <div class="words">
       <h1>Tomorrow's Texas power prices, today</h1>
       <p class="lede">
-        Polaris is a bot that predicts what electricity will cost in Texas for every hour of tomorrow,
-        before an auction sets the real prices.
+        Polaris is a bot that predicts tomorrow's wholesale electricity prices in Texas, hour by hour, before
+        an auction sets them.
       </p>
       <div class="tomorrow">
         <p class="title small">&nbsp;</p>
@@ -16,7 +16,7 @@ export const PAGE = /* html */ `
         <p class="note small">&nbsp;</p>
       </div>
       <table class="tested">
-        <caption class="small">How far off on average, in $ per megawatt-hour</caption>
+        <caption class="small">How far off on average, per megawatt-hour (1,000 kWh)</caption>
         <thead>
           <tr>
             <th scope="col">${STAR}Polaris</th>

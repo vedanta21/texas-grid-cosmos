@@ -130,6 +130,10 @@ const PAGE = /* html */ `
         <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, converted to Texas time.
       </li>
       <li>
+        The Desk's real demand, wind and solar power:
+        <a href="https://www.eia.gov/electricity/gridmonitor/">U.S. Energy Information Administration</a>.
+      </li>
+      <li>
         Why West Texas costs more after dark:
         <a href="https://modoenergy.com/research/en/ercot-power-prices-2024-energy-arbitrage-ancillary-services-hub-load-zone-west-north-south-houston-panhandle">Modo Energy's study of 2024 prices</a>
         and the state's

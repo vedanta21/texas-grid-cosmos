@@ -128,7 +128,7 @@ const PAGE = /* html */ `
       <div>
         <h2>Why it said that</h2>
         <p class="reason"></p>
-        <p class="small">Typical means the usual price at that hour over the past two years, with recent months counting more.</p>
+        <p class="small">Typical means the usual price at that hour, in up to two past years of prices that it learned from.</p>
         <p class="small">${WEATHER_CREDIT}</p>
         <details>
           <summary>Show the day's numbers</summary>
@@ -571,7 +571,7 @@ function showLive(section, { live, repo }, { log, update }) {
   const find = (selector) => section.querySelector(selector);
   find('.counts').innerHTML = listCounts(log).map(([days, name]) => `<div><dt>${name}</dt><dd>${days}</dd></div>`).join('');
   const missed = log.filter(({ status }) => status === 'missed').map(({ day }) => day);
-  find('.so-far').textContent = log.length ? describeLive({ ...live, missed }) : "Polaris hasn't published a live forecast yet.";
+  find('.so-far').textContent = log.length ? describeLive({ ...live, missed, promised: bot.test.range.promised }) : "Polaris hasn't published a live forecast yet.";
 
   find('.scores').replaceChildren();
   if (live.scores) {

@@ -149,7 +149,7 @@ export { WEATHER_CREDIT } from '../js/weather.js'; // it says nothing about whic
 export const GRID_NOTE = 'Real figures, after each hour ends. Published the next morning.';
 
 export function playbookText({ names, days }) {
-  return `Traders talk about setups like "${names.at(-2).toLowerCase()}". We tested ${names.length}, on ${days} or more earlier days. After costs, none made money, so there's none to show.`;
+  return `Traders talk about setups like "${names.at(-2).toLowerCase()}". We looked for ${names.length} of them on ${days} or more earlier days. After costs, none did better than luck, so there's none to show.`;
 }
 
 export const setupRecord = ({ won, average, worst, days }) =>

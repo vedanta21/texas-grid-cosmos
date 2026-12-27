@@ -280,7 +280,7 @@ test('a skipped day is owned up to', () => {
 test('how the test avoids the future takes under 80 words', () => {
   const words = NO_PEEKING.split(/\s+/);
   assert.ok(words.length < 80, `it takes ${words.length} words`);
-  assert.match(TEST_LIMIT, /two other versions were also scored on this year, so the test isn't perfectly fresh/);
+  assert.match(TEST_LIMIT, /at least three other versions were also scored on this year, and one that was adjusted to it did better\. So the test isn't perfectly fresh/);
 });
 
 test('calm and extreme days are explained, and how many there were', () => {
@@ -751,9 +751,9 @@ test('the record says how often prices landed inside, and never hides a rival th
 });
 
 test('live ranges are counted apart from the replays', () => {
-  const live = { days: ['2026-12-25'], missed: [], scores: { hours: 192 }, range: { held: 150, prices: 192 } };
-  assert.match(describeLive(live), /graded on 192 prices so far\. 150 of them landed in its likely ranges\.$/);
-  assert.match(describeLive({ ...live, range: { held: 150, prices: 190 } }), / 150 of 190 landed in its likely ranges\.$/);
+  const live = { days: ['2026-12-25'], missed: [], scores: { hours: 192 }, range: { held: 150, prices: 192 }, promised: 0.8 };
+  assert.match(describeLive(live), /graded on 192 prices so far\. 150 of them \(78%\) landed in its likely ranges, which aim for 80%\.$/);
+  assert.match(describeLive({ ...live, range: { held: 150, prices: 190 } }), / 150 of 190 \(79%\) landed in its likely ranges, which aim for 80%\.$/);
   assert.match(describeLive({ ...live, range: null }), /so far\.$/);
 });
 

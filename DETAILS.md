@@ -14,7 +14,7 @@ limits, how the live record works, and how the two games were made fair.
 ## The live record
 
 Once a day, before the auction closes, Polaris's forecast for the next day is written down in this
-repo. These files only ever grow:
+repo. Since the log began on December 26, 2026, these files only ever grow:
 
 | File | What it holds |
 | --- | --- |
@@ -26,11 +26,12 @@ repo. These files only ever grow:
 | `live_log.csv` | a line for everything above, and for every grade and every missed day |
 
 **What each forecast comes with.** Its line in the log has the time it was written, a version number
-worked out from the model's code, when its newest price and its newest weather forecast came out, and
-when they were downloaded.
+worked out from the model's code, when its newest price and its newest weather forecast were due out,
+and when they were downloaded. Prices are due at 1:30 PM the day before, and weather forecasts 7 hours
+after they're started.
 
-**When it counts.** A forecast has to be in this public repo by 10:00 AM Texas time on the day
-before. The job stops trying at 9:58. The site follows a few minutes after the repo. A day with no
+**When it counts.** Since this repo went public, a forecast has to be in it by 10:00 AM Texas time on
+the day before. The job stops trying at 9:58. The site follows a few minutes after the repo. A day with no
 forecast by then is written down as missed. It's never filled in, and no replay is shown in its place.
 
 **Why nobody can change it quietly.** Each line of the log ends with a fingerprint (a SHA-256 hash),
@@ -46,18 +47,22 @@ Check all of it yourself:
 ```
 .venv/bin/python live_log.py                                  every fingerprint, line and grade
 .venv/bin/python live_log.py HEAD~10                          and that the files only grew since then
-gh attestation verify live_log.csv --repo vedanta21/texas-grid-cosmos    who signed it, and when
+gh attestation verify live_log.csv --repo vedanta21/texas-grid-cosmos    who signed it
 ```
 
+The fingerprints alone can't show that the newest line is gone. The second command can, and so can the
+signed copies.
+
 **The first days.** December 25, 2026 was forecast by hand on a Mac, before the log and this public repo
-existed, and before Polaris looked at sunshine. Its lines end one number sooner than the rest, and its lines in the
-log say so. December 26 and 27 were missed, because nobody ran it.
+existed. The first version of Polaris made it, from one past year of prices and without sunshine. It's
+the one that missed by 11.86 in the test. Its lines end one number sooner than the rest, and its lines
+in the log say so. December 26 and 27 were missed, because nobody ran it.
 
 **What runs it.** GitHub can start a job on a schedule, but often does so hours late. So `clock.py` sets
 its own alarms, two at a time and half an hour apart, and GitHub's schedule is only the backup. When
 the clock rings and something is due, it starts the daily job (`on_github.py`): the forecast from
-6 AM, and the grades once ERCOT posts the prices, usually at 12:33 PM. If a step fails, the job is
-marked as failed and the next ring tries again, on another computer. A site that doesn't pass its
+6 AM, and the grades once ERCOT posts the prices, usually at 12:33 PM. If the forecast, a grade or the
+site fails, the job is marked as failed and the next ring tries again, on another computer. A site that doesn't pass its
 own check (`check_site.py`) never goes online, and the last good one stays up.
 
 **Late or wrong prices.** If ERCOT is late, the day says "pending" until the prices come. ERCOT can
@@ -184,8 +189,9 @@ hours for all three. Expensive hours are the top 5% in each zone.
 - Its settings were chosen on the year before (`choose_settings.py`), never on this one.
 - This is the second Polaris graded on this year. The first missed by 11.86. Sunshine, the
   temperature across all of Texas and the three memories came later, and each is here because
-  it helped on the year before, where the miss went from 8.30 to 7.94. A third was graded too,
-  and turned down (see "A new version" below).
+  it helped on the year before, where the miss went from 8.30 to 7.94. At least two more were
+  graded too: one that did worse, and one that did better but was adjusted after seeing this
+  year (see "A new version" below).
 - Most of what they gained on this year is one winter storm. Without January 23 to 31, the
   miss went from 6.90 to 6.53, or 5%.
 - Each forecast has a likely range that should hold the real price 80% of the time. It held
@@ -205,16 +211,17 @@ hours for all three. Expensive hours are the top 5% in each zone.
 - The auction is itself a guess at the real-time price, which is set on the day. From December
   24, 2025 to December 19, 2026, the auction's price missed it by $12.90 on average, Polaris by
   $16.52, and the day before's auction price by $18.57. The year before, Polaris looked closer,
-  at $13.66 against $12.69. A model trained on real-time prices did about the same there,
-  $13.46, so there's only one Polaris (`realtime.py`).
+  at $13.66 against $12.69 (`realtime.py`). In an early try, a model trained on real-time
+  prices did about the same there, so there's only one Polaris.
 - The auction charged $2.57 more than real time on average, almost all of it from January 23 to
   31. On January 26 it averaged $718, and real time came in at $161. Without those nine days,
   the two averages are 3 cents apart.
-- In dollars, a simulated 1 MW battery that goes by Polaris would have made $31,163 in the
-  year in the average zone, or 84% of what a perfect forecast could make. The best simple
-  guess, last week's price, would have made $25,459. West Texas paid the most (`battery.py`).
-- Trained on shuffled prices, it misses by 17.57, and guessing their average misses by
-  16.97. With nothing to learn it's no better than the average, as it should be.
+- To weigh its misses in dollars, `battery.py` simulates a 1 MW battery. Before any costs, going
+  by Polaris earns $31,163 over the year in the average zone, or 84% of what a perfect forecast
+  could. The best simple guess, last week's price, earns $25,459. That isn't a real battery, or
+  a claim that Polaris makes money.
+- Trained on shuffled prices, it misses by about 17.5, and guessing their average misses by
+  about 17. With nothing to learn it's no better than the average, as it should be.
 - Expensive hours are still hard. Its worst was 8 PM on January 26, 2026, in a winter
   storm: it said $2,488 in the Rayburn zone, and the price was $407.
 
@@ -231,7 +238,8 @@ and solar power, which `power.py` forecasts. It averages the two.
   26 it said $8,233 for an hour that cost $2,003. That storm was colder than any it had learned
   from, and past the edge of what it knows, its forecasts grow by multiplying.
 - A larger penalty keeps it calmer. Over both years together, it then misses by 8.57, against
-  9.28 for Polaris. But that penalty was picked after seeing both years, so this isn't a test.
+  9.28 for Polaris. On the test year alone, that's 9.55 against 10.62. But the penalty was
+  picked after seeing both years, so this isn't a test.
 - Only new days can be one. So the new version was fixed on December 24, 2026, and `trial.py`
   grades both on every day from December 26 to March 31, 2027. If it misses by less, it
   replaces Polaris.
@@ -306,6 +314,15 @@ two standard errors: how far luck alone could move the average.
   $110 each time. And a stop-loss trades right after a jump, when the gap is wider.
 - The other traders, the order book and the volume are simulated, and the page says so. The same
   day, seed and moves always give the same game, to the cent.
+
+Before the open, the briefing shows the auction's price for each hour, which was out since about
+1:30 PM the day before. It also shows the temperature as forecast two days before, and the wind and
+solar power that `power.py` expected from such forecasts by 7 AM the day before.
+
+After a big move, one sentence gives the likely reason, and it only uses real-time prices that were
+out by that minute. A reason counts from the size where at least 2 in 3 big moves went its way, and
+otherwise the page says that nothing known so far explains it. Those sizes were picked on the same
+363 days that they're used on, so "likely" is a rule of thumb and not a tested forecast.
 
 The Playbook beside the chart tests five setups that traders talk about, on every earlier day in
 all 8 zones. To be shown, a setup has to earn more than luck explains over at least 30 days
@@ -393,6 +410,7 @@ Then:
 .venv/bin/python inputs.py                  everything the model sees, and when it was known
 .venv/bin/python choose_settings.py         how the settings were chosen, on the year before the test
 .venv/bin/python bot_report.py              the 12-month test
+.venv/bin/python bot.py                     every past forecast, saved for the scripts below
 .venv/bin/python ranges.py                  the likely ranges
 .venv/bin/python spikes.py                  the chances of a price spike
 .venv/bin/python gap.py                     West Texas against Houston

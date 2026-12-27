@@ -213,13 +213,13 @@ export function describeGaps(rows, findSkipped) {
 // under 80 words, and a test counts them.
 export const NO_PEEKING =
   'To forecast a day, Polaris may only use what was public by 10 AM the day before, when its auction closes. Every number ' +
-  'carries the time it came out, and a late one stops the program. Weather comes only from forecasts published by then, never ' +
+  'has a release time, and a late one stops the program. Weather comes only from forecasts published by then, never ' +
   'from what happened. Every Monday it learns again, from earlier days only. As a check, every later price and weather number ' +
   'was scrambled, and all 365 forecasts came out exactly the same.';
 
 export const TEST_LIMIT =
-  "An honest limit: Polaris's settings were chosen on the year before this one. But two other versions were also scored on " +
-  "this year, so the test isn't perfectly fresh. Only the live record is.";
+  "An honest limit: Polaris's settings were chosen on the year before this one. But at least three other versions were also " +
+  "scored on this year, and one that was adjusted to it did better. So the test isn't perfectly fresh. Only the live record is.";
 
 // What calm and extreme days are. Each zone's days are counted on their own, because a day can
 // be extreme in one zone and calm in another.
@@ -387,9 +387,9 @@ export const LIVE_MEANS =
 
 // Why nobody can quietly change the record. The page links to its history right before this.
 export const LIVE_LASTS =
-  'Each forecast goes there before its deadline, and every line carries a fingerprint that builds on the one before it, so changing ' +
-  'an old line would break every one after it. The first forecast, for December 25, was written down in time too, but before this ' +
-  'record was public.';
+  'Each forecast goes there before its deadline. Every line has a fingerprint that builds on the one before it, so changing an old ' +
+  "line breaks every one after it, and new ones wouldn't match the signed copies. The first forecast, for December 25, was made in " +
+  'time too, but by an earlier version of Polaris and before this record was public.';
 
 // The numbers at the top of the live record. Missed days are always there, right after the graded ones.
 export function listCounts(log) {
@@ -410,13 +410,13 @@ export function describeEntry(entry) {
   return `<strong>Waiting.</strong> ${said} The real prices are due by about 1:30 PM on ${formatDay(addDays(entry.day, -1), MONTH_DAY)}.`;
 }
 
-export function describeLive({ days, missed, scores, range }) {
+export function describeLive({ days, missed, scores, range, promised }) {
   if (days.length === 0) return '';
   if (!scores) {
     const forecasts = days.length === 1 ? '1 live forecast' : `${days.length} live forecasts`;
     return `Polaris has also written down ${forecasts}. ${days.length === 1 ? 'It gets' : 'They get'} a separate grade once the real prices are out.${describeMissed(missed)}`;
   }
-  const inside = range ? ` ${count.format(range.held)} of ${range.prices === scores.hours ? 'them' : count.format(range.prices)} landed in its likely ranges.` : '';
+  const inside = range ? ` ${count.format(range.held)} of ${range.prices === scores.hours ? 'them' : count.format(range.prices)} (${Math.round((range.held / range.prices) * 100)}%) landed in its likely ranges, which aim for ${Math.round(promised * 100)}%.` : '';
   return `Written down before each auction closed, and graded on ${count.format(scores.hours)} prices so far.${inside}${describeMissed(missed)}`;
 }
 
