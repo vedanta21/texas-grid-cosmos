@@ -2,8 +2,12 @@
 
 A replay can always be run again, but a live forecast can't, so this record is
 kept next to the code: the forecasts in live_forecasts.csv, their likely ranges in
-live_ranges.csv, and each day's chance of a price spike in live_chances.csv. The files
-can only grow. Once a line is written, nothing here changes or removes it.
+live_ranges.csv, and each day's chance of a price spike in live_chances.csv. The weather
+forecasts they were made from go in live_weather.csv, and the real prices they're graded on
+in live_prices.csv, as ERCOT first posted them. The files can only grow. Once a line is
+written, nothing here changes or removes it.
+
+live_log.py keeps a list of everything that was added, and when.
 """
 
 import fcntl
@@ -15,7 +19,7 @@ import pandas as pd
 
 from bot import INPUT_GROUPS
 from inputs import PRICE_DAYS, deadline
-from places import CITIES
+from places import CITIES, WIND_AREAS
 from prices import TEXAS_TIME, read_with_times
 
 LIVE_FILE = Path(__file__).parent / "live_forecasts.csv"
@@ -29,6 +33,10 @@ RANGES_FILE = Path(__file__).parent / "live_ranges.csv"
 RANGE_COLUMNS = ["Range Issued At", "Interval Start", "Location", "Low", "High"]
 CHANCES_FILE = Path(__file__).parent / "live_chances.csv"
 CHANCE_COLUMNS = ["Chance Issued At", "Interval Start", "Location", "Chance"]  # a line per zone and day, not per hour
+REAL_FILE = Path(__file__).parent / "live_prices.csv"
+REAL_COLUMNS = ["Saved At", "Interval Start", *CITIES]  # a line per hour, with a price for each zone
+USED_WEATHER_FILE = Path(__file__).parent / "live_weather.csv"
+WEATHER_COLUMNS = ["Saved At", "Interval Start", "Place", "Temperature", "Wind Speed", "Sunshine", "Wind Direction"]
 
 
 def deadline_for(day):
@@ -56,6 +64,15 @@ def load_ranges(path=None):
 
 def load_chances(path=None):
     return load_record(path or CHANCES_FILE, CHANCE_COLUMNS)
+
+
+def load_real(path=None):
+    """The real prices of every day since the first live one, with a column for each zone."""
+    return load_record(path or REAL_FILE, REAL_COLUMNS)
+
+
+def load_used_weather(path=None):
+    return load_record(path or USED_WEATHER_FILE, WEATHER_COLUMNS)
 
 
 def load_record(path, columns):
@@ -150,7 +167,34 @@ def add_day(forecast, issued_at, path, columns, hourly=True):
         raise ValueError(f"Too late: the auction for {day:%Y-%m-%d} closed at {deadline_for(day)}.")
     rows = forecast.assign(**{"Interval Start": hours, columns[0]: issued_at.floor("s")})[columns]
     check_complete(rows, day, columns[3:], hourly)
+    append_day(rows, day, path, columns, "a live forecast")
 
+
+def add_real_prices(prices, day, saved_at, path=None):
+    """Add one finished day's real prices, once. prices is the usual table, with a row for each zone and hour."""
+    path = path or REAL_FILE
+    rows = prices[prices["Location"].isin(CITIES) & prices["Interval Start"].isin(hours_in(day))]
+    wide = rows.pivot(index="Interval Start", columns="Location", values="SPP").reindex(hours_in(day), columns=[*CITIES])
+    if not np.isfinite(wide.to_numpy(dtype=float)).all():
+        raise ValueError(f"{day:%Y-%m-%d} doesn't have a real price for every zone and hour yet.")
+    wide = wide.rename_axis("Interval Start").reset_index().assign(**{"Saved At": saved_at.floor("s")})
+    append_day(wide[REAL_COLUMNS], day, path, REAL_COLUMNS, "its real prices")
+
+
+def add_weather(weather, day, saved_at, path=None):
+    """Add one day's weather forecasts, once: every hour at every place, as the bot got them."""
+    rows = weather[weather["Interval Start"].isin(hours_in(day))].sort_values(["Interval Start", "Place"])
+    if len(rows) != len(hours_in(day)) * (len(CITIES) + len(WIND_AREAS)):
+        raise ValueError(f"{day:%Y-%m-%d} doesn't have a weather forecast for every place and hour yet.")
+    # Only the map shows the wind's direction, so a blank there can wait for nobody.
+    if saved_at < deadline_for(day) and rows[["Temperature", "Wind Speed", "Sunshine"]].isna().any(axis=None):
+        raise ValueError(f"The weather forecasts for {day:%Y-%m-%d} have blanks, and they could still be filled in time.")
+    rows = rows.assign(**{"Saved At": saved_at.floor("s")}).reindex(columns=WEATHER_COLUMNS)
+    append_day(rows, day, path or USED_WEATHER_FILE, WEATHER_COLUMNS, "its weather forecasts")
+
+
+def append_day(rows, day, path, columns, what):
+    """Add a day's lines to the end of a file, unless it already has that day."""
     # "a" means append: it writes after what's already there. "b" is for bytes, and without
     # buffering every write goes straight to the file.
     with open(path, "ab", buffering=0) as file:
@@ -158,7 +202,7 @@ def add_day(forecast, issued_at, path, columns, hourly=True):
         # could see an empty day and both write to it.
         fcntl.flock(file, fcntl.LOCK_EX)
         if has_forecast(load_record(path, columns), day):
-            raise ValueError(f"{day:%Y-%m-%d} already has a live forecast, and those never change.")
+            raise ValueError(f"{day:%Y-%m-%d} already has {what}, and those never change.")
         is_new = path.stat().st_size == 0
         if not is_new and list(pd.read_csv(path, nrows=0)) != columns:
             raise ValueError(f"{path.name} has other columns, so these lines wouldn't fit under them.")

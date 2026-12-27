@@ -1,8 +1,10 @@
-"""Run the bot, then write everything the website needs as small JSON files.
+"""Write everything the website needs as small JSON files.
 
 Usage: .venv/bin/python export_site_data.py
 
-This writes to site/data/:
+What never changes again comes from frozen/ (freeze.py made it): the 12-month test, the hidden
+days of both games and the map's lines. The rest is made from the prices, the weather and the
+live record. This writes to site/data/:
   index.json      the zones, the months we have, and the days to jump to
   texas.json      the outline of Texas and its county lines
   2026-01.json    one file per month: every hour's real price and simple guess
@@ -10,29 +12,24 @@ This writes to site/data/:
   grid.json       ERCOT's own forecast of demand, wind and sun, for the newest day we have
   weather.json    the 11 places with weather forecasts, and which months have them
   weather-2026-01.json    one file per month: every hour's forecast at each place
-Three other files write the rest: desk_days.py the hidden days that the Desk replays, play_days.py
-the ones for Make a Market, and export_bot_data.py the bot's forecasts.
+export_bot_data.py writes the bot's forecasts and its record.
 """
 
+import json
+import shutil
 from math import cos, radians
 
 import pandas as pd
 import shapefile
 
-from bot import CHOOSING_START, walk_forward
-from desk_days import export_desk
-from desk_price import add_fair_price, load_rows
 from download_grid import COLUMNS, check_day, load_grid
 from download_texas_map import COUNTY_FILE, MAP_DIR, STATE_FILE
 from export_bot_data import SCHEMA_VERSION, export_bot
-from gap import forecast_gaps
-from inputs import build_inputs, check_no_late_inputs
-from live_record import load_chances, load_live, load_ranges
+from history import FROZEN, unpack
+from live_record import load_chances, load_live
 from matches import find_matches
 from places import CITIES, WIND_AREAS, ZONE_NAMES
-from play_days import export_play
-from prices import TEXAS_TIME, URI_FILE, load_power, load_prices, load_realtime, load_weather, read_with_times
-from ranges import add_ranges
+from prices import URI_FILE, load_prices, load_weather, read_with_times, texas_now
 from simple_guess import add_simple_guess
 from site_files import SITE_DATA, delete_old_files, hour_codes, numbers, save
 
@@ -47,26 +44,22 @@ TEXAS_CODE = "48"  # the Census Bureau's number for Texas
 
 
 def main():
+    unpack()
     prices = load_prices()
     export(add_simple_guess(prices), add_simple_guess(load_uri_prices()), SITE_DATA)
     save({"schema_version": SCHEMA_VERSION, **find_matches(prices)}, SITE_DATA / "matches.json")
     save(newest_grid_day(load_grid()), SITE_DATA / "grid.json")
-
     # Uri's prices from 2021 stop here. The bot never sees them.
-    weather = load_weather()
-    export_weather(weather, SITE_DATA)
-    inputs, known_at = build_inputs(prices, weather)
-    check_no_late_inputs(inputs, known_at)
-    last_day = inputs["Interval Start"].max().strftime("%Y-%m-%d")
-    replays = walk_forward(inputs, CHOOSING_START, last_day)
-    live = load_live().merge(load_ranges(), on=["Interval Start", "Location"], how="left")
-    gaps, real_time = forecast_gaps(inputs, known_at), load_realtime()
-    days = export_play(prices, real_time, replays, SITE_DATA)
-    desk_days = export_desk(add_fair_price(load_rows()), weather, load_power(), SITE_DATA)
+    export_weather(load_weather(), SITE_DATA)
+
     delete_old_files(SITE_DATA)
-    now = pd.Timestamp.now(tz=TEXAS_TIME)
-    export_bot(add_ranges(replays), live, load_chances(), gaps, real_time, prices, SITE_DATA, now)
-    print(f"Saved the bot's forecasts, and the hidden days: {desk_days} for the Desk and {days} for Make a Market")
+    replays = read_with_times(FROZEN / "replays.csv.gz", ["Interval Start"])
+    chances = read_with_times(FROZEN / "chances.csv", ["Interval Start"])
+    test = json.loads((FROZEN / "test.json").read_text())
+    if test.pop("schema_version") != SCHEMA_VERSION:
+        raise SystemExit("The frozen results are from another version. Run this first: .venv/bin/python freeze.py")
+    export_bot(replays, chances, test, load_live(), load_chances(), prices, SITE_DATA, texas_now())
+    print("Saved the bot's forecasts and its live record")
 
 
 def load_uri_prices():
@@ -74,7 +67,7 @@ def load_uri_prices():
 
 
 def export(prices, uri, folder):
-    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(FROZEN / "site", folder, dirs_exist_ok=True)  # the map's lines and the hidden days
     months = export_months(uri, folder) + export_months(prices, folder)
 
     price_days = prices["Interval Start"].dt.strftime("%Y-%m-%d")
@@ -86,7 +79,6 @@ def export(prices, uri, folder):
         "jumps": [priciest_hour(prices[price_days == day]) for day in JUMP_DAYS],
     }
     save(index, folder / "index.json")
-    save(texas_lines(), folder / "texas.json")
     print(f"Saved {len(months)} months to {folder}")
 
 

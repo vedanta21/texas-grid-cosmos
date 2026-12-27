@@ -1,0 +1,41 @@
+# Rings every half hour, and starts the daily job when something is due. clock.py explains how.
+name: Clock
+
+on:
+  workflow_dispatch:
+    inputs:
+      wait:
+        description: Leave this empty. The clock itself uses it to say which alarm to wait for.
+        type: string
+  schedule:
+    # Only a backup, because GitHub starts these late. Every half hour is the same in any time zone.
+    - cron: "13,43 * * * *"
+
+permissions:
+  actions: write # to set the next alarm and start the daily job
+  contents: read
+
+jobs:
+  now:
+    if: ${{ !inputs.wait }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 clock.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  alarm:
+    if: ${{ inputs.wait }}
+    # The environment has a timer, so GitHub holds this back for 30 or 60 minutes. No computer is in use meanwhile.
+    environment:
+      name: ${{ inputs.wait }}
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 clock.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

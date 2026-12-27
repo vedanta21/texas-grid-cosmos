@@ -5,10 +5,12 @@ power, before they're taken down.
 
 Usage: .venv/bin/python daily.py
 
-Run it once a day between 6 and 10 AM Texas time. By 6, the last weather forecast
-the bot needs is out. (It's 7 once a year, for the day the clocks go back.) At 10, the
-auction for the next day closes, and a forecast made after that wouldn't count. Running it
-again is harmless: a day that already has its forecast is left alone.
+GitHub does this every day by itself (see on_github.py), so there's no need to. If you do run it
+by hand, it gets GitHub's newest lines first. The next day can be forecast between 6 and 10 AM
+Texas time. By 6, the last weather forecast the bot needs is out. (It's 7 once a year, for the
+day the clocks go back.) At 10, the auction for the next day closes, and a forecast made after
+that wouldn't count. Running it again is harmless: a day that already has its forecast is left
+alone.
 """
 
 import traceback
@@ -19,8 +21,11 @@ import download_grid
 import download_prices
 import download_weather
 import export_site_data
+import history
+import live_log
+import publish
 import spikes
-from bot import walk_forward
+from bot import INPUT_GROUPS, walk_forward
 from bot_report import add_simple_guesses, grade, keep_shared_hours
 from inputs import add_blank_day, build_inputs, check_no_late_inputs, forecast_known_at
 from live_record import (
@@ -57,12 +62,29 @@ def still_missing(prices, weather, day):
     return None
 
 
-def forecast_day(prices, weather, day):
-    """Forecast one day whose prices aren't out yet, using exactly the replay's code."""
+def inputs_for(prices, weather, day):
+    """The inputs up to a day whose prices aren't out yet, and when each one was known."""
     earlier = prices[prices["Interval Start"] < day]
     inputs, known_at = build_inputs(add_blank_day(earlier, day), weather)
     check_no_late_inputs(inputs, known_at)
+    return inputs, known_at
+
+
+def forecast_day(prices, weather, day):
+    """Forecast one day whose prices aren't out yet, using exactly the replay's code."""
+    inputs, _ = inputs_for(prices, weather, day)
     return walk_forward(inputs, day.tz_localize(None), day.tz_localize(None))
+
+
+def newest_inputs(prices, weather, day):
+    """When the newest price and the newest weather forecast behind a day's forecast came out."""
+    _, known_at = inputs_for(prices, weather, day)
+    rows = known_at[known_at["Interval Start"].dt.normalize() == day]
+    weather_inputs = [name for group in ("temperature", "sunshine", "wind") for name in INPUT_GROUPS[group]]
+    return {
+        "Prices Known At": rows[INPUT_GROUPS["recent prices"]].max().max(),
+        "Weather Known At": rows[weather_inputs].max().max(),
+    }
 
 
 def replay_year_before(prices, weather, day):
@@ -85,6 +107,7 @@ def chances_for(past, forecast):
 
 
 def make_live_forecast(now):
+    """Write down the next day's forecast, its ranges and its chances, if they're not there yet. The downloads are done by now."""
     day = next_open_day(now)
     name = f"{day:%A, %B} {day.day}"
     has_ranges, has_chances = (has_forecast(record, day) for record in (load_ranges(), load_chances()))
@@ -100,7 +123,10 @@ def make_live_forecast(now):
     # Writing something down checks the clock again, and refuses if it's too late.
     if not has_forecast(load_live(), day):
         forecast = forecast_day(prices, weather, day)
+        about = {"Model": live_log.model_version(), **newest_inputs(prices, weather, day), "Downloaded At": now.floor("s")}
         add_forecast(forecast, texas_now())
+        live_log.add_event("forecast", day, texas_now(), **about)
+        live_log.save_weather(weather, texas_now())
         print(f"Wrote down {len(forecast)} forecasts for {name}. The average is ${forecast['Forecast'].mean():.2f}.")
     live = load_live()
     forecast = live[live["Interval Start"].dt.normalize() == day]
@@ -108,12 +134,22 @@ def make_live_forecast(now):
     if not has_ranges:
         ranges = ranges_for(past, forecast)
         add_ranges_to_record(ranges, texas_now())
+        live_log.add_event("ranges", day, texas_now())
         print(f"Wrote down their likely ranges. Half are narrower than ${(ranges['High'] - ranges['Low']).median():.2f}.")
     if not has_chances:
         chances = chances_for(past, forecast)
         add_chances_to_record(chances, texas_now())
+        live_log.add_event("chances", day, texas_now())
         top = chances.loc[chances["Chance"].idxmax()]
         print(f"Wrote down each zone's chance of a price above ${spikes.MARK}. The highest is {top['Chance']:.0%}, in {ZONE_NAMES[top['Location']]}.")
+
+
+def grade_finished_days(now):
+    """Write down the days that were missed, and grade the ones whose real prices are out. Return the missed ones."""
+    missed = live_log.log_misses(now)
+    live_log.save_real_prices(load_prices(), now)
+    live_log.grade_days(history.saved_prices(), now)
+    return missed
 
 
 def show_record():
@@ -141,11 +177,13 @@ def save_grid_forecasts():
 
 
 def main():
+    history.unpack()
     try:
         download_prices.add_new_days()
         download_weather.main()
         print()
         make_live_forecast(texas_now())
+        grade_finished_days(texas_now())
         show_record()
     finally:
         save_grid_forecasts()  # ERCOT takes these down, so save them even if something above failed
@@ -153,4 +191,5 @@ def main():
 
 
 if __name__ == "__main__":
+    publish.pull()
     main()

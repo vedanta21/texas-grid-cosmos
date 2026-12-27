@@ -50,7 +50,7 @@ export const loadMonth = (name) => loadJson(name); // real prices, like 2026-01
 
 // The bot's score and its forecasts. Python made these, and every file says which
 // version of its shape it has, so the page never misreads a file it doesn't know.
-const KNOWN_VERSION = 11;
+const KNOWN_VERSION = 12;
 
 async function loadChecked(name) {
   const contents = await loadJson(name);

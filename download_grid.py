@@ -4,7 +4,8 @@ Usage: .venv/bin/python download_grid.py
 
 ERCOT publishes a new set every hour and takes each one down after a week. (Its archive
 has older ones, but needs an account.) This keeps one set per day, so they can become
-model inputs once there's enough history.
+model inputs once there's enough history. The file is part of the repo, because nobody can
+download those days again.
 
 It's always the newest set published by 6 AM Texas time the day before. That's when the
 bot can first run, and it's 4 hours before the deadline, so these are numbers the bot
@@ -21,7 +22,7 @@ from download_prices import connect
 from live_record import hours_in
 from prices import DATA_DIR, TEXAS_TIME, read_with_times, save_table
 
-GRID_FILE = DATA_DIR / "grid_forecasts.csv"
+GRID_FILE = DATA_DIR.parent / "grid_forecasts.csv"
 READY_HOUR = 6
 DAYS_KEPT = 7  # how long ERCOT leaves a forecast up
 

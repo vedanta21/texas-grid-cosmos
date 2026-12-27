@@ -13,23 +13,15 @@ import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-import download_texas_map
 import export_site_data
 from download_grid import GRID_FILE
-from live_record import CHANCES_FILE, LIVE_FILE, RANGES_FILE
-from prices import POWER_FILE, PRICES_FILE, QUARTERS_FILE, REALTIME_FILE, URI_FILE, WEATHER_FILE
+from history import FROZEN
+from prices import PRICES_FILE, WEATHER_FILE
 
 SITE = export_site_data.SITE_DATA.parent
-SOURCES = {
-    PRICES_FILE: "download_prices.py",
-    WEATHER_FILE: "download_weather.py",
-    URI_FILE: "download_uri_prices.py",
-    REALTIME_FILE: "download_realtime.py",
-    QUARTERS_FILE: "download_realtime.py",
-    POWER_FILE: "download_power.py",
-    download_texas_map.MAP_DIR / f"{download_texas_map.STATE_FILE}.zip": "download_texas_map.py",
-    download_texas_map.MAP_DIR / f"{download_texas_map.COUNTY_FILE}.zip": "download_texas_map.py",
-}
+CODE = SITE.parent
+# Everything the site's data is made from. All but the first two come with the code.
+SOURCES = [PRICES_FILE, WEATHER_FILE, GRID_FILE, *CODE.glob("live_*.csv"), *FROZEN.glob("*")]
 
 
 class PageServer(ThreadingHTTPServer):
@@ -73,15 +65,10 @@ def main():
 
 def refresh_site_data():
     """Export again if the data or any of the code changed since last time."""
-    missing = {script for path, script in SOURCES.items() if not path.exists()}
-    if missing:
-        raise SystemExit("Run these first:\n" + "\n".join(f"  .venv/bin/python {name}" for name in sorted(missing)))
-
     finished = export_site_data.SITE_DATA / "bot.json"  # the last file written
-    watched = [*SOURCES, *SITE.parent.glob("*.py"), LIVE_FILE, RANGES_FILE, CHANCES_FILE, GRID_FILE]
-    newest_source = max(path.stat().st_mtime for path in watched if path.exists())
+    newest_source = max(path.stat().st_mtime for path in [*SOURCES, *CODE.glob("*.py")] if path.exists())
     if not finished.exists() or finished.stat().st_mtime < newest_source:
-        print("Getting the prices and forecasts ready. This takes about 30 seconds.")
+        print("Getting the prices and forecasts ready. This takes a few seconds.")
         export_site_data.main()
 
 

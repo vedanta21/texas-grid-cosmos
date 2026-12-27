@@ -6,20 +6,25 @@ export_site_data.py runs this. It writes to site/data/:
                      and each day's chance of a price spike
   polaris.csv        every forecast next to its real price, for people to download
 
+bot.json keeps two things apart. "test" is the 12-month replay, which freeze.py worked out
+once. "live" is the record of the forecasts that were written down before their deadline.
+
 Every file is checked first, and a mistake stops the export instead of reaching
 the site. schema_version goes up whenever the shape of a file changes, so a page
 can tell when it's looking at one it doesn't understand.
 """
 
 import math
+import os
 
 import pandas as pd
 
 import gap
+import live_log
 from bot import INPUT_GROUPS, TEST_END, TEST_START
 from battery import HOURS_OF_STORAGE, KEPT, keep_whole_days, run_batteries
-from bot_report import add_simple_guesses, grade, keep_shared_hours, worst_days
-from live_record import deadline_for, missed_days
+from bot_report import RIVALS, add_simple_guesses, grade, keep_shared_hours, worst_days
+from live_record import deadline_for, load_ranges
 from places import CITIES
 from prices import TEXAS_TIME, save_table
 from ranges import PROMISE, add_ranges, held
@@ -30,7 +35,10 @@ from site_files import hour_codes, numbers, save
 from spikes import MARK, add_chances, add_simple_chances, dearest_hours, how_they_came_true, in_the_test, judge
 from spreadsheet import make_spreadsheet
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
+
+# The winter storm in the test: 9 days that cost Polaris more than any others.
+STORM = ("2026-01-23", "2026-01-31")
 GROUPS = list(INPUT_GROUPS)
 SCORE_NAMES = {"Hours": "hours", "Forecast": "bot", "Last Week": "last_week", "Yesterday": "yesterday"}
 
@@ -50,11 +58,13 @@ def choose_shown(replays, live):
 
 
 def choose_chances(replays, live, written):
-    """Pick each day's chance of a price spike: the one written down live, or a replay's.
+    """Pick each day's chance of a price spike: the one written down live, or a replay's."""
+    return add_written(add_chances(dearest_hours(replays)), live, written)
 
-    A live day whose chance wasn't written down in time doesn't get one later.
-    """
-    chances = add_chances(dearest_hours(replays)).assign(**{"Chance Issued At": pd.NaT})
+
+def add_written(chances, live, written):
+    """Swap in the live days' chances. A day whose chance wasn't written down in time doesn't get one later."""
+    chances = chances.assign(**{"Chance Issued At": pd.NaT})
     if len(live) == 0:
         return chances
     chances = chances[~chances["Interval Start"].isin(live["Interval Start"].dt.normalize())]
@@ -280,68 +290,120 @@ def gap_record(gaps, prices):
     }
 
 
-def summary(replays, live, gaps, real_time, prices, months, now):
-    """What the site says about the bot's record. Replays and live never mix."""
+def calm_and_extreme(test):
+    """The average misses on days with a price spike in the zone, and on the calm rest."""
+    day = [test["Interval Start"].dt.normalize(), test["Location"]]
+    spike = test.groupby(day)["SPP"].transform("max") > MARK
+    return {
+        name: {"zone_days": rows.groupby(day).ngroups, **scores(rows)["all"]}
+        for name, rows in {"calm": test[~spike], "extreme": test[spike]}.items()
+    }
+
+
+def daily_misses(table):
+    """Each day's average misses, with a column for Polaris and for each simple guess."""
+    days = table.groupby(table["Interval Start"].dt.strftime("%Y-%m-%d"))
+    return pd.DataFrame({day: grade(rows.reset_index(drop=True)).loc["All hours", RIVALS] for day, rows in days}).T
+
+
+def days_won(misses):
+    """On how many days Polaris missed by less than each simple guess did."""
+    better = {name: int((misses["Forecast"] < misses[guess]).sum()) for guess, name in SCORE_NAMES.items() if guess in RIVALS[1:]}
+    return {"days": len(misses), **better}
+
+
+def results_of_test(replays, gaps, real_time, prices):
+    """What the site says about the 12-month test. freeze.py saves it, and it stays the same after that."""
     graded = keep_shared_hours(add_simple_guesses(replays, prices))
     in_test = graded["Interval Start"].dt.strftime("%Y-%m-%d").between(TEST_START, TEST_END)
     test = graded[in_test].reset_index(drop=True)
     around_yesterday = add_ranges(graded, "Yesterday")[in_test].reset_index(drop=True)
     month = test["Interval Start"].dt.strftime("%Y-%m")
-    worst = worst_days(test)
+    worst, misses = worst_days(test, 10), daily_misses(test)
+    storm = misses.loc[STORM[0] : STORM[1], "Forecast"].sum() / misses["Forecast"].sum()
+    return {
+        "first": TEST_START,
+        "last": TEST_END,
+        "average_price": round(float(test["SPP"].mean()), 2),
+        "scores": scores(test),
+        **calm_and_extreme(test),
+        "won": days_won(misses),
+        "middle_day_miss": round(float(misses["Forecast"].median()), 2),
+        "storm": {"first": STORM[0], "last": STORM[1], "share": share(storm)},
+        "range": range_record(test, around_yesterday),
+        "spike": spike_record(replays, prices),
+        "gap": gap_record(gaps, prices),
+        "real_time": grade_real_time(test, real_time),
+        "battery": battery_money(test),
+        "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
+        "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
+        "worst": [
+            {
+                "hour": hour,
+                "zone": row["Location"],
+                "forecast": round(row["Forecast"], 2),
+                "real": round(row["SPP"], 2),
+                "day_miss": round(row["Average Miss"], 2),
+                "yesterday": round(misses.at[hour[:10], "Yesterday"], 2),
+                "last_week": round(misses.at[hour[:10], "Last Week"], 2),
+            }
+            for hour, (_, row) in zip(hour_codes(worst["Interval Start"]), worst.iterrows())
+        ],
+    }
 
-    missed = [f"{day:%Y-%m-%d}" for day in missed_days(live, now)]
-    record = {"days": [], "missed": missed, "scores": None, "range": None}
-    if len(live):
-        record["days"] = sorted(live["Interval Start"].dt.strftime("%Y-%m-%d").unique())
-        zones = prices[prices["Location Type"] == "Load Zone"][["Interval Start", "Location", "SPP"]]
-        finished = keep_shared_hours(
-            add_simple_guesses(live.merge(zones, on=["Interval Start", "Location"], how="left"), prices)
-        )
-        if len(finished):
-            record["scores"] = scores(finished)["all"]
+
+def live_summary(live, prices, now):
+    """What the site says about the live record. No replay ever counts here."""
+    log, days = live_log.load_log(), live_log.day_by_day(now)
+    record = {
+        "days": [day["day"] for day in days if day["status"] != "missed"],
+        "missed": [day["day"] for day in days if day["status"] == "missed"],
+        "scores": None, "won": None, "range": None, "log": days, "newest": None,
+        "fingerprint": log["Fingerprint"].iloc[-1] if len(log) else None,
+    }
+    if len(live) == 0:
+        return record
+    rows = live_log.with_real_prices(live, prices)
+    day = rows["Interval Start"].dt.strftime("%Y-%m-%d")
+    finished = rows[day.isin([entry["day"] for entry in days if entry["status"] == "graded"])].reset_index(drop=True)
+    if len(finished):
+        record["scores"], record["won"] = scores(finished)["all"], days_won(daily_misses(finished))
         with_range = finished[finished["Low"].notna()]
         if len(with_range):
             record["range"] = {"held": int(held(with_range).sum()), "prices": len(with_range)}
 
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "months": sorted(months),
-        "first": min(months[min(months)]["days"]),
-        "last": max(months[max(months)]["days"]),
-        "test": {
-            "first": TEST_START,
-            "last": TEST_END,
-            "average_price": round(float(test["SPP"].mean()), 2),
-            "scores": scores(test),
-            "range": range_record(test, around_yesterday),
-            "spike": spike_record(replays, prices),
-            "gap": gap_record(gaps, prices),
-            "real_time": grade_real_time(test, real_time),
-            "battery": battery_money(test),
-            "zones": {zone: scores(rows)["all"] for zone, rows in test.groupby("Location")},
-            "months": {name: scores(rows)["all"] for name, rows in test.groupby(month)},
-            "worst": [
-                {
-                    "hour": hour,
-                    "zone": row["Location"],
-                    "forecast": round(row["Forecast"], 2),
-                    "real": round(row["SPP"], 2),
-                    "day_miss": round(row["Average Miss"], 2),
-                }
-                for hour, (_, row) in zip(hour_codes(worst["Interval Start"]), worst.iterrows())
-            ],
-        },
-        "live": record,
+    newest = next(entry for entry in reversed(days) if entry["status"] != "missed")
+    hourly = rows[day == newest["day"]].groupby("Interval Start")[["Forecast", "SPP"]].mean()
+    record["newest"] = {
+        **{name: newest[name] for name in ("day", "issued_at", "average")},
+        "hours": hour_codes(hourly.index.to_series()).tolist(),
+        "forecast": numbers(hourly["Forecast"]),
+        "real": None if hourly["SPP"].isna().any() else numbers(hourly["SPP"]),
     }
+    return record
 
 
-def export_bot(replays, live, live_chances, gaps, real_time, prices, folder, now):
-    shown, chances = choose_shown(replays, live), choose_chances(replays, live, live_chances)
+def export_bot(replays, chances, test, live, live_chances, prices, folder, now):
+    """replays and chances are the test year's, and test is how it went. freeze.py saved all three."""
+    ranges = load_ranges()
+    ranged = live.merge(ranges, on=["Interval Start", "Location"], how="left") if len(live) else live
+    shown = choose_shown(replays, ranged)
+    chances = add_written(chances, live, live_chances)
     months = month_files(shown, chances, prices)
     for month, contents in months.items():
         save(contents, folder / f"bot-{month}.json")
     table = make_spreadsheet(shown, chances, prices)
     save_table(table, folder / "polaris.csv")
-    download = {"rows": len(table), "megabytes": round((folder / "polaris.csv").stat().st_size / 1e6, 1)}
-    record = summary(replays, live, gaps, real_time, prices, months, now)
-    save({**record, "download": download}, folder / "bot.json")  # last, because start_site.py goes by its date
+    made_on_github = os.environ.get("GITHUB_REPOSITORY")
+    record = {
+        "schema_version": SCHEMA_VERSION,
+        "updated": now.floor("s").isoformat(),
+        "repo": f"https://github.com/{made_on_github}" if made_on_github else None,
+        "months": sorted(months),
+        "first": min(months[min(months)]["days"]),
+        "last": max(months[max(months)]["days"]),
+        "test": test,
+        "live": live_summary(live, prices, now),
+        "download": {"rows": len(table), "megabytes": round((folder / "polaris.csv").stat().st_size / 1e6, 1)},
+    }
+    save(record, folder / "bot.json")  # last, because start_site.py goes by its date

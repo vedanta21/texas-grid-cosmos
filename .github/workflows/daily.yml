@@ -1,0 +1,83 @@
+# Forecasts the next day, grades the days that are over, and puts the site online.
+# clock.yml starts this when something is due. It can also be started by hand, as often as you like.
+name: Daily
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write # to add lines to the record
+      id-token: write # to sign it
+      attestations: write
+    outputs:
+      site: ${{ steps.site.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # Each step does what's due, or nothing. If one fails, the others still run, and the job is marked as failed.
+      - name: Forecast the next day
+        id: forecast
+        timeout-minutes: 15
+        run: python on_github.py forecast
+      - name: Write down misses, real prices and grades
+        id: grade
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: python on_github.py grade
+      - name: Save ERCOT's own forecasts
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        continue-on-error: true # they stay up for a week, so the next runs can still get them
+        run: python on_github.py grid
+
+      # A signature with today's date, in a public list that nobody can change, not even the owner of this repo.
+      - name: Sign the record
+        if: ${{ !cancelled() && (steps.forecast.outputs.published || steps.grade.outputs.published) }}
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: live_*.csv
+
+      - name: Make the site and check it
+        id: site
+        if: ${{ !cancelled() }}
+        run: python on_github.py site
+      - if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  # Only a site that passed its check gets here. Otherwise the last good one stays online.
+  deploy:
+    needs: record
+    if: ${{ !cancelled() && needs.record.outputs.site == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: true # a newer site has everything that an older one has
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
