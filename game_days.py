@@ -12,13 +12,15 @@ in them. When each part became known:
   polaris   Polaris's forecast of those, made with what was known by 10 AM the day before
   expected  power.py's forecast of demand, wind and solar power, by 7 AM the day before
   grid      what really happened. ERCOT shows it live, and these are the final figures
-  usual     the same hour on average over 30 days, ending two days before this one
+  usual     the same hour on average over 30 days, ending two days before this one. Power needed goes
+            by the clock, as people do. Sun and wind go by the sun, or they'd seem to jump when clocks change
   kinds     from the weather forecasts, two days old, so choosing by kind gives nothing away
 
 The year after the practice year stays sealed. It's dropped as soon as a file is read.
 """
 
 import json
+from datetime import timezone
 
 import numpy as np
 import pandas as pd
@@ -182,7 +184,7 @@ def reason_for(entry):
     peak = max(range(len(clock)), key=lambda hour: sum(prices[4 * hour : 4 * hour + 4]))
     left, hour = left_over(grid), clock[peak]
     when = clock_name(hour)
-    unclear = f"The price peaked at {when}, and power needed, wind and sun show no clear cause."
+    unclear = f"The most expensive hour began at {when}, and power needed, wind and sun show no clear cause."
     if sum(other > left[peak] for other in left) >= len(left) / 4:
         return unclear
 
@@ -221,7 +223,7 @@ def reason_for(entry):
         if hour <= MIDDAY or most < CLEAR:
             return unclear
         causes = [words]
-    return f"The price peaked at {when} with {' and '.join(causes)}, so other plants had to make {gigawatts(left[peak])} GW."
+    return f"The most expensive hour began at {when}, with {' and '.join(causes)}, so other plants had to make {gigawatts(left[peak])} GW."
 
 
 # --- The files ---
@@ -230,6 +232,15 @@ def reason_for(entry):
 def midnight(day):
     """Midnight in Texas, in seconds since 1970."""
     return int(pd.Timestamp(day, tz=TEXAS_TIME).timestamp())
+
+
+def usual_at(hourly, day, hours, by_sun):
+    """The usual for each of the day's hours. by_sun ignores any clock change in the 30 days before."""
+    if by_sun:
+        # The time difference to UTC at noon, for the whole month before as well
+        fixed = timezone(hours[MIDDAY].utcoffset())
+        hourly, hours = hourly.tz_convert(fixed), hours.tz_convert(fixed)
+    return usual_before(hourly, day, USUAL_NEWEST).reindex(hours.hour)
 
 
 def make_days(days, grid, expected, weather, plans, decide):
@@ -246,7 +257,7 @@ def make_days(days, grid, expected, weather, plans, decide):
         hours = pd.date_range(name.tz_localize(TEXAS_TIME), periods=hours_in(name), freq="h")
         clock = hours.hour.tolist()
         now = {part: {what: hourly.reindex(hours) for what, hourly in columns.items()} for part, columns in {"grid": grid, "expected": expected}.items()}
-        usual = {what: usual_before(hourly, name, USUAL_NEWEST).reindex(clock) for what, hourly in grid.items()}
+        usual = {what: usual_at(hourly, name, hours, by_sun=what != "demand") for what, hourly in grid.items()}
         if any(column.isna().any() for columns in [*now.values(), usual] for column in columns.values()):
             continue
         entry = {"day": day, "zone": mine["zone"], "starts": midnight(day)}
@@ -306,6 +317,8 @@ def write_days(days, folder, strategy):
         if entry["day"] in lesson_of:
             lessons[lesson_of[entry["day"]]] = number
             continue
+        if "clock" in entry:
+            continue  # the hours along the bottom would give these two dates away
         hidden.append(number)
         for kind in entry["kinds"]:
             kinds[kind].append(number)

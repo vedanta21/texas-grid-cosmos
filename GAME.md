@@ -42,13 +42,16 @@ numbered in a shuffled order, so a number says nothing about the date.
 | `auction`, `polaris` | the day-ahead price of each hour and Polaris's forecast of it, in cents |
 | `grid` | `demand`, `wind` and `solar` for each hour, in megawatts: what really happened |
 | `expected` | the same three as our own models saw them by 7 AM the day before |
-| `usual` | the same three on average over the 30 days before, for the sentence at the end |
+| `usual` | the same three on average over 30 days before, for the sentence at the end |
 | `moves` | each rival's moves, one letter for each turn: `C`, `H` or `S` |
 | `profits` | what each rival made, in cents |
 | `reason` | one sentence on what drove the price, or that no cause is clear |
 
 The rivals are `polaris`, `auction` (the day-ahead plan), `same` (the same hours every day), `strategy`
 and `best` (perfect foresight).
+
+The two days when the clocks change are here for scoring, but are never picked as hidden days, because
+the hours along the bottom of the chart would give the date away.
 
 `days/index.json` has `days` (how many there are), `hidden` (the numbers any game may pick), `kinds`
 (the hidden numbers of each kind), `lessons` (`guided`, `sunny`, `calm`, `winter` and `replay`, which

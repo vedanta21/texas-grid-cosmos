@@ -48,7 +48,9 @@ def test_the_numbers_say_nothing_about_the_date():
 
 def test_the_index_lists_the_lessons_apart_from_the_hidden_days():
     assert {name: DAYS[number - 1]["day"] for name, number in INDEX["lessons"].items()} == g.LESSONS
-    assert sorted(INDEX["hidden"] + list(INDEX["lessons"].values())) == list(range(1, INDEX["days"] + 1))
+    changes = [number for number, day in enumerate(DAYS, start=1) if "clock" in day]
+    assert [DAYS[number - 1]["day"] for number in sorted(changes, key=lambda number: DAYS[number - 1]["day"])] == ["2025-03-09", "2025-11-02"]
+    assert sorted(INDEX["hidden"] + list(INDEX["lessons"].values()) + changes) == list(range(1, INDEX["days"] + 1))
     for kind, numbers in INDEX["kinds"].items():
         assert numbers == [number for number in INDEX["hidden"] if kind in DAYS[number - 1]["kinds"]], kind
     assert INDEX["strategy"] == g.STRATEGY
@@ -95,7 +97,7 @@ def figures(peak, demand=None, wind=None, solar=None):
 
 def test_the_sentence_names_the_setting_sun():
     assert g.reason_for(figures(19)) == (
-        "The price peaked at 7 PM with the sun gone while Texas still needed 50 GW, so other plants had to make 40 GW."
+        "The most expensive hour began at 7 PM, with the sun gone while Texas still needed 50 GW, so other plants had to make 40 GW."
     )
 
 
@@ -103,7 +105,7 @@ def test_the_sentence_says_what_was_different_that_day():
     wind = [10_000] * 24
     wind[21] = 4_000
     assert g.reason_for(figures(21, wind=wind)) == (
-        "The price peaked at 9 PM with the sun gone and only 4 GW of wind, 6 less than usual for that hour, so other plants had to make 46 GW."
+        "The most expensive hour began at 9 PM, with the sun gone and only 4 GW of wind, 6 less than usual for that hour, so other plants had to make 46 GW."
     )
     demand = [50_000] * 24
     demand[21] = 90_000
@@ -116,7 +118,7 @@ def test_a_cloudy_day_is_about_the_missing_sun_and_not_the_time():
     demand = [30_000] * 7 + [50_000] * 11 + [30_000] * 6  # people sleep, so little is left over at night
     demand[16] = 52_000
     assert g.reason_for(figures(16, demand=demand, solar=solar)) == (
-        "The price peaked at 4 PM with only 6 GW of solar, 9 less than usual for that hour, so other plants had to make 36 GW."
+        "The most expensive hour began at 4 PM, with only 6 GW of solar, 9 less than usual for that hour, so other plants had to make 36 GW."
     )
 
 
@@ -127,7 +129,7 @@ def test_a_small_difference_is_not_called_a_cause():
 
 
 def test_no_cause_is_claimed_unless_the_hour_needed_much_from_other_plants():
-    assert g.reason_for(figures(13)) == "The price peaked at 1 PM, and power needed, wind and sun show no clear cause."
+    assert g.reason_for(figures(13)) == "The most expensive hour began at 1 PM, and power needed, wind and sun show no clear cause."
     # At night the sun is always gone, so that explains nothing.
     demand = [50_000] * 24
     demand[0] = 50_400
@@ -135,6 +137,19 @@ def test_no_cause_is_claimed_unless_the_hour_needed_much_from_other_plants():
 
 
 # --- Making the days ---
+
+
+def test_a_clock_change_never_looks_like_missing_sun():
+    # The sun does the same every day. Only the clocks change, on November 2.
+    index = pd.date_range("2025-09-20", "2025-11-20", freq="h", tz="US/Central", inclusive="left")
+    sun = pd.Series([1000 * (6 <= time.hour < 18) for time in index.tz_convert("Etc/GMT+6")], index=index)
+    for day in ("2025-10-31", "2025-11-02", "2025-11-05", "2025-11-13"):
+        hours = pd.date_range(day, periods=g.hours_in(pd.Timestamp(day)), freq="h", tz="US/Central")
+        assert g.usual_at(sun, pd.Timestamp(day), hours, by_sun=True).tolist() == sun[hours].tolist(), day
+    # People go by the clock, so what they need does move with it.
+    need = pd.Series([1000 * (time.hour >= 18) for time in index], index=index)
+    hours = pd.date_range("2025-11-05", periods=24, freq="h", tz="US/Central")
+    assert g.usual_at(need, pd.Timestamp("2025-11-05"), hours, by_sun=False).tolist() == need[hours].tolist()
 
 
 def test_the_sealed_year_is_dropped():
