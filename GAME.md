@@ -77,6 +77,16 @@ from `export_site_data.map_point`: x goes east, y goes north, and one unit is 69
 
 Real heights on the same kind of grid (`x0`, `y0`, `step`, `columns`, `rows`), in the same kind of
 string, two characters for each place: `(first - 35) * 91 + (second - 35)` is the height in meters.
+A place without a height has `~~`.
+
+## The miniature: `frozen/site/miniature.json`
+
+The land that the 3D scene shows. `download_miniature.py` makes it from two free sources: heights from
+the Terrain Tiles on Amazon's open data, which for Texas come mostly from the US Geological Survey, and
+the ecoregions of the Environmental Protection Agency. The heights are written as in `land.json`, but
+every 1.4 miles instead of every 6. `regions` has one character for each place: A to L for the 12
+natural regions in the order of the script's list, W for water and a blank for places outside.
+`outline` is the edge of the slab. None of this changes from day to day.
 
 ## The 3D scene: `site/scene/scene.js`
 
@@ -89,10 +99,18 @@ scene.speed();                                  // how long recent frames took
 ```
 
 `minute` counts from midnight and can be a fraction. `known` is what `whatIsKnown` returned for that
-minute, so the scene can't see ahead. When a new hourly reading arrives, the scene blends into it from
-the one before. It never starts early. Between readings, clouds drift with the recorded wind. The
-sun's place is worked out for the exact minute. The camera only moves when somebody moves it, or
-presses the button that resets the view.
+minute, so the scene can't see ahead. `label` is what a screen reader says about the picture. When a new hourly reading arrives, the scene blends into it from
+the one before. It never starts early. Between readings, clouds drift with the recorded wind, averaged
+over Texas. The camera only moves when somebody moves it, or presses the button that resets the view.
+
+The scene is a miniature, not a photo. What's true to the record: where and how much cloud and rain
+there is, the wind, and the minutes of sunrise and sunset for the middle of Texas. What's made up for
+the eye:
+
+- The sun crosses the sky behind Texas, so the starting view shows it rise and set. The real one would
+  pass behind the camera. The moon is up whenever the sun isn't, whatever its real hours were.
+- Hills are stretched, and clouds are far too large.
+- Clouds part around the player's city, and around the sun while it's low. A full sky leaves gaps.
 
 Shapes between the places on the net are estimates, and the page says so.
 

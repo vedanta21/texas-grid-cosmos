@@ -1,22 +1,36 @@
-// The 3D scene: a thick miniature of Texas under real, moving weather. GAME.md says how to use it.
+// The 3D scene: a handcrafted miniature of Texas floating in a living sky, under the real weather.
+// GAME.md says how to use it.
 //
-// It draws only when something has changed: the minute, the readings, the camera or the size. Each
-// frame starts with the weather's maps, then come the land and the clouds over it.
+// Two art directions share everything but their looks: storybook/ and paper/. Everything is made of
+// real shapes, drawn at the full sharpness of the screen. If a computer is too slow for that, frames
+// come later. The picture never gets blurry instead.
+//
+// It draws only when something has changed: the minute, the readings, the camera or the size.
 
 import * as THREE from 'three';
 import { createCamera } from './camera.js';
-import { createClouds } from './clouds.js';
-import { createLand } from './land.js';
+import { createCloudField } from './cloud-field.js';
+import { dayAt, lightFrom, onPath, sunTimes, wayThrough } from './day.js';
 import { isInside, thinned } from './land-shape.js';
-import { createLight } from './light.js';
+import { createLights } from './lights.js';
+import { openMiniature } from './miniature.js';
 import { nearestPlace } from './nets.js';
-import { createShapes } from './noise.js';
 import { createPace, GOAL } from './pace.js';
-import { LAND, MOST_PIXEL_RATIO } from './settings.js';
-import { createWeather } from './weather.js';
+import { MOST_PIXEL_RATIO } from './settings.js';
+import { createShadows } from './shadows.js';
+import { createSkyView } from './sky-view.js';
+import { FIELD, homeView, onScreen, seat } from './view-limits.js';
 
+const STYLES = { storybook: () => import('./storybook/style.js'), paper: () => import('./paper/style.js') };
 const FINE = ['cloudLow', 'cloudMid', 'cloudHigh', 'rain'];
-const ARRIVE_SECONDS = 1.8; // for the weather to fade in over the land
+const ARRIVE_SECONDS = 1.6; // for the clouds to grow in over the land
+
+// Where the sun and moon come up and go down behind the land: near Texarkana, and behind Guadalupe
+// Peak. x goes east and y north.
+const EAST = [4.58, 2.5];
+const WEST = [-4.35, 0.8];
+const TOP = 0.85; // how high in the starting view they get. 1 is the edge of the screen
+const MOONLIGHT_BELOW = -6; // degrees. Here neither the sun nor the moon throws shadows, so the light can change sides
 
 const rest = () => new Promise((done) => setTimeout(done));
 
@@ -27,12 +41,13 @@ async function load(name) {
 }
 
 // Fills an empty element. start is a view to begin with (see view-limits.js).
-export async function openScene(box, { signal, start = null } = {}) {
+export async function openScene(box, { signal, start = null, style = 'storybook' } = {}) {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const small = window.matchMedia('(pointer: coarse)').matches;
-  const [texas, heights] = await Promise.all([load('texas'), load('land')]);
+  const [file, index, { LOOKS, createLand, createSky, createClouds }] = await Promise.all([load('miniature'), load('index'), STYLES[style]()]);
   signal?.throwIfAborted();
-  const [ring] = texas.outline;
+  const miniature = openMiniature(file);
+  const ring = file.outline;
 
   const canvas = Object.assign(document.createElement('canvas'), { tabIndex: 0 });
   canvas.setAttribute('role', 'img');
@@ -41,18 +56,23 @@ export async function openScene(box, { signal, start = null } = {}) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
   renderer.autoClear = false;
-  renderer.setClearColor(0x000000, 1);
-  renderer.sortObjects = true;
-  const pace = createPace({ detail: small ? 0.45 : 0.8 });
+  const pace = createPace();
 
-  const light = createLight();
-  const weather = createWeather(light, ring);
-  const land = createLand(light, weather, ring, heights);
-  const clouds = createClouds(weather, light);
+  const shadows = createShadows(small ? 2048 : 4096);
+  const lights = createLights(shadows);
+  const skyView = createSkyView();
+  const land = createLand(miniature, lights, { small });
+  const sky = createSky(skyView);
+  const field = createCloudField(ring);
+  const solid = new THREE.Scene(); // the land and the clouds
+  const casting = new THREE.Scene(); // the same shapes once more, for the picture that shadows come from
+  solid.matrixWorldAutoUpdate = casting.matrixWorldAutoUpdate = false;
+  land.addTo(solid);
+  land.addShadowsTo(casting);
+  let clouds = null; // until their shapes are ready
 
   let shown = null; // what setScene was given last
   let changed = false; // does anything need drawing again?
-  let ready = false; // are the clouds' shapes there?
   let arrived = 0;
   let tap = () => {};
   const change = () => {
@@ -61,8 +81,12 @@ export async function openScene(box, { signal, start = null } = {}) {
   };
 
   const hull = thinned(ring, 0.5);
-  const corners = hull.flatMap(([x, y]) => [[x, -LAND.thick, -y], [x, 1.1, -y]]);
+  const wider = (part) => part * (1 + (land.wider ?? 0) / 5); // the paper base is a little larger than Texas
+  const corners = hull.flatMap(([x, y]) => [[wider(x), -land.thick, -wider(y)], [x, 0.5, -y]]);
   const view = createCamera(canvas, corners, { signal, changed: change, tapped: (ray) => tap(ray) });
+  let paths = null; // of the sun and moon, across the starting view
+  let home;
+  let aspect = 1;
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = box;
@@ -70,40 +94,83 @@ export async function openScene(box, { signal, start = null } = {}) {
     const ratio = Math.min(window.devicePixelRatio, MOST_PIXEL_RATIO);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
-    clouds.resize(width, height, pace.detail);
-    land.resize(width * ratio, height * ratio, ratio);
     view.resize(width, height);
+    aspect = width / height;
+    home = homeView(corners, aspect);
+    const [east, west] = [EAST, WEST].map(([x, y]) => onScreen([x, land.heightOn(x, y), -y], home, aspect));
+    const large = Math.min(1, Math.max(0.45, aspect / 1.2));
+    const hidden = (sky.SUN * large) / Math.tan((FIELD / 360) * Math.PI); // the sun starts just out of sight behind the land
+    paths = [[east[0], east[1] - hidden], [west[0], west[1] - hidden]];
+    skyView.setHome(home, FIELD, large);
+    sky.resize(aspect, ratio);
+    set = null;
     if (shown) draw(); // a canvas goes blank when its size changes, so fill it before anyone sees that
+  }
+
+  // Clouds part around the player's city, and between it and the starting camera. They also leave a gap
+  // for the sun while it's low, or most sunrises would go unseen.
+  function clearance(along, sunAt) {
+    const low = 1 - THREE.MathUtils.smoothstep(Math.min(along, 1 - along), 0.07, 0.15);
+    const forSun = (x, y, z) => {
+      if (low === 0 || along < -0.05 || along > 1.05) return 1;
+      const [across, up] = onScreen([x, y, z], home, aspect);
+      return 1 - low * (1 - THREE.MathUtils.smoothstep(Math.hypot((across - sunAt[0]) * aspect, up - sunAt[1]), 0.12, 0.4));
+    };
+    const city = index.zones.find(({ id }) => id === shown.known.zone);
+    if (!city) return forSun;
+    const { at } = seat(home);
+    const from = [city.x, land.heightOn(city.x, city.y), -city.y];
+    const way = at.map((part, i) => part - from[i]);
+    return (x, y, z) => {
+      const up = (y - from[1]) / way[1];
+      const near = (share) => Math.hypot(x - from[0] - way[0] * share, z - from[2] - way[2] * share);
+      const far = Math.min(near(0), near(up));
+      return THREE.MathUtils.smoothstep(far, 0.32, 1.07) * forSun(x, y, z);
+    };
   }
 
   // With reduced motion the scene stands still within an hour.
   const pictured = ({ minute }) => (still.matches ? Math.floor(minute / 60) * 60 : minute);
-  const looksTheSame = (a, b) => a && pictured(a) === pictured(b) && a.known.starts === b.known.starts && a.known.sky?.hours === b.known.sky?.hours;
+  const looksTheSame = (a, b) => a && pictured(a) === pictured(b) && a.known.starts === b.known.starts && a.known.zone === b.known.zone && a.known.sky?.hours === b.known.sky?.hours;
 
-  let set = null; // what the maps are ready for
+  let set = null; // what the shadows and clouds are ready for
+  let times = null;
+  let day = null;
   function prepare() {
     const minute = pictured(shown);
-    const { sky, starts } = shown.known;
-    if (set && set.minute === minute && set.hours === sky?.hours && set.starts === starts && set.arrived === arrived && set.still === still.matches && set.ready === ready) return;
-    light.set(starts + minute * 60);
-    weather.arrive(ready && sky ? arrived * arrived * (3 - 2 * arrived) : 0);
-    if (sky) weather.set(minute, sky, still.matches);
-    if (ready && sky) weather.draw(renderer);
-    land.drawShade(renderer);
-    set = { minute, hours: sky?.hours, starts, arrived, still: still.matches, ready };
+    const { sky: weather, starts } = shown.known;
+    if (set && set.minute === minute && set.hours === weather?.hours && set.starts === starts && set.arrived === arrived && set.clouds === clouds && set.still === still.matches) return;
+    if (times?.starts !== starts) times = { ...sunTimes(starts), starts };
+    day = dayAt(minute, starts, times, LOOKS);
+    const sunAt = onPath(day.along.sun, ...paths, TOP);
+    skyView.uniforms.sunWay.value.set(...wayThrough(sunAt, home, aspect));
+    skyView.uniforms.moonWay.value.set(...wayThrough(onPath(day.along.moon, ...paths, TOP), home, aspect));
+    lights.set(lightFrom(day.up > MOONLIGHT_BELOW ? day.along.sun : day.along.moon), day.look);
+    if (weather) {
+      field.set(minute, weather, still.matches, clearance(day.along.sun, sunAt));
+      lights.setCover(field.grid);
+      clouds?.update(arrived * arrived * (3 - 2 * arrived));
+    }
+    shadows.draw(renderer, casting);
+    set = { minute, hours: weather?.hours, starts, arrived, clouds, still: still.matches };
   }
 
-  function draw() {
-    prepare();
-    if (ready && arrived > 0) {
-      clouds.look(view.camera, view.view.distance);
-      clouds.march(renderer);
-      clouds.smooth(renderer);
-    }
+  function drawSky() {
+    sky.set(day, pictured(shown), view.view);
+    skyView.look(view.camera);
     renderer.setRenderTarget(null);
     renderer.clear();
-    land.draw(renderer, view.camera);
-    if (ready && arrived > 0) clouds.putOver(renderer);
+    sky.draw(renderer, view.camera);
+  }
+  function drawSolid() {
+    renderer.setRenderTarget(null);
+    renderer.render(solid, view.camera);
+  }
+  function draw() {
+    prepare();
+    drawSky();
+    drawSolid();
+    sky.drawOver(renderer, view.camera);
   }
 
   let asked = 0; // the number of the next frame, if one is coming
@@ -121,18 +188,17 @@ export async function openScene(box, { signal, start = null } = {}) {
     last = time;
     if (!changed) {
       resting = true;
-      pace.forget();
       return;
     }
     changed = false;
     const seconds = resting ? 0 : Math.min(0.1, between / 1000);
     view.update(seconds);
-    if (ready && arrived < 1) {
+    if (clouds && arrived < 1) {
       arrived = still.matches ? 1 : Math.min(1, arrived + seconds / ARRIVE_SECONDS);
       changed = true;
     }
     draw();
-    if (!resting && between < 250 && pace.note(between)) clouds.setDetail(pace.detail);
+    if (!resting && between < 250) pace.note(between);
     resting = false;
     wake(); // one more, to see whether anything changes
   }
@@ -150,47 +216,39 @@ export async function openScene(box, { signal, start = null } = {}) {
   canvas.addEventListener('webglcontextrestored', () => {
     // The device took the graphics away and gave them back. The pictures are gone, so draw them again.
     set = null;
-    ready = false;
-    arrived = 0;
-    land.forgetPictures();
-    makeShapes().catch(console.error);
-  }, { signal });
-
-  let cube = null;
-  async function makeShapes() {
-    cube?.dispose();
-    cube = await createShapes(renderer, small ? 64 : 128, rest);
-    if (signal?.aborted) return;
-    weather.uniforms.shapes.value = cube.texture;
-    await Promise.all([...weather.passes, ...clouds.passes].map((pass) => renderer.compileAsync(pass.scene, pass.camera)));
-    if (signal?.aborted) return;
-    // The first drawing of each kind takes longest. Do it now, while nothing shows yet.
-    if (shown?.known.sky) {
-      weather.set(pictured(shown), shown.known.sky, still.matches);
-      weather.draw(renderer);
-      clouds.look(view.camera, view.view.distance);
-      clouds.march(renderer);
-      clouds.smooth(renderer);
-      set = null;
-      await rest();
-    }
-    ready = true;
+    land.prepare(renderer);
     change();
-  }
+  }, { signal });
 
   signal?.addEventListener('abort', () => {
     cancelAnimationFrame(asked);
     watching.disconnect();
-    for (const part of [land, clouds, weather, light, cube]) part?.dispose();
+    for (const part of [land, clouds, sky, lights, shadows]) part?.dispose();
     renderer.dispose();
     canvas.remove();
   });
 
-  await Promise.all([...land.passes.map((pass) => renderer.compileAsync(pass.scene, pass.camera)), renderer.compileAsync(land.scene, view.camera)]);
+  await Promise.all([renderer.compileAsync(solid, view.camera), renderer.compileAsync(casting, view.camera)]);
   signal?.throwIfAborted();
+  land.prepare(renderer);
   resize();
   if (start) view.startAt(start);
-  makeShapes().catch(console.error); // the land shows meanwhile
+
+  // The land shows while the clouds are being made.
+  rest()
+    .then(() => createClouds(field, lights, { small, signal }))
+    .then(async (made) => {
+      const [first, second] = [new THREE.Scene(), new THREE.Scene()];
+      made.addTo(first);
+      made.addShadowsTo(second);
+      await Promise.all([renderer.compileAsync(first, view.camera), renderer.compileAsync(second, view.camera)]);
+      signal?.throwIfAborted();
+      solid.add(...first.children);
+      casting.add(...second.children);
+      clouds = made;
+      change();
+    })
+    .catch((error) => signal?.aborted || console.error(error));
 
   return {
     setScene({ minute, known, label = '' }) {
@@ -205,44 +263,37 @@ export async function openScene(box, { signal, start = null } = {}) {
     onTap(tell) {
       tap = ({ origin, direction }) => {
         const spot = landUnder(origin, direction);
-        const sky = shown?.known.sky;
-        if (!spot || !sky) return;
-        const reading = sky.reading(sky.hours - 1);
-        const place = { fine: nearestPlace(sky.nets.fine, spot.x, spot.y), coarse: nearestPlace(sky.nets.coarse, spot.x, spot.y) };
+        const weather = shown?.known.sky;
+        if (!spot || !weather) return;
+        const reading = weather.reading(weather.hours - 1);
+        const place = { fine: nearestPlace(weather.nets.fine, spot.x, spot.y), coarse: nearestPlace(weather.nets.coarse, spot.x, spot.y) };
         tell({ ...spot, reading: Object.fromEntries(Object.entries(reading).map(([name, values]) => [name, values[FINE.includes(name) ? place.fine : place.coarse]])) });
       };
     },
 
     speed: () => ({ ...pace.summary(), arrived }),
 
-    // For measuring: each part of a frame by itself, and a way to pick the detail (look/measure.js)
+    // For measuring: each part of a frame by itself (look/measure.js)
     parts: {
       renderer,
       view,
-      weather,
-      detail: (value) => clouds.setDetail(value),
       frame: () => {
         set = null; // as if the minute had changed
         draw();
       },
-      'cloud map': () => weather.drawCover(renderer),
-      'cloud shadows': () => weather.drawShade(renderer),
-      'land shadows': () => land.drawShade(renderer),
-      clouds: () => clouds.march(renderer),
-      land: () => {
-        renderer.setRenderTarget(null);
+      shadows: () => shadows.draw(renderer, casting),
+      sky: drawSky,
+      'land and clouds': () => {
         renderer.clear();
-        land.draw(renderer, view.camera);
+        drawSolid();
       },
-      smoothing: () => clouds.smooth(renderer),
-      'putting it together': () => clouds.putOver(renderer),
     },
   };
 
   // Where a line of sight meets the land, in map units (y goes north), or null
   function landUnder(origin, direction) {
     if (direction.y >= 0) return null;
-    for (let height = 0.5; height > 0; height -= 0.004) {
+    for (let height = 1; height > 0; height -= 0.004) {
       const far = (height - origin.y) / direction.y;
       const [x, y] = [origin.x + direction.x * far, -(origin.z + direction.z * far)];
       if (far > 0 && isInside(ring, x, y) && land.heightOn(x, y) >= height - 0.004) return { x, y };

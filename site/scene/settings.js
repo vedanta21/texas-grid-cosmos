@@ -64,4 +64,4 @@ export const SHADE_SIZE = [512, 468]; // the map of how much cloud there is towa
 export const COVER_SIZE = [384, 352]; // the map of the clouds
 export const RELIEF_SIZE = [1024, 936]; // slopes and hollows of the land
 export const LAND_SHADE_SIZE = [448, 410]; // the shadows that the land throws on itself
-export const MOST_PIXEL_RATIO = 2;
+export const MOST_PIXEL_RATIO = 3;
