@@ -11,20 +11,25 @@ import { onPress } from '../js/press.js';
 import { keepWhole } from '../js/scale.js';
 import { TRUTH } from '../play/truth.js';
 import { breathe, hushSky } from '../sky/sky.js';
-import { accountWorth, act, advance, averageEntry, ladder, marginUsed, openDesk, openProfit, priceNow, problemWith, replay, skip, START, waitingOrders } from './engine.js';
-import { opensAt, reveal, whatIsKnown } from './known.js';
+import { showBriefing } from './briefing.js';
+import { accountWorth, act, advance, averageEntry, isFar, ladder, marginUsed, openDesk, openProfit, priceNow, problemWith, replay, skip, START, waitingOrders } from './engine.js';
+import { opensAt, QUARTER, reveal, whatIsKnown } from './known.js';
+import { explain, standsOut } from './moves.js';
 import { makePanels } from './panels.js';
 import { headline, lessonOf, profitOf, whatMattered } from './story.js';
 import { makeTicket } from './ticket.js';
-import { aboutMargin, colorOf, dollars, newsOf, orderText, positionText, price, problemText, signed, signedPrice, timeAt, welcome } from './words.js';
+import { aboutMargin, colorOf, dollars, GOAL, moveText, newsOf, orderText, positionText, price, problemText, signed, signedPrice, timeAt, WELCOME } from './words.js';
 
 const PACE = 3.6; // market minutes a second at 1x, so the 18 hours take 5 minutes
 const LONGEST_FRAME = 250; // milliseconds. A browser that stalls doesn't make the day jump.
 const REPLAY = 7000; // milliseconds to watch your trades again
 const STEPS = 4; // rows of the order book on each side
 const HUSH = 0.6; // how far the sky dims behind the chart
+const TOGETHER = 15; // market minutes. Two pieces of news this close stay up side by side.
+const OLD_NEWS = 60; // market minutes until a newcomer sees the first words again
 
 const PAGE = /* html */ `
+  <p class="goal">${GOAL}</p>
   <div class="top">
     <div class="quote"><h1></h1><p class="now"><span class="price"></span> <span class="change"></span></p></div>
     <p class="hint"></p>
@@ -40,14 +45,13 @@ const PAGE = /* html */ `
       <button type="button" data-side="buy" popovertarget="desk-ticket">Buy <span></span></button>
       <button class="quiet" type="button" popovertarget="desk-conditions">Conditions</button>
     </div>
+    <p class="truth small">${TRUTH}</p>
   </div>
   <aside class="conditions" id="desk-conditions" popover aria-label="Conditions"></aside>
   <div class="middle">
-    <div class="over-chart">
-      <div class="candles" role="group" aria-label="Candle size"><button type="button" data-size="5">5 min</button><button type="button" data-size="15">15 min</button><button type="button" data-size="60">1 hour</button></div>
-      <p class="truth small">${TRUTH}</p>
-    </div>
+    <div class="candles" role="group" aria-label="Candle size"><button type="button" data-size="5">5 min</button><button type="button" data-size="15">15 min</button><button type="button" data-size="60">1 hour</button></div>
     <div class="chart"></div>
+    <section class="briefing" aria-label="Before the open"></section>
     <section class="account" aria-label="Your account">
       <dl>
         <div><dt>Account</dt><dd class="worth"></dd></div>
@@ -144,7 +148,9 @@ export async function mount(root) {
     if (signal.aborted) return;
     chart.setSize(size);
     chart.draw(game.prices, game.volumes);
+    showBriefing(find('.briefing'), whatIsKnown(day, 0)); // at midnight, before the day has a price or a reading of its own
     traded = game.fills.length > 0 || waitingOrders(game).length > 0;
+    said = {};
     find('.ending').hidden = true;
     setStage(game.over ? 'over' : log.length || minute > opensAt(day) ? 'paused' : 'ready');
     if (game.over) finish(false);
@@ -199,21 +205,49 @@ export async function mount(root) {
     requestAnimationFrame(frame);
   }
 
-  // Take the next state of the game, and say what happened to you on the way.
-  function pass(next) {
+  // Take the next state of the game, and say what happened on the way: to you, and to the price.
+  function pass(next, skipped = false) {
     const [fills, events] = [next.fills.slice(game.fills.length), next.events.slice(game.events.length)];
+    const move = moveSince(game, next, skipped);
     game = next;
-    tell(newsOf(game, fills, events));
+    tell(newsOf(game, fills, events), move);
     if (events.some(({ what }) => what === 'forced')) setStage('paused');
     chart.step(game.prices, game.volumes);
     if (game.over) finish(true);
     else show();
   }
 
-  function tell(news) {
-    if (!news) return;
-    write('.hint', news);
-    write('.spoken[role="status"]', news);
+  // The sentence about a big move. You always get one when you skip to it. While time runs, only a
+  // jump that stands out brings one.
+  function moveSince(before, now, skipped) {
+    if (now.over) return '';
+    const about = (known) => moveText(explain(known), known.clock);
+    if (skipped) return isFar(before.fair, now.fair, now.terms) ? about(whatIsKnown(day, now.minute)) : '';
+    // At 20x, a slow browser can pass two quarters at once.
+    for (let quarter = Math.floor(now.minute / QUARTER); quarter > Math.floor(before.minute / QUARTER); quarter--) {
+      const known = whatIsKnown(day, quarter * QUARTER);
+      if (standsOut(known)) return about(known);
+    }
+    return '';
+  }
+
+  // What the page told you last about yourself (news) and about the price (move). If one comes right
+  // after the other, both stay up. Screen readers only hear what's new.
+  let said = {};
+
+  function tell(news, move = '') {
+    const fresh = Object.entries({ news, move }).filter(([, text]) => text);
+    if (!fresh.length) return;
+    for (const [about, text] of fresh) said[about] = { text, minute: game.minute };
+    write('.spoken[role="status"]', fresh.map(([, text]) => text).join(' '));
+    showHint();
+  }
+
+  function showHint() {
+    const all = [said.news, said.move].filter(Boolean);
+    const newest = Math.max(...all.map(({ minute }) => minute));
+    const text = all.filter(({ minute }) => minute >= newest - TOGETHER).map((one) => one.text).join(' ');
+    write('.hint', !traded && !(game.minute - newest < OLD_NEWS) ? WELCOME : text);
   }
 
   // --- What you do ---
@@ -265,7 +299,7 @@ export async function mount(root) {
   onPress(find('.go'), find('.go'), () => setStage(stage === 'running' ? 'paused' : 'running'), signal);
   onPress(find('.skip'), find('.skip'), () => {
     setStage('paused');
-    pass(skip(game, day));
+    pass(skip(game, day), true);
   }, signal);
   onPress(find('.close'), find('.close'), () => {
     attempt({ do: 'close' });
@@ -315,7 +349,7 @@ export async function mount(root) {
     write('.now .price', price(now));
     write('.change', change || traded ? `${signedPrice(change)} since 6 AM` : 'per megawatt-hour');
     find('.change').className = `change ${colorOf(change)}`;
-    if (!traded) write('.hint', welcome(now));
+    showHint();
     for (const button of root.querySelectorAll('[data-speed]')) button.setAttribute('aria-pressed', Number(button.dataset.speed) === speed);
     for (const button of root.querySelectorAll('[data-size]')) button.setAttribute('aria-pressed', Number(button.dataset.size) === size);
     for (const button of root.querySelectorAll('.bar [data-side]')) {

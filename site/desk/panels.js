@@ -3,7 +3,7 @@
 
 import { keepWhole } from '../js/scale.js';
 import { makeSvg } from '../js/svg.js';
-import { clockLine, compared, FORECAST_NOTE, GRID_NOTE, playbookText, setupRecord } from './words.js';
+import { clockLine, compared, FORECAST_NOTE, gigawatts, GRID_NOTE, playbookText, setupRecord, WEATHER_CREDIT } from './words.js';
 
 const DARK = 50; // watts per square meter. Below this, solar farms make next to nothing.
 const MOST_SETUPS = 3;
@@ -11,7 +11,7 @@ const MOST_SETUPS = 3;
 const PANELS = /* html */ `
   <button class="quiet shut" type="button" popovertarget="desk-conditions" popovertargetaction="hide">Close</button>
   <section class="hour"><h2>Clock</h2><p></p></section>
-  <section class="weather"><h2>Weather <span class="small">${FORECAST_NOTE}</span></h2><div class="facts"></div></section>
+  <section class="weather"><h2>Weather <span class="small">${FORECAST_NOTE}</span></h2><div class="facts"></div><p class="small">${WEATHER_CREDIT}</p></section>
   <section class="grid"><h2>Grid</h2><div class="facts"></div><p class="small">${GRID_NOTE}</p></section>
   <section class="playbook"><h2>Playbook</h2><div></div></section>
 `;
@@ -87,22 +87,23 @@ function paragraph(text) {
 }
 
 const mean = (numbers) => numbers.reduce((sum, number) => sum + number, 0) / numbers.length;
-const gigawatts = (megawatts) => `${(megawatts / 1000).toFixed(megawatts > 50 && megawatts < 9950 ? 1 : 0)} gigawatts`;
 
-// A small chart of the day: what's usual as a faint line, this day as a bright one with a dot at now
 function draw(row, values, usual, at) {
-  const [width, height] = [200, 40];
+  row.querySelector('svg')?.remove();
+  row.append(picture(values, usual, at));
+}
+
+// A small chart of the day: what's usual as a faint line, and this day as a bright one. It has a dot
+// at now, once there is a now.
+export function picture(values, usual, at = null, height = 40) {
+  const width = 200;
   const top = Math.max(...values, ...usual);
   const bottom = Math.min(...values, ...usual, top - 1);
   const x = (hour) => 3 + (hour / (usual.length - 1)) * (width - 6);
   const y = (value) => height - 4 - ((value - bottom) / (top - bottom)) * (height - 8);
   const line = (numbers) => numbers.map((value, hour) => `${hour ? 'L' : 'M'}${x(hour).toFixed(1)} ${y(value).toFixed(1)}`).join('');
-  const picture = makeSvg('svg', { viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
-  picture.append(
-    makeSvg('path', { class: 'usual', d: line(usual) }),
-    makeSvg('path', { class: 'today', d: line(values) }),
-    makeSvg('circle', { cx: x(at), cy: y(values[at]), r: 2.5 }),
-  );
-  row.querySelector('svg')?.remove();
-  row.append(picture);
+  const svg = makeSvg('svg', { viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
+  svg.append(makeSvg('path', { class: 'usual', d: line(usual) }), makeSvg('path', { class: 'today', d: line(values) }));
+  if (at !== null) svg.append(makeSvg('circle', { cx: x(at), cy: y(values[at]), r: 2.5 }));
+  return svg;
 }

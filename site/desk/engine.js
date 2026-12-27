@@ -25,6 +25,7 @@ const MOST = 999; // contracts in one order
 // its own fees, and small moves of the price, have shrunk your account a little.
 export const AT_FILL = 0.8;
 const FAR = 0.05; // a big move, as a share of the day's usual price
+export const isFar = (from, to, { usual }) => Math.abs(to - from) >= FAR * usual;
 
 const OTHER = { buy: 'sell', sell: 'buy' };
 const SIGN = { buy: 1, sell: -1 };
@@ -67,9 +68,8 @@ export function advance(game, day, minutes = 1) {
 // or something happened to your orders. It stops after it has happened, never before.
 export function skip(game, day) {
   const next = copy(game);
-  const far = FAR * next.terms.usual;
   while (!next.over && next.events.length === game.events.length && next.fills.length === game.fills.length) {
-    if (Math.abs(next.fair - game.fair) >= far) break;
+    if (isFar(game.fair, next.fair, next.terms)) break;
     passMinute(next, day);
   }
   return next;

@@ -6,10 +6,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from desk_days import check_days, make_days, terms_of
+from desk_days import check_days, expected_facts, make_day, make_days, terms_of
 from desk_price import FIRST_DAY, LAST_DAY, TICK, add_fair_price, quarter_rows
+from inputs import deadline
 from places import CITIES
 from play_days import zone_of
+from playbook import find_trades
 from prices import TEXAS_TIME
 from site_files import SITE_DATA
 from test_desk_price import spoil
@@ -20,7 +22,7 @@ DAY = pd.Timestamp("2025-04-17")
 
 
 def world(noise=8):
-    """Prices, forecasts and grid readings for all 8 zones."""
+    """Prices, forecasts and grid readings for all 8 zones, and what was expected of the grid."""
     random = np.random.default_rng(1)
     hours = pd.date_range(START, END, freq="h", tz=TEXAS_TIME, inclusive="left")
     prices = pd.concat([pd.DataFrame({"Interval Start": hours, "Location": zone}) for zone in CITIES], ignore_index=True)
@@ -30,14 +32,20 @@ def world(noise=8):
     quarters["Real Time"] = (quarters["SPP"] + random.normal(0, noise, len(quarters))).round(2)
     power = pd.DataFrame({"Interval Start": hours, "Demand": 50000.0, "Wind Power": 9000.0, "Solar Power": 100.0})
     rows = add_fair_price(quarter_rows(prices, quarters[["Interval Start", "Location", "Real Time"]]), pd.Timestamp("2025-03-03"), pd.Timestamp("2025-04-22"))
-    return rows, forecasts(START, END), power
+    return rows, forecasts(START, END), power, expected_for(pd.Series(hours))
 
 
-ROWS, WEATHER, POWER = world()
+def expected_for(hours):
+    """Gigawatts that are different at every clock hour, known one minute before the deadline."""
+    clock = hours.dt.hour
+    return pd.DataFrame({"Interval Start": hours, "Demand": 50.0 + clock / 10, "Wind Power": 9.0004 + clock / 10, "Solar Power": clock / 10, "Known At": deadline(hours) - pd.Timedelta(minutes=1)})
 
 
-def file_for(day, weather=WEATHER, power=POWER):
-    return {entry["day"]: entry for entry in make_days(ROWS, weather, power)}.get(f"{day:%Y-%m-%d}")
+ROWS, WEATHER, POWER, EXPECTED = world()
+
+
+def file_for(day, weather=WEATHER, power=POWER, expected=EXPECTED):
+    return {entry["day"]: entry for entry in make_days(ROWS, weather, power, expected)}.get(f"{day:%Y-%m-%d}")
 
 
 def test_a_file_holds_one_zones_day_in_whole_cents():
@@ -55,6 +63,45 @@ def test_a_day_that_lacks_a_forecast_or_a_reading_is_left_out():
     noon = DAY.tz_localize(TEXAS_TIME) + pd.Timedelta(hours=12)
     assert file_for(DAY, power=spoil(POWER, "Wind Power", POWER["Interval Start"] == noon, np.nan)) is None
     assert file_for(DAY, weather=spoil(WEATHER, "Wind Speed", WEATHER["Interval Start"] == noon, np.nan)) is None
+    for name in ["Demand", "Wind Power", "Solar Power"]:
+        assert file_for(DAY, expected=spoil(EXPECTED, name, EXPECTED["Interval Start"] == noon, np.nan)) is None
+    assert file_for(DAY, expected=EXPECTED[EXPECTED["Interval Start"] != noon]) is None
+
+
+def test_what_was_expected_is_in_whole_megawatts_for_each_hour():
+    entry = file_for(DAY)
+    assert entry["expected"] == {
+        "demand": [50000 + 100 * hour for hour in range(24)],
+        "wind": [9000 + 100 * hour for hour in range(24)],
+        "solar": [100 * hour for hour in range(24)],
+    }
+    assert all(type(value) is int for values in entry["expected"].values() for value in values)
+    assert list(entry["usual"]) == ["weather", "grid"]  # there's no usual for it
+
+
+def test_what_was_expected_had_to_be_known_before_10_am_the_day_before():
+    noon = EXPECTED["Interval Start"] == DAY.tz_localize(TEXAS_TIME) + pd.Timedelta(hours=12)
+    ten = pd.Timestamp("2025-04-16 10:00", tz=TEXAS_TIME)
+    assert file_for(DAY, expected=spoil(EXPECTED, "Known At", noon, ten - pd.Timedelta(seconds=1)))
+    for late in [ten, ten + pd.Timedelta(days=1), pd.NaT]:  # 10 AM sharp is too late, and a blank time might be
+        with pytest.raises(ValueError, match="2025-04-17 12:00.* 10 AM the day before"):
+            file_for(DAY, expected=spoil(EXPECTED, "Known At", noon, late))
+
+
+@pytest.mark.parametrize("day, clock", [("2025-03-09", [0, 1, 3]), ("2025-11-02", [0, 1, 1, 2])])
+def test_when_the_clocks_change_every_hour_keeps_its_own_figures(day, clock):
+    day = pd.Timestamp(day)
+    around = pd.Series(pd.date_range(day - pd.Timedelta(days=40), day + pd.Timedelta(days=2), freq="h", tz=TEXAS_TIME))
+    expected = expected_for(around)
+    expected["Demand"] = np.arange(len(around)) / 1000.0  # a megawatt more every hour, so both 1 AMs are different
+    hours = around[around.dt.tz_localize(None).dt.normalize() == day]
+    quarters = hours.repeat(4).reset_index(drop=True)
+    rows = pd.DataFrame({"Interval Start": quarters, "Location": "LZ_WEST", "Size": 30.0, "Auction": 30.0, "Real Time": 30.0, "Fair": 30.0})
+    facts = {part: {"wind": pd.Series(9.0, index=pd.DatetimeIndex(around))} for part in ["weather", "grid"]}
+    entry = make_day(day, rows, facts, expected_facts(expected), find_trades(ROWS, WEATHER).iloc[:0])
+    assert entry["clock"][: len(clock)] == clock and len(entry["clock"]) in (23, 25)
+    first = hours.index[0]
+    assert entry["expected"]["demand"] == list(range(first, first + len(entry["clock"])))
 
 
 def test_whats_usual_only_comes_from_what_was_out_before_the_day():
@@ -84,7 +131,8 @@ def test_the_page_uses_the_same_price_steps():
 
 def test_the_checks_catch_a_broken_day():
     entry = file_for(DAY)
-    for broken in ({**entry, "day": "2026-01-05"}, {**entry, "prices": entry["prices"][1:]}, {**entry, "quarters": [None] * 96}):
+    short = {**entry["expected"], "solar": entry["expected"]["solar"][1:]}
+    for broken in ({**entry, "day": "2026-01-05"}, {**entry, "prices": entry["prices"][1:]}, {**entry, "quarters": [None] * 96}, {**entry, "expected": short}):
         with pytest.raises(ValueError):
             check_days([broken])
 

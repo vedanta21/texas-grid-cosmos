@@ -19,7 +19,12 @@ export const timeAt = (minute, clock) => (minute < clock.length * 60 ? clockAt(m
 // --- Before the first trade ---
 
 // With the ticket's own few words, a beginner reads no more than 30 before trading.
-export const welcome = (now) => `A contract pays today's average power price at midnight. Think that's above ${price(now)}? Buy. Below? Sell.`;
+export const GOAL = "Will today's average power price end higher or lower than the market thinks?";
+export const WELCOME = "Contracts pay today's average. Higher? Buy. Lower? Sell.";
+
+// Labels for the pictures in the briefing, and where the numbers come from
+export const auctionText = (lowest, highest) => `Yesterday's auction, from ${dollars(lowest.cents / 100)} at ${lowest.time} to ${dollars(highest.cents / 100)} at ${highest.time}.`;
+export const BRIEFING_NOTE = 'Weather as forecast two days before. Wind and solar power are our own estimates from it.';
 
 // --- The ticket ---
 
@@ -29,7 +34,7 @@ export const ABOUT_TYPE = {
   stop: 'Waits until the price gets this far, then trades right away.',
 };
 
-export const GOING_SHORT = 'Going short: sell first, win if prices fall.';
+export const GOING_SHORT = 'Shorting wins if prices fall.';
 export const KEEPS_EXITS = 'Your take-profit and stop-loss will cover these too.';
 export const NO_LIMIT = 'No limit set';
 export const plannedLoss = (risk) => `about ${dollars(10 * Math.round(risk / 10))}`; // a jump can always make it more
@@ -93,6 +98,22 @@ export function newsOf(game, fills, events) {
   return { you: 'Order canceled.', money: "An order was canceled, because your account can't hold that many contracts anymore." }[canceled] ?? '';
 }
 
+// --- Why the price moved ---
+
+// One sentence about a big move, from what explain() in moves.js found. It stays up while the day
+// goes on, so it only says what will still be true later.
+export function moveText({ change, jump, from, minute, why, real, before, auctions }, clock) {
+  const when = jump ? `at ${timeAt(minute, clock)}` : `between ${timeAt(from, clock)} and ${timeAt(minute, clock)}`;
+  const other = why === 'miss' ? auctions : before;
+  // Whole dollars are easier to read, unless they'd make two prices look the same.
+  const [now, then] = [real, other].map((cents) => (Math.abs(real - other) < 200 ? price(cents) : dollars(cents / 100)));
+  const reason = {
+    miss: `, likely because power's real-time price was ${now}, not the auction's ${then}`,
+    turn: `, likely because power's real-time price went from ${then} to ${now}`,
+  }[why] ?? ', and nothing known so far says why';
+  return `The price ${change > 0 ? 'rose' : 'fell'} ${price(Math.abs(change))} ${when}${reason}.`;
+}
+
 // --- What usually matters at this hour ---
 //
 // Checked against every day from March 2024 to December 2025. Power is cheapest around 9 to
@@ -121,7 +142,10 @@ export function compared(value, usual, most = 0) {
   return share <= 1.3 ? 'above usual' : 'far above usual';
 }
 
+export const gigawatts = (megawatts) => `${(megawatts / 1000).toFixed(megawatts > 50 && megawatts < 9950 ? 1 : 0)} gigawatts`;
+
 export const FORECAST_NOTE = 'as forecast two days before';
+export { WEATHER_CREDIT } from '../js/weather.js'; // it says nothing about which day it is
 export const GRID_NOTE = 'Real figures, after each hour ends. Published the next morning.';
 
 export function playbookText({ names, days }) {

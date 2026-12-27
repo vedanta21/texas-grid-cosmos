@@ -8,8 +8,9 @@ import { act, advance, openDesk, problemWith, waitingOrders } from '../site/desk
 import { minutesIn } from '../site/desk/known.js';
 import { costsOf, decisions, headline, lessonOf, profitOf, whatMattered } from '../site/desk/story.js';
 import { readPrice } from '../site/desk/ticket.js';
-import { clockLine, compared, FORECAST_NOTE, GOING_SHORT, GRID_NOTE, newsOf, orderText, playbookText, positionText, problemText, setupRecord, timeAt, welcome } from '../site/desk/words.js';
+import { clockLine, compared, FORECAST_NOTE, GOAL, GOING_SHORT, GRID_NOTE, newsOf, orderText, playbookText, positionText, problemText, setupRecord, timeAt, WEATHER_CREDIT, WELCOME } from '../site/desk/words.js';
 import { seededRandom } from '../site/js/random.js';
+import { TRUTH } from '../site/play/truth.js';
 import { flat, gap, pretend, steps, strange } from './pretend_desk.mjs';
 
 const COSTS = { halfGap: 10, fee: 20 };
@@ -23,13 +24,33 @@ function play(day, ...moves) {
 }
 
 const lesson = (game) => lessonOf(game, { opened: 3000, usualMove: 460 });
+const codeOf = (name) => readFileSync(new URL(`../site/desk/${name}`, import.meta.url), 'utf8');
 
 test('a beginner reads at most 30 words before the first trade', () => {
-  const ticket = readFileSync(new URL('../site/desk/ticket.js', import.meta.url), 'utf8');
-  const small = [...ticket.matchAll(/<span class="small">([^<]+)<\/span>/g)].map(([, text]) => text);
-  const words = [welcome(3000), GOING_SHORT, ...small].join(' ').split(/\s+/);
+  const small = [...codeOf('ticket.js').matchAll(/<span class="small">([^<]+)<\/span>/g)].map(([, text]) => text);
+  const words = [GOAL, WELCOME, GOING_SHORT, ...small].join(' ').split(/\s+/);
   assert.equal(small.length, 2);
   assert.ok(words.length <= 30, `${words.length} words`);
+});
+
+test('the page begins with the goal, word for word', () => {
+  assert.equal(GOAL, "Will today's average power price end higher or lower than the market thinks?");
+  assert.match(codeOf('desk.js'), /const PAGE = [^`]*`\s*<p class="goal">\$\{GOAL\}<\/p>/);
+});
+
+test('the page says what is real at every stage', () => {
+  assert.equal(TRUTH, 'Real power prices. Simulated trading.');
+  // It's the last line of the bar, which stays on the screen. So nothing may hide the line or the bar.
+  assert.match(codeOf('desk.js'), /<p class="truth small">\$\{TRUTH\}<\/p>\s*<\/div>\s*<aside/);
+  const hides = [...codeOf('desk.css').matchAll(/([^{}]+)\{[^{}]*(?:display: none|visibility: hidden)[^{}]*\}/g)].map(([, what]) => what);
+  assert.ok(hides.length > 3);
+  for (const what of hides) assert.doesNotMatch(what, /\.truth|\.bar(?! \.)/);
+});
+
+test('a link to Open-Meteo stands next to its weather, in the briefing and in the panel', () => {
+  assert.equal(WEATHER_CREDIT, '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>'); // the same on every day
+  assert.match(codeOf('briefing.js'), /<div class="outlook"><\/div>[^`]*<p class="small">\$\{WEATHER_CREDIT\}<\/p>/);
+  assert.match(codeOf('panels.js'), /<section class="weather">(?:(?!<\/section>).)*<p class="small">\$\{WEATHER_CREDIT\}<\/p><\/section>/);
 });
 
 test('the conditions show evidence, and never tell anyone to buy or sell', () => {

@@ -12,6 +12,9 @@ What's in a file, and when each part became known:
   prices      the fair price at the start of each 15 minutes (desk_price.py), from both of those
   terms       the day's usual price and what trading costs, worked out from the auction's prices
   weather     hourly forecasts for the zone's city and for the wind country, two days before
+  expected    how much power Texas should need each hour, and how much wind and sun should give:
+              what power.py makes of such forecasts and of older real figures. Known by 7 AM the
+              day before. A figure that wasn't known before 10 AM stops this with an error
   grid        demand, wind and solar power for each hour. Traders didn't have these real figures
               on the day itself: they're published the next morning, and the page says so
   usual       the same hour's average over the last 30 days: the forecasts up to the day before,
@@ -29,10 +32,11 @@ import pandas as pd
 
 from desk_price import AT_OPEN, FIRST_DAY, LAST_DAY, ONE_DAY, STOP_SLIP, add_fair_price, half_gap, load_rows
 from export_bot_data import SCHEMA_VERSION
+from inputs import deadline
 from places import CITIES, WIND_AREAS
 from play_days import SEED, hours_in, zone_of
 from playbook import SETUPS, find_trades, setups_for
-from prices import load_power, load_weather
+from prices import POWER_FORECASTS_FILE, load_power, load_weather, read_with_times
 from site_files import SITE_DATA, save
 
 MARGIN = 0.25  # the share of a contract's value that a player needs for each one
@@ -43,6 +47,18 @@ CONTRACT = 100  # MWh, so a cent of price is a dollar for each contract
 # How old the newest facts are when a day begins, in days. The forecasts for the day before are
 # there, but the grid's real figures for it only come out the next morning.
 NEWEST = {"weather": 1, "grid": 2}
+
+
+def load_expected():
+    """What power.py expected of demand, wind and solar power, in gigawatts.
+
+    load_power_forecasts() stops when there's newer weather than that, because a forecast of tomorrow
+    needs the newest. These days are long over, so nothing newer changes what was expected of them.
+    And daily.py gets newer weather every day, right before it writes these files.
+    """
+    if not POWER_FORECASTS_FILE.exists():
+        raise SystemExit("The Desk needs what was expected of wind and sun. Run this first: .venv/bin/python power.py")
+    return read_with_times(POWER_FORECASTS_FILE, ["Interval Start", "Known At"])
 
 
 # --- The parts of a file ---
@@ -70,12 +86,24 @@ def hourly_facts(weather, power):
     # Sunshine is the average over the hour before its time, so the 7 AM hour gets 8 AM's.
     sun = table["Sunshine"].reindex(table.index + pd.Timedelta(hours=1)).set_axis(table.index)
     wind = table["Wind Speed"][[name for name, *_ in WIND_AREAS]].mean(axis=1, skipna=False)
-    power = power.set_index("Interval Start")
-    grid = {"demand": power["Demand"], "wind": power["Wind Power"], "solar": power["Solar Power"]}
     return {
-        zone: {"weather": {"temperature": table["Temperature"][city], "sun": sun[city], "wind": wind}, "grid": grid}
+        zone: {"weather": {"temperature": table["Temperature"][city], "sun": sun[city], "wind": wind}, "grid": by_name(power)}
         for zone, (city, *_) in CITIES.items()
     }
+
+
+def expected_facts(expected):
+    """What power.py expected, in megawatts, for all of Texas. Stop with an error if any of it came too late."""
+    late = expected[~(expected["Known At"] < deadline(expected["Interval Start"]))]  # a blank time counts as late
+    if len(late):
+        raise ValueError(f"What was expected of {late['Interval Start'].iloc[0]} wasn't known before 10 AM the day before.")
+    return {name: 1000 * hourly for name, hourly in by_name(expected).items()}
+
+
+def by_name(power):
+    """A table of demand, wind and solar power as {name: a value for every hour}."""
+    hourly = power.set_index("Interval Start")
+    return {"demand": hourly["Demand"], "wind": hourly["Wind Power"], "solar": hourly["Solar Power"]}
 
 
 def usual_before(hourly, day, newest):
@@ -88,14 +116,14 @@ def usual_before(hourly, day, newest):
 # --- The files ---
 
 
-def make_day(day, rows, facts, trades):
+def make_day(day, rows, facts, expected, trades):
     """The file for one zone's day, or None if anything in it is missing."""
     hours = rows["Interval Start"].iloc[::4]
     clock = hours.dt.hour.tolist()
     entry = {"day": f"{day:%Y-%m-%d}", "zone": rows["Location"].iloc[0]}
     if len(clock) != 24:
         entry["clock"] = clock  # a clock change: 2 AM is missing, or 1 AM happens twice
-    now = {part: {name: hourly.reindex(hours) for name, hourly in columns.items()} for part, columns in facts.items()}
+    now = {part: {name: hourly.reindex(hours) for name, hourly in columns.items()} for part, columns in {**facts, "expected": expected}.items()}
     usual = {part: {name: usual_before(hourly, day, NEWEST[part]).reindex(clock) for name, hourly in columns.items()} for part, columns in facts.items()}
     everything = [rows["Fair"], *[column for parts in (now, usual) for columns in parts.values() for column in columns.values()]]
     if any(column.isna().any() for column in everything):
@@ -117,14 +145,14 @@ def whole(column):
     return column.round().astype(int).tolist()
 
 
-def make_days(rows, weather, power):
+def make_days(rows, weather, power, expected):
     """Every day of the practice year that has everything, in order."""
-    facts, trades = hourly_facts(weather, power), find_trades(rows, weather)
+    facts, expected, trades = hourly_facts(weather, power), expected_facts(expected), find_trades(rows, weather)
     days = []
     for day, zones in rows[rows["Day"].between(FIRST_DAY, LAST_DAY)].groupby("Day"):
         zone = zone_of(day, list(CITIES))
         mine = zones[zones["Location"] == zone].sort_values("Interval Start")
-        if len(mine) and (entry := make_day(day, mine, facts[zone], trades)):
+        if len(mine) and (entry := make_day(day, mine, facts[zone], expected, trades)):
             days.append(entry)
     return days
 
@@ -137,7 +165,7 @@ def check_days(days):
     for entry in days:
         hours = hours_in(pd.Timestamp(entry["day"]))
         lengths = {"auction": hours, "quarters": hours * 4, "prices": hours * 4}
-        lists = {name: entry[name] for name in lengths} | {f"{part} {name}": values for part in ("weather", "grid") for name, values in entry[part].items()}
+        lists = {name: entry[name] for name in lengths} | {f"{part} {name}": values for part in ("weather", "grid", "expected") for name, values in entry[part].items()}
         for name, values in lists.items():
             if len(values) != lengths.get(name, hours) or not all(isinstance(value, int) for value in values):
                 raise ValueError(f"{entry['day']}: {name} should have {lengths.get(name, hours)} whole numbers")
@@ -155,7 +183,7 @@ def days_before_the_first(rows):
 
 def export_desk(rows, weather, power, folder):
     """Write desk/index.json and desk/1.json, desk/2.json and so on. Return how many days there are."""
-    days = make_days(rows, weather, power)
+    days = make_days(rows, weather, power, load_expected())
     check_days(days)
     folder = folder / "desk"
     for old in folder.glob("*.json"):
@@ -169,7 +197,7 @@ def export_desk(rows, weather, power, folder):
 
 def main():
     count = export_desk(add_fair_price(load_rows()), load_weather(), load_power(), SITE_DATA)
-    print(f"Saved {count} days for the Desk")
+    print(f"Saved {count} of the practice year's {(LAST_DAY - FIRST_DAY) // ONE_DAY + 1} days for the Desk")
 
 
 if __name__ == "__main__":

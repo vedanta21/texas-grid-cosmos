@@ -1,8 +1,8 @@
 // Checks that nothing from the future gets out on the Desk: not to the panels, not to the simulated
 // traders, and not into a game. Run with: node --test "tests/*.mjs"
 //
-// The main trick is to ruin everything that comes after a moment in a day. If anything a player can
-// see at that moment changes, it knew too much.
+// The main trick is to ruin everything that comes after a moment in a day (ruinAfter). If anything a
+// player can see at that moment changes, it knew too much.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,27 +11,12 @@ import { test } from 'node:test';
 import { act, advance, openDesk, problemWith, roomFor, skip } from '../site/desk/engine.js';
 import { clockOf, minutesIn, opensAt, reveal, whatIsKnown } from '../site/desk/known.js';
 import { seededRandom } from '../site/js/random.js';
-import { flat, pretend, steps, strange } from './pretend_desk.mjs';
+import { flat, pretend, ruinAfter, steps, strange } from './pretend_desk.mjs';
 
 const LENGTHS = [92, 96, 100]; // quarters in a day: the clocks go forward, an ordinary day, the clocks go back
 const FOLDER = new URL('../site/data/desk/', import.meta.url);
 const noData = !existsSync(new URL('index.json', FOLDER)); // the days are exported, not part of the repo
 const realDay = (number) => JSON.parse(readFileSync(new URL(`${number}.json`, FOLDER), 'utf8'));
-
-// The same day until a minute, with wild numbers for everything that isn't out yet by then
-function ruinAfter(day, minute, seed = 1) {
-  const random = seededRandom(seed);
-  const wild = () => Math.round((random() - 0.5) * 2e6);
-  const from = (list, first) => list.map((value, i) => (i < first ? value : wild()));
-  const quarter = Math.floor(minute / 15);
-  return {
-    ...day, day: '1999-12-31',
-    quarters: from(day.quarters, quarter), // a real price is out when its 15 minutes are over
-    prices: from(day.prices, quarter + 1), // the fair price belongs to the start of its quarter
-    grid: Object.fromEntries(Object.entries(day.grid).map(([name, hourly]) => [name, from(hourly, Math.floor(minute / 60))])),
-    setups: [...day.setups.filter(({ from: start }) => start <= minute), { name: 'a secret', from: minute + 1 }],
-  };
-}
 
 // A game with a bit of everything up to a minute. The same seed always tries the same things.
 function playUntil(day, minute, seed) {

@@ -27,10 +27,10 @@ export function pretend({ terms, ...changes } = {}) {
   const facts = () => ({ temperature: hourly(70), sun: hourly(300), wind: hourly(15) });
   const grid = () => ({ demand: hourly(50000), wind: hourly(12000), solar: hourly(9000) });
   return {
-    schema_version: 11, day: '2025-04-03', zone: 'LZ_WEST', ...CLOCKS[count],
+    schema_version: 12, day: '2025-04-03', zone: 'LZ_WEST', ...CLOCKS[count],
     terms: { usual: 3000, halfGap: 15, fee: 30, slip: 120, margin: 1000, ...terms },
     auction: hourly(3000), quarters: flat(3000, count), prices: flat(3000, count),
-    weather: facts(), grid: grid(), usual: { weather: facts(), grid: grid() }, setups: [], ...changes,
+    weather: facts(), grid: grid(), expected: grid(), usual: { weather: facts(), grid: grid() }, setups: [], ...changes,
   };
 }
 
@@ -75,5 +75,22 @@ export function strange(seed, count = 96) {
     auction, quarters, prices, terms, setups,
     weather: { temperature: hourly(70, 30), sun: hourly(400, 400), wind: hourly(15, 10) },
     grid: { demand: hourly(50000, 9000), wind: hourly(12000, 9000), solar: hourly(9000, 9000) },
+    expected: { demand: hourly(50000, 9000), wind: hourly(12000, 9000), solar: hourly(9000, 9000) },
   });
+}
+
+// The same day until a minute, with wild numbers for everything that isn't out yet by then. If
+// anything a player can see at that minute changes, it knew too much.
+export function ruinAfter(day, minute, seed = 1) {
+  const random = seededRandom(seed);
+  const wild = () => Math.round((random() - 0.5) * 2e6);
+  const from = (list, first) => list.map((value, i) => (i < first ? value : wild()));
+  const quarter = Math.floor(minute / 15);
+  return {
+    ...day, day: '1999-12-31',
+    quarters: from(day.quarters, quarter), // a real price is out when its 15 minutes are over
+    prices: from(day.prices, quarter + 1), // the fair price belongs to the start of its quarter
+    grid: Object.fromEntries(Object.entries(day.grid).map(([name, hourly]) => [name, from(hourly, Math.floor(minute / 60))])),
+    setups: [...day.setups.filter(({ from: start }) => start <= minute), { name: 'a secret', from: minute + 1 }],
+  };
 }

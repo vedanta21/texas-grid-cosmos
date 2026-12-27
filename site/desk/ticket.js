@@ -29,8 +29,8 @@ const TICKET = /* html */ `
       <span class="stepper"><button type="button" data-step="-1" aria-label="One less">\u2212</button><input name="size" inputmode="numeric" autocomplete="off" value="1"><button type="button" data-step="1" aria-label="One more">+</button></span>
     </label>
     <label class="line at"><span>Price</span><input name="price" inputmode="decimal" autocomplete="off"></label>
-    <div class="line exit take"><label><input type="checkbox" name="takeOn" checked><span>Take-profit<span class="small">closes a win</span></span></label><input name="take" inputmode="decimal" autocomplete="off" aria-label="Take-profit price"></div>
-    <div class="line exit loss"><label><input type="checkbox" name="lossOn" checked><span>Stop-loss<span class="small">closes a loss</span></span></label><input name="loss" inputmode="decimal" autocomplete="off" aria-label="Stop-loss price"></div>
+    <div class="line exit take"><label><input type="checkbox" name="takeOn" checked><span>Take-profit<span class="small">closes wins</span></span></label><input name="take" inputmode="decimal" autocomplete="off" aria-label="Take-profit price"></div>
+    <div class="line exit loss"><label><input type="checkbox" name="lossOn" checked><span>Stop-loss<span class="small">closes losses</span></span></label><input name="loss" inputmode="decimal" autocomplete="off" aria-label="Stop-loss price"></div>
     <p class="keeps small" hidden>${KEEPS_EXITS}</p>
     <dl>
       <div><dt>Each $1 the price moves</dt><dd class="each"></dd></div>

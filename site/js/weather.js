@@ -5,6 +5,9 @@
 
 import { dayOf } from './data.js';
 
+// Open-Meteo makes these forecasts. Its license asks for this link next to them, wherever they're on show.
+export const WEATHER_CREDIT = '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>';
+
 const FULL_SUN = 1000; // watts per square meter, about a clear summer noon
 
 // How a place's say fades with distance: 1 / (distance² + SOFT)². The map's shader does

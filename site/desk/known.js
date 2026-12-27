@@ -25,11 +25,13 @@ export function whatIsKnown(day, minute) {
   return {
     minute,
     minutes: minutesIn(day),
+    opens: opensAt(day),
     zone: day.zone,
     clock: clockOf(day),
     terms: day.terms, // the day's usual price and what trading costs, fixed before it begins
     auction: day.auction, // hourly prices, out since about 1:30 PM the day before
     weather: day.weather, // hourly forecasts, made two days before
+    expected: day.expected, // each hour's demand, wind and solar power, as our own models saw them by 7 AM the day before
     usual: day.usual, // each hour's average over the 30 days before
     quarters: day.quarters.slice(0, over), // real prices, as far as they're out
     prices: day.prices.slice(0, over + 1), // the fair price at the start of each quarter so far

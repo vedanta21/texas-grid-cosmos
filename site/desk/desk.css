@@ -29,7 +29,28 @@
   display: none !important;
 }
 
-/* --- The top: where, when, the price and the time --- */
+/* A link in the small print is as quiet as the words around it. */
+.desk .small a:not(:hover) {
+  color: inherit;
+}
+
+/* --- The top: the question, where, when, the price and the time --- */
+
+/* A newcomer reads this first. While the day runs, it steps back but stays on the page. */
+.desk .goal {
+  color: var(--starlight);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.6875rem;
+  text-wrap: balance;
+}
+
+.desk:not([data-stage="ready"]) .goal {
+  order: 1; /* on a phone it goes to the end, and the chart gets its room */
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
 
 .desk .top {
   display: grid;
@@ -61,13 +82,14 @@
 
 .desk .hint {
   max-width: 34rem;
-  min-height: 3.2rem; /* two lines, so the chart stays put when the words change */
   color: var(--starlight);
+  font-size: 0.9375rem;
+  line-height: 1.4;
   text-wrap: pretty;
 }
 
-/* The bar at the bottom of a phone, in reach of your thumb. On a laptop only its first row
-   shows, at the top. */
+/* The bar at the bottom of a phone, in reach of your thumb. Its last line says what's real here,
+   so that's always on the screen. On a laptop the bar is at the top, without the drawers. */
 
 .desk .bar {
   position: fixed;
@@ -160,29 +182,21 @@
 
 .desk .middle {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.desk .over-chart {
-  display: contents; /* on a phone, the line about real prices goes under the chart */
-}
-
-.desk .truth {
-  order: 1;
-}
-
-.desk :is(.chart, .truth, .account) {
-  grid-column: 1 / -1;
+.desk .candles {
+  grid-area: 1 / 1;
 }
 
 .desk .chart {
   position: relative;
-  height: clamp(15rem, calc(100svh - 35.5rem), 30rem);
+  grid-area: 2 / 1;
+  height: clamp(15rem, calc(100svh - 36.25rem), 30rem);
 }
 
 .desk .account {
-  order: 2;
+  grid-row: 3;
   margin-top: 0.75rem;
 }
 
@@ -238,6 +252,122 @@
   gap: 1rem;
   min-height: 2.75rem;
   border-top: 1px solid var(--hairline);
+}
+
+/* --- The briefing, where the chart will be ---
+
+   The chart keeps its place under it, so its library can measure it, and nothing moves when the day
+   starts. */
+
+.desk .briefing {
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1 / 3; /* over the candle sizes and the chart */
+  line-height: 1.4;
+}
+
+.desk:not([data-stage="ready"]) .briefing {
+  display: none;
+}
+
+.desk[data-stage="ready"] :is(.candles, .chart) {
+  visibility: hidden;
+}
+
+/* One bar for each hour, side by side. The numbers on the right say how high they are. */
+.desk .hours {
+  position: relative;
+  flex: 1;
+  min-height: clamp(8rem, calc(100svh - 44.1rem), 20rem);
+  margin: 0.5rem 3.25rem 1.5rem 0; /* room for the prices, and for the times */
+}
+
+.desk .hours ol {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.desk .hours li {
+  position: relative;
+}
+
+.desk .hours li::before {
+  position: absolute;
+  inset: auto 1px calc(var(--from) * 100%);
+  height: calc(var(--tall) * 100%);
+  border-top: 2px solid var(--starlight);
+  background: linear-gradient(rgb(244 239 230 / 0.22), rgb(244 239 230 / 0.07));
+  content: "";
+}
+
+.desk .hours .below::before {
+  border-width: 0 0 2px; /* below $0 the bar hangs down */
+}
+
+.desk .hours b {
+  position: absolute;
+  top: 100%;
+  left: 1px;
+  padding-top: 0.2rem;
+  color: var(--text);
+  font-size: var(--small-size);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.desk .ticks p {
+  position: absolute;
+  inset: auto 0 calc(var(--at) * 100%);
+  border-top: 1px solid var(--hairline);
+}
+
+.desk .ticks span {
+  position: absolute;
+  left: calc(100% + 0.5rem);
+  color: var(--text);
+  font-size: var(--small-size);
+  line-height: 1;
+  translate: 0 -50%;
+}
+
+.desk .outlook {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(5.25rem, 100%), 1fr)); /* one below the other with very big letters */
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.desk .outlook .fact {
+  display: flex;
+  flex-direction: column;
+}
+
+.desk .outlook .name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.desk .outlook svg {
+  height: auto;
+  margin-top: auto; /* so the pictures line up when one has more words above it */
+}
+
+/* A phone only has room for a time every 6 hours, and with very big letters for one every 12. */
+@media (max-width: 48.74rem) {
+  .desk .hours .every-3 {
+    display: none;
+  }
+}
+
+@media (max-width: 19rem) {
+  .desk .hours .every-6 {
+    display: none;
+  }
 }
 
 /* --- The ticket --- */
@@ -427,7 +557,7 @@
   line-height: 1.4;
 }
 
-.desk .fact {
+.desk .conditions .fact {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 7.5rem;
   align-items: end;
@@ -437,10 +567,13 @@
 }
 
 .desk .fact svg {
-  grid-area: 1 / 2;
   width: 100%;
-  height: 1.5rem;
   overflow: visible;
+}
+
+.desk .conditions .fact svg {
+  grid-area: 1 / 2;
+  height: 1.5rem;
 }
 
 .desk .fact .value {
@@ -489,7 +622,7 @@
   line-height: 1.1;
 }
 
-.desk[data-stage="over"] :is(.now, .ticket, .book, .conditions, .bar, .holding, .about-margin, .during),
+.desk[data-stage="over"] :is(.goal, .now, .ticket, .book, .conditions, .time, .drawers, .holding, .about-margin, .during),
 .desk:not([data-stage="over"]) .after {
   display: none !important;
 }
@@ -529,12 +662,16 @@
   .desk .conditions .hour {
     padding-right: 4.5rem; /* room for Close */
   }
+
+  .desk:is([data-stage="running"], [data-stage="paused"]) .hint {
+    min-height: 4.2em; /* three lines, so the chart stays put when the words change */
+  }
 }
 
 /* With letters twice the usual size, the bar would cover most of a phone. So it scrolls with the page. */
 @media (max-width: 30rem) and (max-height: 30rem) {
   .desk {
-    padding-bottom: 2rem;
+    padding-bottom: 5rem;
   }
 
   .desk .bar {
@@ -542,6 +679,17 @@
     padding: 0;
     border: 0;
     background: none;
+  }
+
+  /* Only the line about what's real stays where it is. */
+  .desk .truth {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2;
+    padding: 0.35rem var(--side);
+    border-top: 1px solid var(--hairline);
+    background: var(--void);
+    line-height: 1.2;
   }
 
   .desk .ticket .shut {
@@ -563,7 +711,11 @@
   .desk .bar {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 1.5rem;
+    gap: 0.25rem 1.5rem;
+  }
+
+  .desk .truth {
+    grid-column: 1 / -1;
   }
 
   .desk .time {
@@ -579,8 +731,13 @@
 
 @media (min-width: 67.5rem) {
   .desk {
-    grid-template: "top top top" auto "conditions middle side" auto / 15rem minmax(0, 1fr) 16.5rem;
+    grid-template: "goal goal goal" auto "top top top" auto "conditions middle side" auto / 15rem minmax(0, 1fr) 16.5rem;
     padding-bottom: 2rem;
+  }
+
+  .desk .goal {
+    grid-area: goal;
+    margin-bottom: -0.25rem;
   }
 
   .desk .top {
@@ -595,9 +752,11 @@
     grid-area: top;
     align-self: center;
     justify-self: end;
+    gap: 0;
     padding: 0;
     border: 0;
     background: none;
+    text-align: right;
   }
 
   .desk .time {
@@ -618,14 +777,8 @@
   }
 
   .desk .middle {
-    display: block;
     grid-area: middle;
-  }
-
-  .desk .over-chart {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-content: start;
   }
 
   .desk .side {
@@ -633,7 +786,12 @@
   }
 
   .desk .chart {
-    height: clamp(17rem, calc(100svh - 22.5rem), 44rem);
+    height: clamp(17rem, calc(100svh - 24.7rem), 44rem);
+  }
+
+  /* The briefing shows the weather already. */
+  .desk[data-stage="ready"] .conditions .weather {
+    display: none;
   }
 
   .desk .account dl {
@@ -659,10 +817,6 @@
     grid-area: conditions;
   }
 
-  .desk .hint {
-    min-height: 0;
-  }
-
   .desk .book {
     margin-top: 0.5rem;
   }
@@ -674,7 +828,7 @@
 
   .desk[data-stage="over"] .top {
     grid-template-columns: minmax(0, 1fr);
-    padding-right: 0;
+    padding-right: 17rem; /* room for the line about what's real */
   }
 }
 
