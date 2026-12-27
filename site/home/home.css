@@ -9,7 +9,7 @@
     display: grid;
     align-items: center;
     min-height: calc(100svh - 3.45rem);
-    padding: 0.5rem var(--edge) 3rem;
+    padding: 0.25rem var(--edge) clamp(0.75rem, 20svh - 8rem, 3rem);
   }
 
   .words {
@@ -17,49 +17,107 @@
     max-width: min(47rem, 47vw);
   }
 
+  /* These sizes also follow the height of the screen, so the buttons are always in sight. */
   & h1 {
-    font-size: clamp(2.5rem, 1.05rem + 4.1vw, 6rem);
+    font-size: clamp(2.5rem, min(1.05rem + 4.1vw, 8svh), 6rem);
   }
 
   .lede {
     max-width: 29em;
-    font-size: clamp(1.125rem, 0.95rem + 0.5vw, 1.55rem);
+    margin-top: clamp(0.6rem, 2svh, 1.25rem);
+    font-size: clamp(1.125rem, min(0.95rem + 0.5vw, 2.8svh), 1.55rem);
+    line-height: 1.4;
   }
 
+  .tomorrow,
   .tested {
-    max-width: 36rem;
+    margin-top: clamp(0.6rem, 6svh - 2.1rem, 1.5rem);
   }
 
+  .tomorrow,
+  .tested caption {
+    padding-top: clamp(0.5rem, 4svh - 1.3rem, 1rem);
+    border-top: 1px solid var(--hairline);
+    text-align: left;
+  }
+
+  .tomorrow .title {
+    color: var(--starlight);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  /* The numbers and the table below them stand in the same three columns. */
   .figures {
     display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: start;
-    gap: 0 2rem;
-    margin-top: 1.75rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .figures dt {
-    max-width: 11rem;
-    line-height: 1.35;
-    text-wrap: balance;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin: 0.2rem 0 0.35rem;
   }
 
   .figures div {
     justify-content: flex-end;
+    padding-right: 0.75rem;
+  }
+
+  .figures dt {
+    line-height: 1.35;
   }
 
   .tested {
-    margin-top: 0.75rem;
+    table-layout: fixed;
+  }
+
+  .tested :is(th, td) {
+    padding: 0 0.75rem 0 0;
+    border: 0;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .tested thead th {
+    color: var(--text);
+    line-height: 1.35;
+  }
+
+  .tested thead span {
+    display: block;
+    color: var(--muted);
+  }
+
+  .tested tbody th {
+    padding: 0.35rem 0 0;
+  }
+
+  .tested .which {
+    margin-right: 0.75rem;
+  }
+
+  .tested .verdict {
+    display: inline-block; /* a long one gets a line of its own */
+  }
+
+  .tested td {
+    color: var(--starlight);
+    font-size: 1.125rem;
+    line-height: 1.3;
   }
 
   .ways {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1.75rem;
-    margin-top: 1.5rem;
+    gap: 0.25rem 1.75rem;
+    margin-top: clamp(0.6rem, 2svh, 1.5rem);
+  }
+
+  /* It gets a line of its own, unless "New here?" is alone on its line, as on a phone. */
+  .updated {
+    flex: 1 1 15rem;
+  }
+
+  .updated.late {
+    color: var(--starlight);
   }
 
   .caption {
@@ -236,35 +294,34 @@
 /* On an upright phone, Texas goes above the words. */
 @media (max-width: 859px) and (max-aspect-ratio: 1/1) {
   .home-page {
-    /* The caption waits just below the first screen. */
+    /* The words end where the first screen does, and the caption waits just below. */
     .hero {
+      grid-template-rows: minmax(calc(100svh - 4.2rem), auto) auto;
       align-items: end;
-      min-height: calc(100svh + 3rem);
-      padding: 15rem var(--side) 0;
+      min-height: 0;
+      padding: 0 var(--side);
     }
 
     .words {
       width: auto;
       max-width: none;
+      margin-top: 5.5rem; /* the least room Texas gets */
     }
 
-    .figures {
-      grid-template-columns: repeat(3, 1fr);
-      gap: 0 1rem;
-      margin-top: 1.25rem;
+    .figures div {
+      padding-right: 0.25rem;
     }
 
     .figures dd {
       font-size: 1.375rem;
     }
 
-    .figures .polaris {
-      display: none;
+    .tested tbody th {
+      font-size: var(--small-size);
     }
 
     .ways {
       gap: 0.25rem 1.25rem;
-      margin-top: 1.1rem;
     }
 
     .caption {

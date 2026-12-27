@@ -67,7 +67,7 @@
      outshines a price. Home adds three more, which keep one side dark for its words:
      the direction that stays lit (1 0 is right, 0 1 is up) and where the dark ends. */
   --sky-at-home: 0.46 0.02 0.7 0.28 1.1 1 1 0 -0.06;
-  --sky-at-home-tall: 0 0.28 0.42 0.15 1 1 0 1 -0.02; /* on a phone */
+  --sky-at-home-tall: 0 0.36 0.42 0.15 1 1 0 1 0.11; /* on a phone */
   --sky-at-cosmos: 0 0.05 0.95 0.55 0.6 0.62;
   --sky-at-pages: 0.75 0.3 0.6 0.1 0.33 0.55;
 }

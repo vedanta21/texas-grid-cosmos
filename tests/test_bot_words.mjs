@@ -7,11 +7,12 @@ import { test } from 'node:test';
 import { pricesToFit } from '../site/bot/chart.js';
 import { averageMisses, dayThatSkipped, readDay } from '../site/bot/day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeGapAverages, describeGapHour,
-  describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
-  describeRanges, describeScore, describeSpike, describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeEntry, describeGapAverages,
+  describeGapHour, describeGapRecord, describeGaps, describeInside, describeLive, describeLosses, describeMiss, describeMode,
+  describeRange, describeRangeMonths, describeRanges, describeScore, describeSpike, describeSpikes, describeSplit, describeTest,
+  describeWait, describeWorst, describeWorstDays, describeZones, explainHour, listCounts, LIVE_MEANS, NO_PEEKING, TEST_LIMIT,
 } from '../site/bot/words.js';
-import { addDays } from '../site/js/data.js';
+import { addDays, nameHour } from '../site/js/data.js';
 
 // In the order the files use.
 const GROUPS = ['recent prices', 'temperature', 'sunshine', 'wind', 'day of the week', 'time of year'];
@@ -201,10 +202,21 @@ test('a replay and a live forecast can never be mixed up', () => {
   assert.equal(describeMode('2026-12-26', undefined).label, 'No forecast.');
 });
 
+test('a missed day says it was missed, and that it stays that way', () => {
+  assert.deepEqual(describeMode('2026-01-01', undefined, true), {
+    label: 'Missed.',
+    words: 'No forecast was published before 10 AM on Wednesday, December 31. A missed day is never filled in later.',
+  });
+});
+
 test('a day with no real prices yet says when they are due', () => {
   assert.equal(
     describeWait('2026-12-25'),
     "The real prices aren't in yet. ERCOT, the Texas grid operator, posts them by about 1:30 PM on Thursday, December 24.",
+  );
+  assert.equal(
+    describeWait('2026-01-01', true),
+    'ERCOT, the Texas grid operator, is late with the real prices. They were due by about 1:30 PM on Wednesday, December 31.',
   );
 });
 
@@ -265,9 +277,65 @@ test('a skipped day is owned up to', () => {
   assert.match(say(['2026-12-26', '2026-12-28', '2026-12-29']), / in time for 3 days, most recently December 29\.$/);
 });
 
+test('how the test avoids the future takes under 80 words', () => {
+  const words = NO_PEEKING.split(/\s+/);
+  assert.ok(words.length < 80, `it takes ${words.length} words`);
+  assert.match(TEST_LIMIT, /two other versions were also scored on this year, so the test isn't perfectly fresh/);
+});
+
+test('calm and extreme days are explained, and how many there were', () => {
+  const { calm, extreme } = describeSplit({ calm: { zone_days: 2990 }, extreme: { zone_days: 10 }, spike: { mark: 100 } });
+  assert.equal(calm, "Days when no hour cost more than $100 in that zone. That's 2,990 of 3,000, counting each zone's days on their own.");
+  assert.equal(extreme, "Days when some hour cost more than $100 in that zone. That's 10 of 3,000. Nobody knows beforehand which days those will be.");
+});
+
+test('the losses are counted as plainly as the wins', () => {
+  const test = { won: { days: 100, yesterday: 70, last_week: 95 }, storm: { first: '2025-12-30', last: '2026-01-02', share: 0.254 }, middle_day_miss: 4.5 };
+  assert.deepEqual(describeLosses(test), [
+    "On 30 of the 100 days, yesterday's price was closer than Polaris. Last week's price was closer on 5.",
+    'Add up every miss of the year, and 25% comes from the 4 days of one storm, December 30 to January 2, 2026. ' +
+      'On half of all days, it missed by less than $4.50 on average.',
+  ]);
+});
+
+test('a zone or a bad day where a simple guess did better is counted', () => {
+  const zone = (bot) => ({ bot, yesterday: 12, last_week: 15 });
+  assert.match(describeZones({ A: zone(10), B: zone(11.99) }), /Polaris came closest in all 2 zones\.$/);
+  assert.match(describeZones({ A: zone(10), B: zone(12), C: zone(14) }), /Polaris came closest in 1 of the 3 zones\.$/); // a tie isn't a win
+  const day = (miss) => ({ day_miss: miss, yesterday: 12, last_week: 15 });
+  assert.match(describeWorstDays([day(11), day(13), day(20)]), / On 2 of them, a simple guess did better\.$/);
+  assert.match(describeWorstDays([day(11), day(12)]), / No simple guess did better on any of them\.$/);
+});
+
 test('a worst miss says what it said and what happened', () => {
   const worst = { hour: '2026-01-26T07-06', forecast: 6860.02, real: 2001.65 };
   assert.equal(describeWorst(worst, 'LCRA'), 'At 7 AM in the LCRA zone, it said $6,860. The real price was $2,002.');
+});
+
+// The real live record only starts on December 25, 2026, so these live days are made up.
+test('the live record counts its missed days right next to the graded ones', () => {
+  const some = (count, status) => Array.from({ length: count }, () => ({ status }));
+  assert.match(LIVE_MEANS, /^None of this is a replay\. .*it's never filled in later\.$/);
+  assert.deepEqual(listCounts([]), [[0, 'days graded'], [0, 'days missed']]);
+  assert.deepEqual(listCounts(some(1, 'missed')), [[0, 'days graded'], [1, 'day missed']]);
+  assert.deepEqual(
+    listCounts([...some(1, 'graded'), ...some(2, 'missed'), ...some(1, 'waiting')]),
+    [[1, 'day graded'], [2, 'days missed'], [1, 'day waiting']],
+  );
+  assert.deepEqual(listCounts([...some(12, 'graded'), ...some(1, 'pending'), ...some(1, 'waiting')]).at(-1), [2, 'days waiting']);
+});
+
+test('every live day starts with a word for how it went, a bad one just like a good one', () => {
+  const day = (status, more) => describeEntry({ day: '2026-01-01', status, average: 24.1, ...more });
+  assert.equal(day('graded', { bot: 5, yesterday: 6, last_week: 7 }), '<strong class="up">Better</strong> than both.');
+  assert.equal(day('graded', { bot: 8, yesterday: 6, last_week: 7 }), '<strong class="down">Worse</strong> than both.');
+  assert.equal(
+    day('graded', { bot: 6.5, yesterday: 6, last_week: 7 }),
+    '<strong class="down">Worse</strong> than yesterday\'s price, <strong class="up">better</strong> than last week\'s.',
+  );
+  assert.equal(day('missed'), '<strong class="down">Missed.</strong> No forecast was published before 10 AM the day before.');
+  assert.equal(day('waiting'), '<strong>Waiting.</strong> It said $24.10 on average. The real prices are due by about 1:30 PM on December 31.');
+  assert.equal(day('pending'), '<strong>Pending.</strong> It said $24.10 on average. ERCOT is late with the real prices, so its grade has to wait.');
 });
 
 // --- Every sentence, against every number the site has ---
@@ -389,6 +457,84 @@ test('what the page says about the record is true', { skip: missingData }, () =>
   assert.equal(zoneHours.reduce((total, hours) => total + hours), all.hours);
   assert.match(describeTest(graded), /replays, not live forecasts/);
   assert.equal(describeLive(live) === '', live.days.length === 0);
+});
+
+// This starts from the real prices and the forecasts, and looks both simple guesses up itself.
+test('recounting the 12-month test gives every number on the page', { skip: missingData }, () => {
+  const { test: shown } = load('bot.json');
+  const months = readdirSync(DATA).filter((name) => /^\d{4}-\d{2}\.json$/.test(name) && name >= '2025-12').map(load);
+  const hourOf = (code) => code.slice(0, 13);
+  const real = {}; // by zone, and then by the hour on the clock. In fall 1 AM comes twice, and a look back uses the first.
+  for (const month of months) {
+    for (const [zone, prices] of Object.entries(month.real)) {
+      real[zone] ??= new Map();
+      month.hours.forEach((code, i) => real[zone].has(hourOf(code)) || real[zone].set(hourOf(code), prices[i]));
+    }
+  }
+
+  const rows = [];
+  for (const name of files) {
+    const [month, prices] = [load(name), load(name.replace('bot-', ''))];
+    month.hours.forEach((code, i) => {
+      const day = code.slice(0, 10);
+      if (day < shown.first || day > shown.last) return;
+      const at = prices.hours.indexOf(code);
+      for (const [zone, { forecast }] of Object.entries(month.zones)) {
+        const price = prices.real[zone][at];
+        const back = (days) => real[zone].get(`${addDays(day, -days)}${code.slice(10, 13)}`);
+        const said = [forecast[i], back(1), back(7)];
+        if ([price, ...said].some((one) => one === null || one === undefined)) continue;
+        const [bot, yesterday, last_week] = said.map((one) => Math.abs(one - price));
+        rows.push({ day, zone, code, price, forecast: forecast[i], bot, yesterday, last_week });
+      }
+    });
+  }
+
+  const GUESSES = ['bot', 'yesterday', 'last_week'];
+  const total = (list) => list.reduce((sum, one) => sum + one, 0);
+  const average = (list) => Object.fromEntries(GUESSES.map((guess) => [guess, total(list.map((row) => row[guess])) / list.length]));
+  const near = (counted, claimed, room, what) => assert.ok(Math.abs(counted - claimed) <= room, `${what}: counted ${counted}, but the page says ${claimed}`);
+  const same = (list, claimed, what) => {
+    assert.equal(list.length, claimed.hours, what);
+    for (const [guess, miss] of Object.entries(average(list))) near(miss, claimed[guess], 0.0051, `${what}, ${guess}`);
+  };
+
+  same(rows, shown.scores.all, 'all hours');
+  near(total(rows.map(({ price }) => price)) / rows.length, shown.average_price, 0.0051, 'the average price');
+  const byZone = Object.groupBy(rows, ({ zone }) => zone);
+  assert.deepEqual(Object.keys(byZone).toSorted(), Object.keys(shown.zones).toSorted());
+  for (const [zone, list] of Object.entries(byZone)) same(list, shown.zones[zone], zone);
+
+  // Calm and extreme days
+  const zoneDays = Object.values(Object.groupBy(rows, ({ day, zone }) => `${day} ${zone}`));
+  const [extreme, calm] = [true, false].map((wanted) => zoneDays.filter((list) => list.some(({ price }) => price > shown.spike.mark) === wanted));
+  assert.deepEqual([extreme.length, calm.length], [shown.extreme.zone_days, shown.calm.zone_days]);
+  same(extreme.flat(), shown.extreme, 'extreme days');
+  same(calm.flat(), shown.calm, 'calm days');
+
+  // Days won and lost, the storm, and the middle day
+  const days = Object.entries(Object.groupBy(rows, ({ day }) => day)).map(([day, list]) => ({ day, list, ...average(list) }));
+  assert.equal(days.length, shown.won.days);
+  for (const guess of ['yesterday', 'last_week']) {
+    assert.equal(days.filter((day) => day.bot < day[guess]).length, shown.won[guess], guess);
+    assert.equal(days.filter((day) => day.bot === day[guess]).length, 0); // so every other day was a loss
+  }
+  const { first, last, share } = shown.storm;
+  const inStorm = rows.filter(({ day }) => first <= day && day <= last);
+  near(total(inStorm.map(({ bot }) => bot)) / total(rows.map(({ bot }) => bot)), share, 0.001, 'the share of the storm');
+  const sorted = days.map(({ bot }) => bot).toSorted((a, b) => a - b);
+  near(sorted[(days.length - 1) / 2], shown.middle_day_miss, 0.0051, 'the middle day');
+
+  // The worst days, worst first
+  const worst = days.toSorted((a, b) => b.bot - a.bot).slice(0, shown.worst.length);
+  assert.equal(worst.length, 10);
+  worst.forEach((day, i) => {
+    const { hour, zone, forecast, real: price, day_miss: bot, yesterday, last_week } = shown.worst[i];
+    assert.equal(day.day, hour.slice(0, 10));
+    for (const [guess, miss] of Object.entries({ bot, yesterday, last_week })) near(day[guess], miss, 0.0051, `${day.day}, ${guess}`);
+    const furthest = day.list.reduce((most, row) => (row.bot > most.bot ? row : most));
+    assert.deepEqual([furthest.code, furthest.zone, furthest.forecast, furthest.price], [hour, zone, forecast, price]);
+  });
 });
 
 test('the page counts the prices that landed inside, and gets the shares it claims', { skip: missingData }, () => {
@@ -546,8 +692,8 @@ test('the battery says how far ahead or behind Polaris is', () => {
   const made = { perfect: 40000, bot: 30000, yesterday: 20000, last_week: 25000, typical: 24000 };
   assert.equal(
     describeBattery({ made }),
-    "Going by Polaris, it would have made $30,000 in a year, in the average zone. That's 75% of what a perfect " +
-      'forecast could make, and $5,000 more than the best simple guess.',
+    'In the simulation, a year of going by Polaris comes to $30,000 before costs, in the average zone. ' +
+      "That's 75% of what a perfect forecast comes to, and $5,000 more than the best simple guess.",
   );
   assert.match(describeBattery({ made: { ...made, typical: 31000 } }), /\$1,000 less than the best simple guess/);
   assert.match(describeBatteryRules({ days: 362, hours: 2, kept: 0.85 }), /holds 2 hours of power and loses 15% on the way/);

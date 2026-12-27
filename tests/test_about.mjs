@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { describeMatches, describeRealTime } from '../site/about/words.js';
+import { describeExtremes, describeMatches, describeRealTime } from '../site/about/words.js';
 
 const FOLDER = new URL('../site/data/', import.meta.url);
 const missingData = !existsSync(new URL('matches.json', FOLDER)) && 'needs the exported site data';
@@ -16,6 +16,14 @@ test('the words name the best match and the worst one', () => {
   assert.equal(
     describeMatches(zones, matches),
     'The brightest joins Austin Energy and LCRA: in the year up to December 24, 2026, their prices were within $1 of each other in 76% of hours. The faintest joins LCRA and West, at 17%.',
+  );
+});
+
+test('the words own up to how far off Polaris is when prices jump', () => {
+  assert.equal(
+    describeExtremes({ calm: { bot: 5.5 }, extreme: { bot: 48.25 }, spike: { mark: 100 } }),
+    "Polaris misses most when it matters most. In the 12-month test it was off by $48.25 on average when some hour of a zone's day " +
+      'cost more than $100, against $5.50 on all other days.',
   );
 });
 

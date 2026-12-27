@@ -1,8 +1,9 @@
-// The home page: what this is, how the bot does, and the ways in. Behind the words,
-// Texas hangs in space as a constellation of its 8 zones at this hour's real prices.
+// The home page: what the bot says about tomorrow, how it does, and the ways in. Behind the
+// words, Texas hangs in space as a constellation of its 8 zones at this hour's real prices.
 
-import { loadBot } from '../js/data.js';
+import { isOldCopy, keepTogether, loadBot } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
+import { compare, readRecord, verdictHtml } from '../js/live.js';
 import { loadNow } from '../js/now.js';
 import { formatPrice, keepWhole } from '../js/scale.js';
 import { dimSky, showSky, stage } from '../sky/sky.js';
@@ -10,7 +11,7 @@ import { openTexas } from '../texas/texas.js';
 import { playOpening } from './opening.js';
 import { PAGE } from './page.js';
 import { showSteps } from './steps.js';
-import { describeScore, describeSky } from './words.js';
+import { describeLatest, describeLiveSoFar, describeSky, describeTomorrow } from './words.js';
 
 const MENU_HEIGHT = 52; // pixels, the site's menu at the top
 
@@ -35,26 +36,51 @@ export async function mount(root) {
   }, { signal });
 
   // Each part stands on its own: if one can't load, the others still show, and the
-  // line under the numbers says what went wrong.
+  // line under the buttons says what went wrong.
   const attempt = (part) => part.catch((error) => {
     if (signal.aborted) return;
     console.error(error);
-    find('.tested').textContent = `Part of this page didn't load. ${error.message}`;
+    find('.updated').textContent = `Part of this page didn't load. ${error.message}`;
   });
+  // "Tomorrow" is another day after midnight, and after 10 AM a forecast can't come anymore.
+  window.addEventListener('newhour', () => attempt(showFacts(find)), { signal });
   await Promise.all([
-    attempt(showScore(find)),
+    attempt(showFacts(find)),
     attempt(showTexas(root, signal)),
     attempt(showSteps(find('.how'), signal)),
   ]);
 }
 
-async function showScore(find) {
-  const { test } = await loadBot();
-  const { bot, last_week: simpleGuess } = test.scores.all;
-  find('.bot-miss').textContent = formatPrice(bot);
-  find('.guess-miss').textContent = formatPrice(simpleGuess);
-  find('.average-price').textContent = formatPrice(test.average_price); // says how big those misses are
-  find('.tested').textContent = describeScore(test);
+// Tomorrow's forecast, the latest graded day, and the 12-month test next to the live record.
+async function showFacts(find) {
+  const { updated, test, live } = await loadBot();
+  const record = readRecord({ updated, live }, { isOld: isOldCopy('bot') });
+
+  const { title, numbers, note } = describeTomorrow(record, live.newest);
+  find('.tomorrow .title').textContent = title;
+  find('.tomorrow .note').textContent = keepTogether(note);
+  find('.figures').replaceChildren(...numbers.map(([number, name]) => {
+    const figure = document.createElement('div');
+    figure.innerHTML = `<dt>${keepTogether(name)}</dt><dd>${number}</dd>`;
+    return figure;
+  }));
+
+  const latest = describeLatest(record);
+  find('.latest .which').textContent = latest.title;
+  showMisses(find('.latest'), latest.scores);
+  showMisses(find('.replayed'), test.scores.all);
+  find('.so-far').textContent = describeLiveSoFar(record.log);
+
+  find('.updated').textContent = keepTogether(record.update.words);
+  find('.updated').classList.toggle('late', record.update.late);
+}
+
+function showMisses(body, scores) {
+  body.querySelector('.verdict').innerHTML = scores ? verdictHtml(compare(scores)) : '';
+  const { bot, yesterday, last_week: lastWeek } = scores ?? {};
+  [bot, yesterday, lastWeek].forEach((miss, i) => {
+    body.querySelectorAll('td')[i].textContent = miss === undefined ? '' : formatPrice(miss);
+  });
 }
 
 async function showTexas(root, signal) {
@@ -87,7 +113,7 @@ async function showTexas(root, signal) {
     view.setInsets({
       top: MENU_HEIGHT,
       right: 0,
-      bottom: beside ? 0 : window.innerHeight - words.offsetTop + 8,
+      bottom: beside ? 0 : window.innerHeight - (hero.offsetTop + words.offsetTop) + 8,
       left: beside ? words.offsetLeft + words.offsetWidth - 24 : 0,
     });
   }

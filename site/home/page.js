@@ -2,27 +2,43 @@
 
 import { STAR } from '../js/polaris.js';
 
-// &#8288; is an invisible joiner. It stops the line from breaking at the hyphen.
-const OUT_PREDICT = 'out&#8288;-&#8288;predict';
-
 export const PAGE = /* html */ `
   <section class="hero">
     <div class="words">
-      <h1>Can you ${OUT_PREDICT} the Texas power grid?</h1>
+      <h1>Tomorrow's Texas power prices, today</h1>
       <p class="lede">
-        Electricity in Texas gets a new price every hour. A bot predicts tomorrow's prices. See how it
-        does, then trade a real day yourself.
+        Polaris is a bot that predicts what electricity will cost in Texas for every hour of tomorrow,
+        before an auction sets the real prices.
       </p>
-      <dl class="figures">
-        <div><dt>${STAR}The bot's average miss</dt><dd class="bot-miss">&nbsp;</dd></div>
-        <div><dt>A simple guess's average miss</dt><dd class="guess-miss">&nbsp;</dd></div>
-        <div><dt>The average price</dt><dd class="average-price">&nbsp;</dd></div>
-      </dl>
-      <p class="tested small">&nbsp;</p>
+      <div class="tomorrow">
+        <p class="title small">&nbsp;</p>
+        <dl class="figures"><div><dt>&nbsp;</dt><dd>&nbsp;</dd></div></dl>
+        <p class="note small">&nbsp;</p>
+      </div>
+      <table class="tested">
+        <caption class="small">How far off on average, in $ per megawatt-hour</caption>
+        <thead>
+          <tr>
+            <th scope="col">${STAR}Polaris</th>
+            <th scope="col">Yesterday's price <span>same hour, a day earlier</span></th>
+            <th scope="col">Last week's price <span>same hour, a week earlier</span></th>
+          </tr>
+        </thead>
+        <tbody class="latest">
+          <tr><th scope="rowgroup" colspan="3"><span class="which">&nbsp;</span> <span class="verdict"></span></th></tr>
+          <tr><td>&nbsp;</td><td></td><td></td></tr>
+        </tbody>
+        <tbody class="replayed">
+          <tr><th scope="rowgroup" colspan="3"><span class="which">12-month test, a replay of past days</span> <span class="verdict"></span></th></tr>
+          <tr><td>&nbsp;</td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="so-far">&nbsp;</p>
       <div class="ways">
-        <a class="action" href="#/play/desk">Trade a day</a>
-        <a class="quiet" href="#/bot">Meet the bot</a>
+        <a class="action" href="#/bot">See the track record</a>
+        <a class="quiet" href="#/play/desk">Trade a past day</a>
         <button class="quiet new-here" type="button">New here?</button>
+        <p class="updated small">&nbsp;</p>
       </div>
     </div>
     <p class="caption small"></p>
@@ -65,7 +81,7 @@ export const PAGE = /* html */ `
       </li>
       <li>
         <h3>Bot</h3>
-        <p>Put Polaris's forecast next to the real price for any day, and see its worst misses.</p>
+        <p>See how Polaris was tested, its live record, its worst days, and every forecast next to the real price.</p>
         <a href="#/bot">Meet the bot</a>
       </li>
       <li>

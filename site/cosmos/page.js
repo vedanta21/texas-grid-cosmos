@@ -1,5 +1,7 @@
 // The map section's HTML.
 
+import { WEATHER_CREDIT } from '../js/weather.js';
+
 export const PAGE = /* html */ `
   <h1 class="spoken">Power prices across Texas, hour by hour</h1>
   <div class="surface" tabindex="0" role="application" aria-label="Map of Texas. Arrow keys move it, plus and minus zoom."></div>
@@ -18,7 +20,7 @@ export const PAGE = /* html */ `
       <div class="chart"></div>
       <div class="chart-tip" hidden></div>
     </div>
-    <p class="weather"></p>
+    <p class="weather"><span></span> ${WEATHER_CREDIT}</p>
     <p class="note"></p>
     <details>
       <summary>Show the numbers</summary>
@@ -69,7 +71,7 @@ export const PAGE = /* html */ `
       <p>An arc joins two zones whose prices are $100 or more apart, brighter at the expensive end. Point at a star to see all of its gaps. It's a price gap, not a power line.</p></div>
 
     <div class="weather-key"><svg viewBox="0 0 64 26" aria-hidden="true"><path d="M4 7h40M14 14h46M2 21h34"/></svg>
-      <p>By day, sunshine lights up the county lines. Fine streaks drift with the wind. Both are the forecast Polaris got two days ahead, so they can be wrong.</p></div>
+      <p>By day, sunshine lights up the county lines. Fine streaks drift with the wind. Both are the forecast Polaris got two days ahead, so they can be wrong.<br>${WEATHER_CREDIT}</p></div>
 
     <p class="for-mouse">Drag to move. Scroll to zoom. Right-drag to turn.</p>
     <p class="for-touch">Drag to move. Pinch to zoom. Slide two fingers to turn.</p>

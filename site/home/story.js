@@ -1,18 +1,22 @@
 // The true story behind the three small charts on Home: a day's prices, the forecast for the
 // next day, and what happened.
 
-import { addDays, dayOf, loadForecasts, loadIndex, loadMonth, monthOf } from '../js/data.js';
+import { addDays, dayOf, loadBot, loadForecasts, loadIndex, loadMonth, monthOf } from '../js/data.js';
 
 const ZONE = 'LZ_HOUSTON';
 const DAYS_TO_TRY = 10;
 
-// The newest day with a forecast and a real price for every hour, and the day before it.
-// It isn't always the last one. Three times in the week after the clocks spring forward,
+// The newest graded day of the live record, however long ago it was, and the day before it. If
+// that can't tell a whole story, it's the newest day with a forecast and a real price for every
+// hour. That isn't always the last one. Three times in the week after the clocks spring forward,
 // Polaris can't forecast 2 AM, because it looks that hour up on the day that skipped it.
 export async function loadStory() {
-  const { lastHour } = await loadIndex();
-  for (let back = 0; back < DAYS_TO_TRY; back++) {
-    const story = await tellStory(addDays(dayOf(lastHour), -back));
+  const [{ lastHour }, { live }] = await Promise.all([loadIndex(), loadBot()]);
+  const newest = dayOf(lastHour);
+  const graded = live.log.findLast(({ day, status }) => status === 'graded' && day <= newest);
+  const lately = Array.from({ length: DAYS_TO_TRY }, (_, back) => addDays(newest, -back));
+  for (const day of graded ? [graded.day, ...lately] : lately) {
+    const story = await tellStory(day);
     if (story) return story;
   }
   throw new Error(`None of the last ${DAYS_TO_TRY} days has a forecast for every hour.`);

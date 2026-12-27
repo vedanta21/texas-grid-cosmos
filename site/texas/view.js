@@ -101,9 +101,10 @@ export function createView() {
   let changed = true;
   let fresh = true; // the first look doesn't need to glide
 
+  // On a phone, Home's words leave Texas less room than the map ever has.
   const free = () => ({
     width: Math.max(200, size.width - insets.left - insets.right),
-    height: Math.max(160, size.height - insets.top - insets.bottom),
+    height: Math.max(rocking ? 80 : 160, size.height - insets.top - insets.bottom),
   });
 
   // How far back to stand so all of Texas fits in the free part of the screen.

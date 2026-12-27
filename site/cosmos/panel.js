@@ -1,7 +1,7 @@
 // The panel for the star you picked: its price, Polaris's forecast, last week's price,
 // and a chart of the whole day.
 
-import { clockHour, dayOf, formatClock, formatDay, formatHour, monthOf } from '../js/data.js';
+import { clockHour, dayOf, formatClock, formatDay, formatHour, loadBot, monthOf } from '../js/data.js';
 import { watchSize } from '../js/leaving.js';
 import { STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
@@ -24,6 +24,7 @@ export function createPanel(panel, { onClose, onPickHour, loadForecasts, weather
   const tip = find('.chart-tip');
   let now = null; // what's on show: { zone, month, at }
   let bot = null; // Polaris's file for this month, or null if it has none
+  let missed = []; // the days of the live record that never got a forecast
   let day = null; // the day the chart was drawn for
   let drawing = null;
 
@@ -70,10 +71,12 @@ export function createPanel(panel, { onClose, onPickHour, loadForecasts, weather
 
   async function addForecasts(month) {
     bot = null;
-    const file = await loadForecasts(monthOf(month.hours[0])).catch(() => null); // the real prices still show
-    if (signal.aborted || now?.month !== month || !file) return;
-    bot = file;
-    draw();
+    const loading = Promise.all([loadForecasts(monthOf(month.hours[0])), loadBot()]);
+    const [file, about] = await loading.catch(() => []); // the real prices still show
+    if (signal.aborted || now?.month !== month || !about) return;
+    [bot, missed] = [file, about.live.missed];
+    if (bot) draw();
+    else describe();
   }
 
   // What this hour's numbers are, and where the forecast came from.
@@ -86,13 +89,12 @@ export function createPanel(panel, { onClose, onPickHour, loadForecasts, weather
       readings[i].parentElement.hidden = series.key === 'forecast' && price === null;
     });
     const made = bot?.days[dayOf(code)];
-    const origin = !made
-      ? ''
-      : made.mode === 'live'
-        ? ' Polaris wrote this forecast down before the auction closed.'
-        : " Polaris's forecast is a replay: made later, using only what was known by 10 AM the day before.";
+    let origin = '';
+    if (missed.includes(dayOf(code))) origin = ' Polaris missed this day: no forecast was published before 10 AM the day before.';
+    else if (made?.mode === 'live') origin = ' Polaris wrote this forecast down before the auction closed.';
+    else if (made) origin = " Polaris's forecast is a replay: made later, using only what was known by 10 AM the day before.";
     const lastWeek = month.guess[zone.id][at] === null ? "There's no price from the same hour, 7 days earlier." : LAST_WEEK_NOTE;
-    find('.weather').textContent = weatherFor(zone, code);
+    find('.weather span').textContent = weatherFor(zone, code);
     find('.note').textContent = `Prices are in $/MWh. ${lastWeek}${origin}`;
   }
 

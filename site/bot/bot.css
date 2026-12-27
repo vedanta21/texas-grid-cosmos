@@ -40,7 +40,7 @@
   opacity: 0.4;
 }
 
-.bot .no-day :is(.mode, .reading, .day-chart, .spike, .gaps, .why) {
+.bot .no-day :is(.reading, .on-show .day-chart, .spike, .gaps, .why) {
   display: none;
 }
 
@@ -50,8 +50,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 3rem;
-  margin-top: 1rem;
+  margin-top: 4rem;
   scroll-margin-top: 4rem; /* stay clear of the menu */
+}
+
+.bot .on-show > h2 {
+  margin-bottom: 0.75rem;
 }
 
 .bot .on-show > * {
@@ -63,6 +67,12 @@
   flex-wrap: wrap;
   align-items: end;
   gap: 0.75rem 2rem;
+}
+
+/* The Play tab's menu is called choices too, and it's centered. */
+.bot .choices {
+  margin: 0;
+  padding: 0;
 }
 
 .bot .choices .field:first-child {
@@ -306,12 +316,13 @@
   border-top: 1px solid var(--hairline);
 }
 
-.bot .why {
+.bot :is(.why, .record) {
   margin-top: 1.25rem;
 }
 
-.bot .which h2 {
+.bot .which h3 {
   margin-bottom: 0.15rem;
+  font-size: 1.25rem;
 }
 
 .bot .split h2 {
@@ -490,6 +501,7 @@
   position: absolute;
   top: calc(50% - 0.75rem);
   left: calc(var(--to) + 1rem);
+  white-space: nowrap;
 }
 
 /* The gap between West Texas and Houston has a smaller copy of the day's chart. */
@@ -516,34 +528,101 @@
   text-align: right;
 }
 
-/* The worst misses: the star is what it said, and the dot is what happened. */
+/* Polaris and both simple guesses side by side: by zone, by worst day, and by live day */
 
-.bot .worst button {
-  display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
-  gap: 0 1.5rem;
-  width: 100%;
-  padding: 0.85rem 0;
-  border: 0;
-  border-bottom: 1px solid var(--hairline);
-  background: none;
+.bot .side-by-side {
+  align-self: start;
+  font-size: 1rem;
+}
+
+.bot .side-by-side :is(th, td) {
+  padding: 0.55rem 1rem 0.45rem 0;
+}
+
+.bot .side-by-side :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.bot .side-by-side thead th {
+  vertical-align: bottom;
+}
+
+.bot .side-by-side thead span {
+  white-space: nowrap;
+}
+
+.bot .side-by-side button {
+  text-align: left;
+}
+
+.bot .side-by-side td {
+  width: 8.25rem; /* room for "Yesterday's price" on one line */
+}
+
+/* A date stays on one line, except on the narrowest phones. */
+@media (min-width: 375px) {
+  .bot .side-by-side .day {
+    white-space: nowrap;
+  }
+}
+
+.bot .side-by-side td:nth-child(2) {
+  color: var(--starlight);
+}
+
+/* A row with a note under it: only the note has the line below. */
+.bot .side-by-side tr:has(+ .note) > * {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.bot .side-by-side .note td {
+  width: auto;
+  padding-top: 0;
   color: var(--text);
   text-align: left;
 }
 
-.bot .worst strong {
-  text-decoration: underline var(--muted) 1px;
-  text-underline-offset: 0.35em;
-  transition: text-decoration-color var(--quick);
+/* The live record has a frame of its own, so nobody takes it for part of the test. */
+
+.bot .live {
+  margin-top: 4rem;
+  padding: 1.5rem var(--frame) 1.25rem;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  background: rgb(3 3 5 / 0.6);
+  --frame: clamp(1rem, 2.6vw, 2rem);
 }
 
-.bot .worst button:hover strong {
-  text-decoration-color: currentcolor;
+.bot .live h2 {
+  font-size: 1.5rem;
 }
 
-.bot .told {
-  grid-column: 1 / -1;
+.bot .live .split {
+  margin-top: 0.5rem;
+  padding-top: 0;
+  border-top: 0;
 }
+
+.bot .counts {
+  gap: 0.75rem 2rem;
+  margin: 1.25rem 0 1rem;
+}
+
+.bot .live .days {
+  margin-top: 1.75rem;
+}
+
+.bot .live :is(.history, .updated) {
+  max-width: 44rem;
+  margin-top: 1rem;
+}
+
+.bot .late {
+  color: var(--starlight);
+}
+
+/* A star for what Polaris said, a dot for what happened, and a line for the gap between them */
 
 .bot .apart {
   position: relative;
@@ -683,15 +762,27 @@
     grid-area: 2 / 1 / 3 / 3;
   }
 
-  .bot .worst button {
-    grid-template-columns: 9rem minmax(0, 1fr);
-    gap: 0 0.75rem;
+  .bot .side-by-side :is(th, td) {
+    padding-right: 0.6rem;
+  }
+
+  .bot .side-by-side td {
+    width: auto;
   }
 }
 
 @media (max-width: 359px) {
   .bot .choices {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Here the longest zone names need the room, so "Last week's" may break. */
+  .bot .side-by-side :is(th, td) {
+    padding-right: 0.5rem;
+  }
+
+  .bot .side-by-side thead span {
+    white-space: normal;
   }
 }
 

@@ -17,6 +17,14 @@ export function describeMatches(zones, { within, last, lines }) {
   );
 }
 
+// Polaris's average miss when prices jumped, next to every other day of the test.
+export function describeExtremes({ calm, extreme, spike }) {
+  return (
+    `Polaris misses most when it matters most. In the 12-month test it was off by ${formatPrice(extreme.bot)} on average when some hour of ` +
+    `a zone's day cost more than ${formatPrice(spike.mark, true)}, against ${formatPrice(calm.bot)} on all other days.`
+  );
+}
+
 // How far the auction's prices and Polaris's forecasts were from the real-time ones.
 export function describeRealTime({ first, last, misses, widest }) {
   return (

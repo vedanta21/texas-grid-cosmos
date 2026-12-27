@@ -5,7 +5,7 @@ import { dayOf, formatDay, loadBot, loadIndex, loadMatches } from '../js/data.js
 import { loadNow } from '../js/now.js';
 import { STAR } from '../js/polaris.js';
 import { formatPrice, GAP_AT_REST, keepWhole, STORM_PRICE, TYPICAL_PRICE } from '../js/scale.js';
-import { describeMatches, describeRealTime } from './words.js';
+import { describeExtremes, describeMatches, describeRealTime } from './words.js';
 
 const PAGE = /* html */ `
   <h1>About this site</h1>
@@ -65,11 +65,16 @@ const PAGE = /* html */ `
       </p>
       <p>
         A replay is made later, under that same rule. A live forecast is written down before 10&nbsp;AM and
-        never changed. The two are always labeled, and their scores are kept apart.
+        never changed. A day without one by then is missed, and it's never filled in later. The two are always
+        labeled, and their scores are kept apart.
       </p>
       <p>
         To check its record, <a href="data/polaris.csv" download="polaris-forecasts.csv">download every forecast next to
         its real price</a>.
+        <span class="on-github" hidden>
+          On GitHub, there's <a class="code">the code behind all of this</a> and
+          <a class="history">every change to the live record</a>.
+        </span>
       </p>
     </div>
   </section>
@@ -171,14 +176,15 @@ export async function mount(root) {
 
   await Promise.all([
     attempt(showSkyWords()),
-    attempt(loadBot().then(({ test }) => {
-      const { normal, expensive } = test.scores;
+    attempt(loadBot().then(({ test, repo }) => {
       const line = root.querySelector('.misses');
-      line.textContent =
-        `Polaris misses most when it matters most: by ${formatPrice(expensive.bot)} on average in the most ` +
-        `expensive 5% of hours, against ${formatPrice(normal.bot)} in the rest.`;
+      line.textContent = describeExtremes(test);
       line.hidden = false;
       root.querySelector('.real-time').textContent = describeRealTime(test.real_time);
+      if (!repo) return; // files made on somebody's own computer have no GitHub page
+      root.querySelector('.code').href = repo;
+      root.querySelector('.history').href = `${repo}/commits/main/live_log.csv`;
+      root.querySelector('.on-github').hidden = false;
     })),
     attempt(Promise.all([loadIndex(), loadMatches()]).then(([{ zones }, matches]) => {
       root.querySelector('.matches').textContent = describeMatches(zones, matches);

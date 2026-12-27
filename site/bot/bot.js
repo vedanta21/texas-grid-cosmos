@@ -1,21 +1,24 @@
-// The Bot section: meet Polaris, and see how close its forecasts come.
+// The Bot section: how Polaris did, first in a test and then live, and a closer look at any day.
 //
 // Python made every number here. This page only lines them up, draws them and puts
 // them into words.
 
 import {
-  addDays, capitalize, clockHour, dayOf, formatClock, formatDay, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth, monthOf,
-  orElse,
+  addDays, capitalize, clockHour, dayOf, formatClock, formatDay, isOldCopy, keepTogether, loadBot, loadForecasts, loadIndex, loadMonth,
+  monthOf, nameHour, orElse,
 } from '../js/data.js';
+import { compare, readRecord, verdictHtml } from '../js/live.js';
 import { POLARIS, STAR } from '../js/polaris.js';
 import { cssColor, formatPrice } from '../js/scale.js';
+import { WEATHER_CREDIT } from '../js/weather.js';
 import { createDayChart } from './chart.js';
 import { averageMisses, dayThatSkipped, readDay } from './day.js';
 import {
-  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeDownload, describeGapAverages,
-  describeGapHour, describeGapRecord, describeGaps, describeInside, describeLive, describeMiss, describeMode, describeRange, describeRangeMonths,
-  describeRanges, describeScore, describeSpike, describeSpikes, describeTest, describeWait, describeWorst, explainHour, nameHour,
-  signed,
+  describeBattery, describeBatteryRules, describeBatteryZones, describeBrier, describeDay, describeDownload, describeEntry,
+  describeGapAverages, describeGapHour, describeGapRecord, describeGaps, describeInside, describeLive, describeLosses, describeMiss,
+  describeMode, describeRange, describeRangeMonths, describeRanges, describeScore, describeSpike, describeSpikes, describeSplit,
+  describeTest, describeWait, describeWorst, describeWorstDays, describeZones, explainHour, listCounts, LIVE_LASTS, LIVE_MEANS,
+  NO_PEEKING, signed, TEST_LIMIT,
 } from './words.js';
 
 const PAGE = /* html */ `
@@ -25,7 +28,72 @@ const PAGE = /* html */ `
   </div>
 
   <div class="loaded" hidden>
+    <section class="record split">
+      <div>
+        <h2>The 12-month test, a replay</h2>
+        <p>
+          A replay is made later, using only what was known by 10 AM the day before. This is how far off Polaris was on
+          average, next to two simple guesses: yesterday's price, which is the same hour's price one day earlier, and last
+          week's price, from one week earlier.
+        </p>
+        <p class="graded"></p>
+        <p class="download">
+          Check it yourself: <a href="data/polaris.csv" download="polaris-forecasts.csv">download every forecast next to its
+          real price</a>. <span></span>
+        </p>
+      </div>
+      <div class="scores"></div>
+    </section>
+
+    <section class="losses split">
+      <div>
+        <h2>Its losses</h2>
+      </div>
+      <div class="scores"></div>
+    </section>
+
+    <section class="how split">
+      <h2>How the test avoids the future</h2>
+      <div>
+        <p>${NO_PEEKING}</p>
+        <p class="small">${TEST_LIMIT}</p>
+      </div>
+    </section>
+
+    <section class="zones split">
+      <div>
+        <h2>Results by zone</h2>
+        <p></p>
+      </div>
+    </section>
+
+    <section class="worst split">
+      <div>
+        <h2>Its 10 worst days</h2>
+        <p></p>
+        <p>Choose a day to see it hour by hour.</p>
+      </div>
+    </section>
+
+    <section class="live">
+      <h2>The live record</h2>
+      <div class="split">
+        <div>
+          <p>${LIVE_MEANS}</p>
+          <dl class="counts figures"></dl>
+          <p class="so-far"></p>
+        </div>
+        <div class="scores"></div>
+      </div>
+      <div class="days"></div>
+      <p class="history" hidden>
+        <a>See every change to the record on GitHub</a>. ${LIVE_LASTS} <span></span>
+      </p>
+      <p class="updated small"></p>
+    </section>
+
     <section class="on-show">
+      <h2>Look up any day</h2>
       <div class="choices">
         <label class="field"><span>Zone</span><select name="zone"></select></label>
         <label class="field"><span>Day</span><input name="day" type="date" required></label>
@@ -36,7 +104,7 @@ const PAGE = /* html */ `
         </div>
       </div>
       <div class="which">
-        <h2></h2>
+        <h3></h3>
         <p class="mode small"><strong></strong> <span></span></p>
       </div>
       <dl class="reading figures">
@@ -61,6 +129,7 @@ const PAGE = /* html */ `
         <h2>Why it said that</h2>
         <p class="reason"></p>
         <p class="small">Typical means the usual price at that hour over the past two years, with recent months counting more.</p>
+        <p class="small">${WEATHER_CREDIT}</p>
         <details>
           <summary>Show the day's numbers</summary>
           <div class="numbers">
@@ -74,22 +143,6 @@ const PAGE = /* html */ `
       <ol class="steps"></ol>
     </section>
 
-    <section class="record split">
-      <div>
-        <h2>Its record</h2>
-        <p>
-          How far off was it on average? Here it is next to two simple guesses: the same hour's price one day earlier,
-          and one week earlier.
-        </p>
-        <p class="graded"></p>
-        <p class="download">
-          Check it yourself: <a href="data/polaris.csv" download="polaris-forecasts.csv">download every forecast next to its
-          real price</a>. <span></span>
-        </p>
-      </div>
-      <div class="scores"></div>
-    </section>
-
     <section class="sure split">
       <div>
         <h2>How sure it is</h2>
@@ -97,6 +150,7 @@ const PAGE = /* html */ `
           Polaris shades a likely range around each forecast. It goes by how far off it was over the last two weeks, at
           that hour and the hours on either side. The real price should land inside it 8 times out of 10.
         </p>
+        <p class="small">Expensive hours are the top 5% in each zone. Normal hours are the other 95%.</p>
       </div>
       <div class="scores"></div>
     </section>
@@ -111,10 +165,11 @@ const PAGE = /* html */ `
 
     <section class="worth split">
       <div>
-        <h2>What it's worth</h2>
+        <h2>How useful it is</h2>
         <p>
-          A battery makes money by buying power in cheap hours and selling it in expensive ones. The better it knows
-          which hours those will be, the more it makes.
+          This is a simulation. Nobody traded on these forecasts. A pretend battery stores power in the hours that a forecast
+          says will be cheap, and sells it in the ones it says will be expensive. The better the forecast, the more dollars it
+          ends up with, so they measure how useful each forecast is.
         </p>
         <p class="rules small"></p>
       </div>
@@ -142,17 +197,6 @@ const PAGE = /* html */ `
       </div>
     </section>
 
-    <section class="worst split">
-      <div>
-        <h2>Its worst misses</h2>
-        <p>
-          The five days it was furthest off on average, with the worst hour in each. The star is its forecast, and the dot
-          is the real price. Choose a day to see it in the chart.
-        </p>
-      </div>
-      <ol></ol>
-    </section>
-
     <section class="how split">
       <h2>How it works</h2>
       <div>
@@ -175,6 +219,8 @@ const PAGE = /* html */ `
 `;
 
 const DATE = { month: 'long', day: 'numeric', year: 'numeric' };
+// A date for a table on a phone. On the narrowest ones it breaks, but only before the year.
+const shortDay = (day) => formatDay(day, { month: 'short', day: 'numeric', year: 'numeric' }).replace(' ', '\u00a0');
 
 // The steps from the typical price to the forecast, in the order the files use.
 const STEP_NAMES = {
@@ -208,9 +254,46 @@ export async function mount(root) {
   const on = (target, event, action) => target.addEventListener(event, action, { signal });
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const [index, bot] = await Promise.all([loadIndex(), loadBot()]);
-  place.day ??= await orElse(findLatestGradedDay(), bot.last); // one missing month shouldn't close the whole tab
+  let [index, bot] = await Promise.all([loadIndex(), loadBot()]);
   if (signal.aborted) return; // you left while the files were loading
+  let record = readRecord(bot, { isOld: isOldCopy('bot') });
+  const nameOf = (id) => index.zones.find((zone) => zone.id === id).name;
+
+  // --- The evidence, which doesn't need the day files ---
+
+  showTest(find('.record'), bot);
+  showLosses(find('.losses'), bot.test);
+  showZones(find('.zones'), bot.test.zones, index.zones);
+  showWorst(find('.worst'), bot.test.worst, nameOf);
+  showLive(find('.live'), bot, record);
+  showRanges(find('.sure'), bot.test.range);
+  showSpikes(find('.spikes'), bot.test.spike);
+  showWorth(find('.worth'), bot.test.battery, nameOf);
+  find('.loaded').hidden = false;
+  showGap(find('.gap'), bot.test.gap, signal); // its chart measures the page, so it comes after
+
+  // One of the worst days opens in the explorer, at its worst hour.
+  find('.worst').querySelectorAll('button').forEach((button, i) => {
+    const { hour, zone } = bot.test.worst[i];
+    on(button, 'click', async () => {
+      await goTo({ zone, day: dayOf(hour), hour }, still.matches ? 0 : 600); // the points wait for you to arrive
+      if (signal.aborted) return;
+      find('.on-show').scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth' });
+      find('.explorer').focus({ preventScroll: true });
+    });
+  });
+
+  // When a new hour begins, there may be newer files.
+  on(window, 'newhour', async () => {
+    const newer = await orElse(Promise.all([loadIndex(), loadBot()]), null);
+    if (signal.aborted || !newer) return;
+    [index, bot] = newer;
+    record = readRecord(bot, { isOld: isOldCopy('bot') });
+    showLive(find('.live'), bot, record);
+    showReach();
+  });
+
+  // --- The files for one day ---
 
   // A new month can have forecasts before it has any real prices.
   async function loadDay(zone, day) {
@@ -229,13 +312,17 @@ export async function mount(root) {
 
   const zoneField = find('[name=zone]');
   const dayField = find('[name=day]');
-  const canShow = (day) => day >= bot.first && day <= bot.last;
+  const canShow = (day) => day >= bot.first && day <= lastDay();
   const chart = createDayChart(find('.day-chart'), { onPick: showHour, signal });
   const steps = createSteps(find('.steps'));
   let rows = [];
   let result = { words: '' }; // how the day went, for the sentence under the chart
   let noPrice = ''; // what to say where a real price is missing
   let latestRequest = 0;
+
+  // The last day there is something to say about. It can be a missed one, which has no forecast.
+  const lastDay = () => [bot.last, record.log.at(-1)?.day ?? bot.last].sort()[1];
+  const statusOf = (day) => record.log.find((entry) => entry.day === day)?.status; // undefined in the test
 
   // Go to another zone or day, and keep the same hour unless a new one is given. If
   // you move on before it has loaded, the older request is dropped.
@@ -246,12 +333,13 @@ export async function mount(root) {
     zoneField.value = zone;
     if (document.activeElement !== dayField) dayField.value = day; // don't interrupt someone typing
     find('.before').setAttribute('aria-disabled', day <= bot.first);
-    find('.after').setAttribute('aria-disabled', day >= bot.last);
+    find('.after').setAttribute('aria-disabled', day >= lastDay());
     find('.newest').setAttribute('aria-disabled', day === bot.last);
     find('.loaded').classList.add('loading'); // dims the last day, if this takes a moment
 
+    const missed = statusOf(day) === 'missed';
     let loaded = { rows: [] };
-    let problem = "There's no forecast or price for this day.";
+    let problem = missed ? '' : "There's no forecast or price for this day.";
     try {
       loaded = await loadDay(zone, day);
     } catch (error) {
@@ -259,10 +347,12 @@ export async function mount(root) {
     }
     if (signal.aborted || request !== latestRequest) return;
     rows = loaded.rows;
-    find('.loaded').hidden = false;
     find('.loaded').classList.remove('loading');
     find('.loaded').classList.toggle('no-day', rows.length === 0);
-    find('.which h2').textContent = formatDay(day);
+    find('.which h3').textContent = formatDay(day);
+    const mode = rows.length > 0 || missed ? describeMode(day, loaded.about, missed) : { label: '', words: '' };
+    find('.mode strong').textContent = mode.label;
+    find('.mode span').textContent = keepTogether(mode.words);
     result = { words: problem };
     if (rows.length > 0) showDay(day, loaded, wait);
     sayResult();
@@ -273,7 +363,7 @@ export async function mount(root) {
   function sayResult() {
     const typed = dayField.value;
     const outOfReach = typed >= '1000' && !canShow(typed);
-    const dates = { words: `Polaris has forecasts from ${formatDay(bot.first, DATE)} to ${formatDay(bot.last, DATE)}.` };
+    const dates = { words: `You can look up days from ${formatDay(bot.first, DATE)} to ${formatDay(lastDay(), DATE)}.` };
     const { words, verdict = '', color = '' } = outOfReach ? dates : result; // verdict is one colored word at the end
     const last = document.createElement('strong');
     last.className = color;
@@ -282,14 +372,10 @@ export async function mount(root) {
   }
 
   function showDay(day, { about, priceHours }, wait) {
-    const mode = describeMode(day, about);
-    find('.mode strong').textContent = mode.label;
-    find('.mode span').textContent = mode.words;
-
     const misses = averageMisses(rows);
     const posted = rows.some((row) => row.real !== null);
     noPrice = posted ? 'No price' : 'Not out yet';
-    result = misses ? describeDay(misses) : { words: posted ? '' : describeWait(day) };
+    result = misses ? describeDay(misses) : { words: posted ? '' : describeWait(day, statusOf(day) === 'pending') };
     const chance = { chance: about?.chances?.[place.zone], issuedAt: about?.chances_issued_at, forecastIssuedAt: about?.issued_at };
     find('.spike').textContent = keepTogether(describeSpike(rows, chance, bot.test.spike.mark));
     const notes = [describeInside(rows, bot.test.range.promised, about), describeGaps(rows, (code) => dayThatSkipped(code, priceHours))];
@@ -332,7 +418,7 @@ export async function mount(root) {
 
   function fillTable() {
     const codes = rows.map((row) => row.code);
-    find('tbody').replaceChildren(
+    find('.numbers tbody').replaceChildren(
       ...rows.map((row) => {
         const { code, forecast, real } = row;
         const line = document.createElement('tr');
@@ -355,9 +441,13 @@ export async function mount(root) {
   for (const { id, name, city } of index.zones) {
     zoneField.append(new Option(name === city ? name : `${name} (${city})`, id));
   }
-  find('.newest').hidden = bot.last <= dayOf(index.lastHour); // only useful while real prices are still to come
-  dayField.min = bot.first;
-  dayField.max = bot.last;
+  function showReach() {
+    find('.newest').hidden = bot.last <= dayOf(index.lastHour); // only useful while real prices are still to come
+    dayField.min = bot.first;
+    dayField.max = lastDay();
+    if (place.day) find('.after').setAttribute('aria-disabled', place.day >= lastDay());
+  }
+  showReach();
   on(zoneField, 'change', () => goTo({ zone: zoneField.value }));
   on(dayField, 'input', () => {
     if (canShow(dayField.value)) goTo({ day: dayField.value });
@@ -376,33 +466,8 @@ export async function mount(root) {
   on(find('.after'), 'click', () => step(1));
   on(find('.newest'), 'click', () => goTo({ day: bot.last }));
 
-  // --- The record and the worst misses ---
-
-  showRecord(find('.record'), bot);
-  showRanges(find('.sure'), bot.test.range);
-  showSpikes(find('.spikes'), bot.test.spike);
-  showWorth(find('.worth'), bot.test.battery, index.zones);
-  showGap(find('.gap'), bot.test.gap, signal);
-
-  const farthest = Math.max(...bot.test.worst.flatMap(({ forecast, real }) => [forecast, real]));
-  for (const worst of bot.test.worst) {
-    const { hour, zone, forecast, real } = worst;
-    const item = document.createElement('li');
-    item.innerHTML = `
-      <button type="button">
-        <strong>${formatDay(dayOf(hour), DATE)}</strong>
-        <span class="apart" style="--said: ${(forecast / farthest) * 100}%; --real-at: ${(real / farthest) * 100}%"><i></i>${STAR}<b></b></span>
-        <span class="told">${keepTogether(describeWorst(worst, index.zones.find(({ id }) => id === zone).name))}</span>
-      </button>`;
-    on(item.firstElementChild, 'click', async () => {
-      await goTo({ zone, day: dayOf(hour), hour }, still.matches ? 0 : 600); // the points wait for you to arrive
-      if (signal.aborted) return;
-      find('.on-show').scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth' });
-      find('.explorer').focus({ preventScroll: true });
-    });
-    find('.worst ol').append(item);
-  }
-
+  place.day ??= await orElse(findLatestGradedDay(), bot.last); // one missing month shouldn't close the whole tab
+  if (signal.aborted) return;
   await goTo({});
 }
 
@@ -445,26 +510,121 @@ function createSteps(list) {
   return { show };
 }
 
-// Average misses as thin lines from $0. Every line on the page has the same scale,
-// so you can compare across groups too.
-function showRecord(section, { test, live, download }) {
+// The test: average misses as thin lines from $0. All three groups have the same scale, so you
+// can compare across them too.
+function showTest(section, { test, download }) {
   section.querySelector('.graded').textContent = describeTest(test);
   section.querySelector('.download span').textContent = describeDownload(download);
-  const { all, normal, expensive } = test.scores;
+  const split = describeSplit(test);
   const groups = [
-    ['All hours', '', all],
-    ['Normal hours', 'The cheaper 95% in each zone.', normal],
-    ['Expensive hours', 'The top 5% in each zone. These are still hard for everyone.', expensive],
+    ['All hours', `The average price was ${formatPrice(test.average_price)}.`, test.scores.all],
+    ['Calm days', split.calm, test.calm],
+    ['Extreme days', split.extreme, test.extreme],
   ];
   const longest = Math.max(...groups.flatMap(([, , { bot, yesterday, last_week: lastWeek }]) => [bot, yesterday, lastWeek]));
-  const add = (title, words, score) => {
+  for (const [title, note, score] of groups) {
     const group = document.createElement('div');
-    group.innerHTML = `<h3>${title}</h3><p>${words}</p>`;
-    if (score) group.append(scoreLines(score, longest));
+    group.innerHTML = `<h3>${title}</h3><p>${note} ${describeScore(score)}</p>`;
+    group.append(scoreLines(score, longest));
     section.querySelector('.scores').append(group);
-  };
-  for (const [title, note, score] of groups) add(title, `${note} ${describeScore(score)}`.trim(), score);
-  if (live.days.length) add('Live forecasts', describeLive(live), live.scores);
+  }
+}
+
+// On how many days Polaris was closer than each simple guess, and on how many it wasn't. Both
+// lines look the same, so a loss stands out as much as a win.
+function daysWon({ days, yesterday, last_week: lastWeek }) {
+  const write = (amount) => `${amount} ${amount === 1 ? 'day' : 'days'}`;
+  return [['yesterday', yesterday], ['last_week', lastWeek]].map(([guess, won]) => {
+    const group = document.createElement('div');
+    group.innerHTML = `<h3>Against ${NAMES[guess].toLowerCase()}</h3>`;
+    group.append(drawLines({ won, lost: days - won }, days, write, { won: 'Polaris was closer', lost: 'It was further off' }));
+    return group;
+  });
+}
+
+function showLosses(section, test) {
+  section.querySelector('div').append(...describeLosses(test).map(paragraph));
+  section.querySelector('.scores').append(...daysWon(test.won));
+}
+
+function showZones(section, scores, zones) {
+  section.querySelector('p').textContent = describeZones(scores);
+  section.append(tableOf('Zone', zones.map(({ id, name, city }) => ({ name: name === city ? name : `${name} (${city})`, misses: scores[id] }))));
+}
+
+function showWorst(section, worst, nameOf) {
+  section.querySelector('p').textContent = describeWorstDays(worst);
+  section.append(tableOf('Day', worst.map((day) => {
+    const misses = { bot: day.day_miss, yesterday: day.yesterday, last_week: day.last_week };
+    return {
+      name: `<button class="quiet" type="button">${shortDay(dayOf(day.hour))}</button>`,
+      misses,
+      note: `${verdictHtml(compare(misses))}. ${keepTogether(describeWorst(day, nameOf(day.zone)))}`,
+    };
+  })));
+}
+
+const DAYS_IN_SIGHT = 14; // of the live record. A button opens the rest
+
+// The live record. It has its own frame and its own scale, so nobody takes it for the test.
+function showLive(section, { live, repo }, { log, update }) {
+  const find = (selector) => section.querySelector(selector);
+  find('.counts').innerHTML = listCounts(log).map(([days, name]) => `<div><dt>${name}</dt><dd>${days}</dd></div>`).join('');
+  const missed = log.filter(({ status }) => status === 'missed').map(({ day }) => day);
+  find('.so-far').textContent = log.length ? describeLive({ ...live, missed }) : "Polaris hasn't published a live forecast yet.";
+
+  find('.scores').replaceChildren();
+  if (live.scores) {
+    const { bot, yesterday, last_week: lastWeek } = live.scores;
+    const group = document.createElement('div');
+    group.innerHTML = `<h3>Average miss so far, in all 8 zones</h3><p>${describeScore(live.scores)}</p>`;
+    group.append(scoreLines(live.scores, Math.max(bot, yesterday, lastWeek)));
+    find('.scores').append(group, ...daysWon(live.won));
+  }
+
+  const wasOpen = find('details')?.open ?? false;
+  const rows = log.toReversed().map((entry) => ({
+    name: shortDay(entry.day),
+    misses: entry.status === 'graded' ? entry : null,
+    instead: entry.status === 'missed' ? 'No grade' : 'No grade yet',
+    note: describeEntry(entry),
+  }));
+  find('.days').replaceChildren(...(rows.length ? [tableOf('Day', rows.slice(0, DAYS_IN_SIGHT))] : []));
+  if (rows.length > DAYS_IN_SIGHT) {
+    const older = document.createElement('details');
+    const count = rows.length - DAYS_IN_SIGHT;
+    older.open = wasOpen;
+    older.innerHTML = `<summary>Show the ${count === 1 ? 'day' : `${count} days`} before these</summary>`;
+    older.append(tableOf('Day', rows.slice(DAYS_IN_SIGHT)));
+    find('.days').append(older);
+  }
+
+  // Files made on somebody's own computer have no GitHub page to show.
+  find('.history').hidden = !repo;
+  if (repo) find('.history a').href = `${repo}/commits/main/live_log.csv`;
+  find('.history span').textContent = live.fingerprint ? `The newest fingerprint starts with ${live.fingerprint.slice(0, 12)}.` : '';
+  find('.updated').textContent = keepTogether(update.words);
+  find('.updated').classList.toggle('late', update.late);
+}
+
+// Polaris and both simple guesses side by side. A row is { name, misses, instead, note }: instead is
+// what to say on a day without misses, and note goes on a line below.
+function tableOf(first, rows) {
+  const table = document.createElement('table');
+  table.className = 'side-by-side';
+  table.innerHTML = `
+    <thead>
+      <tr><th scope="col">${first}</th><th scope="col">Polaris</th><th scope="col">Yesterday's price</th><th scope="col"><span>Last week's</span> price</th></tr>
+    </thead>
+    ${rows.map(({ name, misses, instead, note }) => `
+      <tbody>
+        <tr>
+          <th scope="row" class="${first.toLowerCase()}">${name}</th>
+          ${misses ? ['bot', 'yesterday', 'last_week'].map((key) => `<td>${formatPrice(misses[key])}</td>`).join('') : `<td colspan="3">${instead}</td>`}
+        </tr>
+        ${note ? `<tr class="note"><td colspan="4">${note}</td></tr>` : ''}
+      </tbody>`).join('')}`;
+  return table;
 }
 
 const NAMES = {
@@ -521,11 +681,10 @@ function showSpikes(section, spike) {
   section.querySelector('.scores').append(paragraph(describeSpikes(spike)), list, paragraph(describeBrier(spike)));
 }
 
-// The dollars a battery makes with each forecast. Unlike the misses above, longer is better.
-function showWorth(section, battery, zones) {
+// The dollars a simulated battery ends up with for each forecast. Unlike the misses above, longer is better.
+function showWorth(section, battery, nameOf) {
   const { perfect, bot, typical, yesterday, last_week } = battery.made;
   section.querySelector('.rules').textContent = describeBatteryRules(battery);
-  const nameOf = (id) => zones.find((zone) => zone.id === id).name;
   const lines = drawLines({ perfect, bot, typical, last_week, yesterday }, perfect, (amount) => formatPrice(amount, true));
   section.querySelector('.scores').append(paragraph(describeBattery(battery)), lines, paragraph(describeBatteryZones(battery, nameOf)));
 }

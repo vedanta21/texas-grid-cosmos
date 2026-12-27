@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { blend, blow, compass, describeWeather, weatherAt } from '../site/js/weather.js';
+import { PAGE as COSMOS } from '../site/cosmos/page.js';
+import { blend, blow, compass, describeWeather, WEATHER_CREDIT, weatherAt } from '../site/js/weather.js';
 
 const FOLDER = new URL('../site/data/', import.meta.url);
 const missingData = !existsSync(new URL('weather.json', FOLDER)) && 'needs the exported site data';
@@ -18,6 +19,15 @@ const FILE = {
   wind: [[20, 10, null], [0, 1, 5]],
   wind_from: [[270, 0, null], [90, 45, 359]],
 };
+
+test("Open-Meteo's link stands next to its forecasts", () => {
+  assert.equal(WEATHER_CREDIT, '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>');
+  const within = (html, start, end) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)));
+  assert.ok(within(COSMOS, '<p class="weather">', '</p>').includes(WEATHER_CREDIT)); // in a star's panel
+  assert.ok(within(COSMOS, '<div class="weather-key">', '</div>').includes(WEATHER_CREDIT)); // and where the map's sun and wind are explained
+  const bot = readFileSync(new URL('../site/bot/bot.js', import.meta.url), 'utf8');
+  assert.ok(within(bot, '<section class="why split">', '</section>').includes('${WEATHER_CREDIT}'));
+});
 
 test('the air moves away from where the wind comes from', () => {
   near(blow(10, 0), [0, -10]); // a north wind blows south

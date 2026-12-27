@@ -2,14 +2,24 @@
 //
 // An hour code looks like 2026-01-26T07-06: the date, the hour on a Texas
 // clock, and how many hours Texas is behind UTC (6 in winter, 5 in summer).
-// Python worked these out, so the page never does its own time zone math.
+// Python worked these out, so the page never does time zone math on a price.
+
+// What went wrong, in words for a visitor. The hint is for whoever runs the site, and goes to
+// the browser's console with the rest of the error.
+const problem = (words, hint) => new Error(words, { cause: hint });
 
 async function fetchJson(name) {
-  const response = await fetch(`data/${name}.json`).catch(() => {
-    throw new Error("Can't reach the site's server. Run start_site.py, then reload.");
+  // The site's public host lets browsers keep a file for 10 minutes without asking for it again.
+  // Then a page could show one new file next to an old one. With no-cache, the browser always
+  // asks whether there's a newer one first.
+  const response = await fetch(`data/${name}.json`, { cache: 'no-cache' }).catch(() => {
+    throw problem("Can't reach the site's server. Check your connection, then reload the page.", 'On your own computer, run start_site.py.');
   });
   if (!response.ok) {
-    throw new Error(`Couldn't load data/${name}.json (${response.status}). Run export_site_data.py, then reload.`);
+    throw problem(
+      'Some of the numbers for this page are missing. Try reloading the page in a few minutes.',
+      `data/${name}.json gave error ${response.status}. export_site_data.py makes it.`,
+    );
   }
   return response.json();
 }
@@ -37,6 +47,9 @@ async function loadNewest(name) {
 // Load every file again the next time it's needed, in case there's a newer one.
 export const forgetFiles = () => files.clear();
 
+// True if a file didn't load again, so the page only has its copy from before.
+export const isOldCopy = (name) => copies.has(name) && !files.has(name);
+
 // For a file the page can do without. If it won't load, the browser's console says why.
 export const orElse = (loading, instead) =>
   loading.catch((error) => {
@@ -55,10 +68,13 @@ const KNOWN_VERSION = 12;
 async function loadChecked(name) {
   const contents = await loadJson(name);
   if (contents.schema_version > KNOWN_VERSION) {
-    throw new Error(`data/${name}.json is a newer kind of file than this page knows. Reload the page.`);
+    throw problem('The site was just updated, and this page is from before that. Reload it in a few minutes.', `data/${name}.json is version ${contents.schema_version}.`);
   }
   if (contents.schema_version !== KNOWN_VERSION) {
-    throw new Error(`data/${name}.json is too old for this page. Start the site again with start_site.py to update it.`);
+    throw problem(
+      "The site is being updated, and its numbers aren't here yet. Reload the page in a few minutes.",
+      `data/${name}.json is version ${contents.schema_version}, and this page needs ${KNOWN_VERSION}. export_site_data.py makes a new one.`,
+    );
   }
   return contents;
 }
@@ -110,6 +126,17 @@ export function formatDay(day, options = { weekday: 'long', month: 'long', day: 
 
 export function formatClock(hour) {
   return `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+// 12 AM and 12 PM are easy to mix up, so they get names.
+export const nameClock = (hour) => ({ 0: 'midnight', 12: 'noon' })[hour] ?? formatClock(hour);
+
+// codes are the day's hour codes. In fall, 1 AM happens twice, so say which one.
+export function nameHour(code, codes) {
+  const name = nameClock(clockHour(code));
+  const alike = codes.filter((other) => clockHour(other) === clockHour(code));
+  if (alike.length < 2) return name;
+  return `the ${code === alike[0] ? 'first' : 'second'} ${name}`;
 }
 
 // Split a time like 2026-12-24T06:04:31-06:00, which is Texas time already, into its
