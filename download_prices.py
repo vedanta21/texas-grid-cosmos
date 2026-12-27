@@ -7,14 +7,19 @@ Tomorrow's prices are added too, once ERCOT has posted them (about 1:30 PM).
 
 import logging
 import os
+import socket
+from functools import partialmethod
 
 import certifi
 import pandas as pd
+import requests
 from gridstatus import Ercot, Markets, NoDataFoundException
 
 from prices import FIRST_YEAR, PRICES_FILE, load_prices, save_table, texas_now
 
 REGION_TYPES = ["Load Zone", "Trading Hub"]
+STUCK_SECONDS = 60  # give up on a download that sends nothing for this long
+ORIGINAL_REQUEST = requests.Session.request
 
 
 def connect():
@@ -23,6 +28,9 @@ def connect():
     os.environ.setdefault("SSL_CERT_FILE", certifi.where())
     # The library notes down every page it visits. Keep only its warnings and errors.
     logging.getLogger("gridstatus").setLevel(logging.WARNING)
+    # It would wait forever for a page that never comes. It downloads in two ways, so tell both.
+    socket.setdefaulttimeout(STUCK_SECONDS)
+    requests.Session.request = partialmethod(ORIGINAL_REQUEST, timeout=STUCK_SECONDS)
     return Ercot()
 
 
