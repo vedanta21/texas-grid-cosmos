@@ -194,7 +194,8 @@ def reason_for(entry):
 
     sun = None  # in the night, no sun is no news
     if faded >= CLEAR and hour > MIDDAY:
-        sun = "hardly any sun left" if dark else "solar power fading"
+        gone = gigawatts(solar * 10) == 0  # less than a twentieth of a gigawatt
+        sun = "the sun gone" if gone else "hardly any sun left" if dark else "solar power fading"
     elif faded >= CLEAR and hour in MORNING:
         sun = "hardly any sun yet" if dark else "the sun still low"
 

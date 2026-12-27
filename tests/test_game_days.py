@@ -95,7 +95,7 @@ def figures(peak, demand=None, wind=None, solar=None):
 
 def test_the_sentence_names_the_setting_sun():
     assert g.reason_for(figures(19)) == (
-        "The price peaked at 7 PM with hardly any sun left while Texas still needed 50 GW, so other plants had to make 40 GW."
+        "The price peaked at 7 PM with the sun gone while Texas still needed 50 GW, so other plants had to make 40 GW."
     )
 
 
@@ -103,11 +103,11 @@ def test_the_sentence_says_what_was_different_that_day():
     wind = [10_000] * 24
     wind[21] = 4_000
     assert g.reason_for(figures(21, wind=wind)) == (
-        "The price peaked at 9 PM with hardly any sun left and only 4 GW of wind, 6 less than usual for that hour, so other plants had to make 46 GW."
+        "The price peaked at 9 PM with the sun gone and only 4 GW of wind, 6 less than usual for that hour, so other plants had to make 46 GW."
     )
     demand = [50_000] * 24
     demand[21] = 90_000
-    assert "hardly any sun left and Texas needing 90 GW, 40 more than usual" in g.reason_for(figures(21, demand=demand, wind=wind))
+    assert "the sun gone and Texas needing 90 GW, 40 more than usual" in g.reason_for(figures(21, demand=demand, wind=wind))
 
 
 def test_a_cloudy_day_is_about_the_missing_sun_and_not_the_time():
