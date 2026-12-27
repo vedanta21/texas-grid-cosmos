@@ -55,7 +55,8 @@ YEAR_BEFORE = ("2023-12-24", "2024-12-23")
 
 USUAL_NEWEST = NEWEST["grid"]  # real figures only come out the next morning
 MIDDAY = 12
-MORNING = range(5, MIDDAY)  # the hours when people are getting up
+MORNING = range(5, 10)  # the hours when people get up and the sun does too
+CLEAR = 3_000  # megawatts. A smaller change than this isn't worth calling a cause
 
 
 # --- The prices ---
@@ -173,45 +174,53 @@ def reason_for(entry):
 
     What's left over after wind and sun is what other power plants have to make. Unless that
     was in the top quarter of the day's hours, these figures don't explain the price. If it
-    was, name whatever pushed it up the most: against the usual for that hour, or against noon.
+    was, the sentence says how far the sun had gone, which happens every day, and then what
+    was different about this one: whatever was furthest from the usual for that hour.
     """
     clock = entry.get("clock", list(range(24)))
-    prices = entry["prices"]
+    prices, grid, usual = entry["prices"], entry["grid"], entry["usual"]
     peak = max(range(len(clock)), key=lambda hour: sum(prices[4 * hour : 4 * hour + 4]))
-    grid, usual = entry["grid"], entry["usual"]
-    left = left_over(grid)
-    when = clock_name(clock[peak])
+    left, hour = left_over(grid), clock[peak]
+    when = clock_name(hour)
     unclear = f"The price peaked at {when}, and power needed, wind and sun show no clear cause."
     if sum(other > left[peak] for other in left) >= len(left) / 4:
         return unclear
 
     noon = clock.index(MIDDAY)
     demand, wind, solar = (grid[name][peak] for name in ("demand", "wind", "solar"))
-    hour = clock[peak]
-    # Each is how many megawatts it added to what was left over, and the words for it.
-    causes = [
-        (demand - usual["demand"][peak], f"Texas needed {gigawatts(demand)} GW, {gigawatts(demand - usual['demand'][peak])} GW more than usual for that hour"),
-        (usual["wind"][peak] - wind, f"the wind gave only {gigawatts(wind)} GW, {gigawatts(usual['wind'][peak] - wind)} GW less than usual for that hour"),
-        (usual["solar"][peak] - solar, f"the sun gave {gigawatts(solar)} GW, {gigawatts(usual['solar'][peak] - solar)} GW less than usual for that hour"),
-    ]
-    if hour > MIDDAY:
-        gone = grid["solar"][noon] - solar
-        if solar < 0.05 * grid["solar"][noon]:
-            sunset = "solar power had all but stopped"
-        else:
-            sunset = "the sun was going down" if hour >= 16 else "the sun was weaker than at noon"
-        causes += [
-            (gone, f"{sunset} while Texas still needed {gigawatts(demand)} GW"),
-            (grid["wind"][noon] - wind, f"the wind had dropped from {gigawatts(grid['wind'][noon])} GW at noon to {gigawatts(wind)} GW"),
-            (demand - grid["demand"][noon], f"Texas needed {gigawatts(demand)} GW, {gigawatts(demand - grid['demand'][noon])} GW more than at noon"),
-        ]
-    elif hour in MORNING and solar < 0.05 * grid["solar"][noon]:  # in the night, no sun is no news
-        causes.append((grid["solar"][noon] - solar, f"solar power had hardly started while Texas already needed {gigawatts(demand)} GW"))
+    needing = f"Texas needing {gigawatts(demand)} GW"
+    faded = grid["solar"][noon] - solar
+    dark = solar < 0.05 * grid["solar"][noon]
 
-    most, words = max(causes, key=lambda cause: cause[0])
-    if gigawatts(most) < 1:
-        return unclear
-    return f"The price peaked at {when}: {words}, so other plants had to make {gigawatts(left[peak])} GW."
+    sun = None  # in the night, no sun is no news
+    if faded >= CLEAR and hour > MIDDAY:
+        sun = "hardly any sun left" if dark else "solar power fading"
+    elif faded >= CLEAR and hour in MORNING:
+        sun = "hardly any sun yet" if dark else "the sun still low"
+
+    # Each is how many megawatts it added to what was left over, and the words for it.
+    unusual = [
+        (demand - usual["demand"][peak], lambda more: f"{needing}, {more} more than usual for that hour"),
+        (usual["wind"][peak] - wind, lambda less: f"only {gigawatts(wind)} GW of wind, {less} less than usual for that hour"),
+        (usual["solar"][peak] - solar, lambda less: f"only {gigawatts(solar)} GW of solar, {less} less than usual for that hour"),
+    ]
+    most, words = max(unusual, key=lambda cause: cause[0])
+    if most >= CLEAR:
+        # Clouds are the news on a day short of sun, not the time of day.
+        causes = [sun] if sun and most != unusual[2][0] else []
+        causes.append(words(gigawatts(most)))
+    elif sun:
+        causes = [f"{sun} while Texas still needed {gigawatts(demand)} GW"]
+    else:  # nothing was unusual and it isn't the sun, so see what changed since noon
+        since_noon = [
+            (grid["wind"][noon] - wind, f"the wind down from {gigawatts(grid['wind'][noon])} GW at noon to {gigawatts(wind)}"),
+            (demand - grid["demand"][noon], f"{needing}, {gigawatts(demand - grid['demand'][noon])} more than at noon"),
+        ]
+        most, words = max(since_noon)
+        if hour <= MIDDAY or most < CLEAR:
+            return unclear
+        causes = [words]
+    return f"The price peaked at {when} with {' and '.join(causes)}, so other plants had to make {gigawatts(left[peak])} GW."
 
 
 # --- The files ---

@@ -14,6 +14,7 @@ What `known` holds, and when each part came out (known.py):
                       Each one comes out when its 15 minutes end
   known.left          what Texas needed minus wind and sun, in megawatts, for each hour that's over.
                       ERCOT shows these live
+                      (with --all-zones, two days in December 2025 have blanks here, written nan)
   known.expected_left the same as our own models saw it by 7 AM the day before, for every hour
   known.auction       the day-ahead price of every hour, in cents. Out about 1:30 PM the day before
   known.polaris       Polaris's forecast of those, made with what was known by 10 AM the day before
