@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <!-- For trying the game by itself, before it joins the 3D scene on the Texas tab. No tab links here. -->
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>The battery game | Texas Grid Cosmos</title>
+    <base href="../">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="tokens.css">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="game/game.css">
+  </head>
+  <body>
+    <main></main>
+    <script type="module">
+      import { mount } from './game/game.js';
+      const main = document.querySelector('main');
+      mount(main).catch((error) => {
+        console.error(error);
+        main.textContent = `The game didn't open. ${error.message}`;
+      });
+    </script>
+  </body>
+</html>

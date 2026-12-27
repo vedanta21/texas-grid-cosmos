@@ -1,0 +1,502 @@
+/* The battery game. On a wide screen, everything you do is in a column on the left and the day
+   runs beside it. On a phone, the day is on top and the switch is under your thumb. */
+
+.game {
+  --charge: var(--up);
+  --sell: var(--down);
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto auto / 21rem minmax(0, 1fr);
+  grid-template-areas:
+    "clock timeline"
+    "race timeline"
+    ". timeline"
+    "battery timeline"
+    "truth truth";
+  gap: 1.5rem 3rem;
+  height: 100dvh;
+  min-height: 36rem;
+  padding: max(1.5rem, env(safe-area-inset-top)) var(--side) max(1rem, env(safe-area-inset-bottom));
+}
+
+.game h1 {
+  font-size: clamp(2.5rem, 1.9rem + 1.6vw, 3.25rem);
+}
+
+.game .timeline { grid-area: timeline; }
+.game .clock { grid-area: clock; }
+.game .race { grid-area: race; }
+.game .battery { grid-area: battery; }
+.game .truth { grid-area: truth; }
+
+/* Before the day and after it, words take the whole column. */
+.game :is(.start, .end) {
+  display: none;
+  grid-row: 1 / 5;
+  grid-column: 1;
+  align-content: center;
+  align-self: center;
+  justify-items: start;
+  gap: 1.1rem;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.game[data-stage="ready"] .start,
+.game[data-stage="over"] .end {
+  display: grid;
+}
+
+.game:not([data-stage="running"], [data-stage="paused"]) :is(.clock, .race, .battery) {
+  display: none;
+}
+
+.game[data-stage="loading"] .timeline {
+  visibility: hidden;
+}
+
+.game .start p {
+  text-wrap: pretty;
+}
+
+.game .start h1 span {
+  display: block;
+}
+
+.game .start .field {
+  width: 100%;
+}
+
+/* --- The clock and the money --- */
+
+.game .time {
+  color: var(--starlight);
+  font: 400 clamp(2.5rem, 2rem + 1.4vw, 3.25rem)/1 var(--titles);
+}
+
+.game .pace {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.game .pause {
+  min-width: 5.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  background: none;
+  transition: border-color var(--quick);
+}
+
+.game .pause:hover {
+  border-color: var(--starlight);
+}
+
+.game .speeds {
+  display: flex;
+}
+
+.game .speeds button {
+  min-width: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.game .speeds button[aria-pressed="true"] {
+  color: var(--starlight);
+  text-decoration: underline 2px;
+  text-underline-offset: 0.4em;
+}
+
+.game .race dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.game .race dt {
+  color: var(--muted);
+  font-size: var(--small-size);
+}
+
+.game .race dd {
+  color: var(--starlight);
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* --- The battery and its switch --- */
+
+.game .battery {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.game .cell {
+  position: relative;
+  width: calc(100% - 9px);
+  height: 3.25rem;
+  padding: 4px;
+  border: 2px solid var(--muted);
+  border-radius: 8px;
+}
+
+.game .cell::after {
+  position: absolute;
+  top: 28%;
+  right: -9px;
+  width: 6px;
+  height: 44%;
+  border-radius: 0 3px 3px 0;
+  background: var(--muted);
+  content: "";
+}
+
+.game .cell i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--starlight);
+  transition: width 400ms var(--settle);
+}
+
+.game .gauge p {
+  min-height: 3rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
+}
+
+.game .gauge b {
+  color: var(--starlight);
+  font-weight: 600;
+}
+
+.game .moves {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.game .moves button {
+  --its: var(--starlight);
+  display: grid;
+  align-content: center;
+  min-height: 4.5rem;
+  padding: 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--its) 45%, transparent);
+  border-radius: 4px;
+  background: none;
+  color: var(--starlight);
+  transition: background-color var(--quick), border-color var(--quick);
+}
+
+.game .moves button[data-move="C"] { --its: var(--charge); }
+.game .moves button[data-move="S"] { --its: var(--sell); }
+
+.game .moves b {
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+
+.game .moves span {
+  font-size: var(--small-size);
+}
+
+.game .moves span:empty {
+  display: none;
+}
+
+.game .moves button:hover:enabled {
+  border-color: var(--its);
+}
+
+.game .moves button[aria-pressed="true"] {
+  border-color: var(--its);
+  background: var(--its);
+  color: var(--void);
+}
+
+.game .moves button:disabled {
+  border-color: var(--hairline);
+  color: var(--muted);
+  cursor: default;
+}
+
+.game .doing {
+  min-height: 3rem;
+  color: var(--text);
+}
+
+/* --- The day --- */
+
+.game .timeline {
+  position: relative;
+  min-height: 0;
+}
+
+.game .timeline svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.game .name {
+  position: absolute;
+  right: 0;
+  left: 44px;
+  overflow: hidden;
+  height: 34px;
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.game .name b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.game .name strong {
+  margin: 0 0.15rem 0 0.35rem;
+  font-size: 1.1875rem;
+}
+
+.game .name i {
+  display: inline-block;
+  width: 1.25rem;
+  margin: 0 0.4rem 0 0.75rem;
+  border-top: 1.5px dashed var(--starlight);
+  vertical-align: middle;
+}
+
+.game .name .thin {
+  border-top: 1.5px solid var(--muted);
+}
+
+.game .timeline path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.game .grid line {
+  stroke: var(--hairline);
+}
+
+.game .grid .zero {
+  stroke: var(--muted);
+}
+
+.game .timeline text {
+  fill: var(--muted);
+  font-size: var(--small-size);
+}
+
+.game .timeline .money {
+  stroke: url(#price-colors);
+  stroke-width: 2.5;
+}
+
+.game .timeline .area {
+  stroke: none;
+}
+
+.game .timeline .money.area {
+  fill: url(#price-colors);
+  opacity: 0.16;
+}
+
+.game .timeline .expected {
+  stroke: var(--muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+}
+
+.game .timeline .expected.area {
+  stroke: none;
+  fill: var(--starlight);
+  opacity: 0.07;
+}
+
+.game .timeline .left {
+  stroke: var(--starlight);
+  stroke-width: 2.5;
+}
+
+.game .timeline .paid-name {
+  fill: var(--text);
+}
+
+.game .timeline .paid {
+  stroke: var(--starlight);
+  stroke-width: 1;
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+}
+
+.game .levels .hold { fill: #4a4852; }
+.game .levels .charge { fill: var(--charge); }
+.game .levels .sell { fill: var(--sell); }
+
+.game .levels {
+  shape-rendering: crispEdges; /* or thin lines show between the bars */
+}
+
+.game .no-prices .prices {
+  display: none;
+}
+
+.game .timeline .now {
+  stroke: var(--starlight);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.game[data-stage="over"] .now {
+  display: none;
+}
+
+.game .timeline .auction {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.game .timeline :is(.forecast, .rival) {
+  stroke: var(--starlight);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/* --- How it went --- */
+
+.game .table {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.game .table li {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  color: var(--text);
+}
+
+.game .table i {
+  width: calc(var(--share) * 100%);
+  height: 0.5rem;
+  border-radius: 1px;
+  background: var(--muted);
+}
+
+.game .table b {
+  font-weight: 500;
+}
+
+.game .table .you {
+  color: var(--starlight);
+  font-weight: 600;
+}
+
+.game .table .you i {
+  background: var(--up);
+}
+
+/* --- A phone --- */
+
+@media (max-width: 52rem) {
+  .game {
+    grid-template: auto auto minmax(15rem, 1fr) auto auto / minmax(0, 1fr);
+    grid-template-areas: "clock" "race" "timeline" "battery" "truth";
+    gap: 0.75rem;
+    min-height: 40rem;
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+  }
+
+  .game :is(.start, .end) {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: start;
+    max-height: none;
+  }
+
+  /* These two have more words, so the page may scroll. */
+  .game:is([data-stage="ready"], [data-stage="over"]) {
+    grid-template-rows: auto auto auto auto auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .game .name i {
+    width: 0.9rem;
+    margin: 0 0.3rem 0 0.4rem;
+  }
+
+  .game[data-stage="ready"] .timeline {
+    height: 15rem;
+  }
+
+  .game[data-stage="over"] .timeline {
+    height: 24rem;
+  }
+
+  .game .clock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .game .pace {
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .game .time {
+    font-size: 2.25rem;
+  }
+
+  .game .race dl > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .game .race dd {
+    font-size: 1.25rem;
+  }
+
+  .game .battery {
+    gap: 0.6rem;
+  }
+
+  .game .cell {
+    height: 2rem;
+  }
+
+  .game .gauge p {
+    min-height: 0;
+    margin-top: 0.3rem;
+    font-size: var(--small-size);
+  }
+
+  .game .moves button {
+    min-height: 4rem;
+  }
+
+  .game .doing {
+    min-height: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game .cell i {
+    transition: none;
+  }
+}

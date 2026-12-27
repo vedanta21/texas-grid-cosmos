@@ -84,6 +84,8 @@ export const loadMatches = () => loadChecked('matches'); // the zones whose pric
 export const loadGrid = () => loadChecked('grid'); // ERCOT's own forecast of demand, wind and sun
 export const loadDesk = () => loadChecked('desk/index'); // how many days the Desk can replay
 export const loadDeskDay = (number) => loadChecked(`desk/${number}`);
+export const loadGameDays = () => loadChecked('days/index'); // which days the battery game may pick
+export const loadGameDay = (number) => loadChecked(`days/${number}`);
 export const loadPlayDays = async () => (await loadChecked('play')).days; // the hidden days for Make a Market
 
 // A month of forecasts, or null for a month from before the bot's test.
