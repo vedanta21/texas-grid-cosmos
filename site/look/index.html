@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>An early look at the weather over Texas</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="look.css" />
+    <script type="importmap">
+      { "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/" } }
+    </script>
+    <script type="module" src="look.js"></script>
+  </head>
+  <body>
+    <main id="scene"></main>
+    <header>
+      <h1>Replay of May 6, 2025</h1>
+      <p>Cloud shapes between readings are estimated.</p>
+    </header>
+    <output id="speed" aria-label="Drawing speed"></output>
+    <p id="problem" role="alert" hidden></p>
+    <footer>
+      <button id="play" type="button">Pause</button>
+      <label class="hour">
+        <span id="clock">10:00 AM</span>
+        <input id="minute" type="range" min="0" max="1440" step="1" value="600" aria-label="Time of day" />
+      </label>
+      <fieldset>
+        <legend>Speed</legend>
+        <label><input type="radio" name="speed" value="1" checked /><span>1x</span></label>
+        <label><input type="radio" name="speed" value="2" /><span>2x</span></label>
+        <label><input type="radio" name="speed" value="4" /><span>4x</span></label>
+      </fieldset>
+      <button id="reset" type="button">Reset view</button>
+    </footer>
+  </body>
+</html>
