@@ -567,11 +567,11 @@ function showWorst(section, worst, nameOf) {
 const DAYS_IN_SIGHT = 14; // of the live record. A button opens the rest
 
 // The live record. It has its own frame and its own scale, so nobody takes it for the test.
-function showLive(section, { live, repo }, { log, update }) {
+function showLive(section, { live, repo, test }, { log, update }) {
   const find = (selector) => section.querySelector(selector);
   find('.counts').innerHTML = listCounts(log).map(([days, name]) => `<div><dt>${name}</dt><dd>${days}</dd></div>`).join('');
   const missed = log.filter(({ status }) => status === 'missed').map(({ day }) => day);
-  find('.so-far').textContent = log.length ? describeLive({ ...live, missed, promised: bot.test.range.promised }) : "Polaris hasn't published a live forecast yet.";
+  find('.so-far').textContent = log.length ? describeLive({ ...live, missed, promised: test.range.promised }) : "Polaris hasn't published a live forecast yet.";
 
   find('.scores').replaceChildren();
   if (live.scores) {
