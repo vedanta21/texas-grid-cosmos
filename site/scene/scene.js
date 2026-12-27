@@ -77,11 +77,12 @@ export async function openScene(box, { signal, start = null } = {}) {
   }
 
   // With reduced motion the scene stands still within an hour.
-  const pictured = () => (still.matches ? Math.floor(shown.minute / 60) * 60 : shown.minute);
+  const pictured = ({ minute }) => (still.matches ? Math.floor(minute / 60) * 60 : minute);
+  const looksTheSame = (a, b) => a && pictured(a) === pictured(b) && a.known.starts === b.known.starts && a.known.sky?.hours === b.known.sky?.hours;
 
   let set = null; // what the maps are ready for
   function prepare() {
-    const minute = pictured();
+    const minute = pictured(shown);
     const { sky, starts } = shown.known;
     if (set && set.minute === minute && set.hours === sky?.hours && set.starts === starts && set.arrived === arrived && set.still === still.matches && set.ready === ready) return;
     light.set(starts + minute * 60);
@@ -95,7 +96,7 @@ export async function openScene(box, { signal, start = null } = {}) {
   function draw() {
     prepare();
     if (ready && arrived > 0) {
-      clouds.look(view.camera);
+      clouds.look(view.camera, view.view.distance);
       clouds.march(renderer);
       clouds.smooth(renderer);
     }
@@ -163,6 +164,16 @@ export async function openScene(box, { signal, start = null } = {}) {
     weather.uniforms.shapes.value = cube.texture;
     await Promise.all([...weather.passes, ...clouds.passes].map((pass) => renderer.compileAsync(pass.scene, pass.camera)));
     if (signal?.aborted) return;
+    // The first drawing of each kind takes longest. Do it now, while nothing shows yet.
+    if (shown?.known.sky) {
+      weather.set(pictured(shown), shown.known.sky, still.matches);
+      weather.draw(renderer);
+      clouds.look(view.camera, view.view.distance);
+      clouds.march(renderer);
+      clouds.smooth(renderer);
+      set = null;
+      await rest();
+    }
     ready = true;
     change();
   }
@@ -183,9 +194,10 @@ export async function openScene(box, { signal, start = null } = {}) {
 
   return {
     setScene({ minute, known, label = '' }) {
-      if (!shown || shown.minute !== minute || shown.known !== known) change();
+      const next = { minute, known, label };
+      if (!looksTheSame(shown, next)) change();
       if (shown?.label !== label) canvas.setAttribute('aria-label', label);
-      shown = { minute, known, label };
+      shown = next;
     },
 
     resetView: () => view.goHome(still.matches),

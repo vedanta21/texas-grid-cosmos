@@ -51,10 +51,11 @@ const SHADE = /* glsl */ `
     p.y = HIGH + 0.5 * HIGH_THICK;
     p.xz = spot + sunLean * (p.y - SHADE_LEVEL);
     sum += highCloud(p, 1.0) * HIGH_DENSE * HIGH_THICK * 0.8;
+    float base = midBase(spot + sunLean * (MID + MID_THICK * 0.5 - SHADE_LEVEL));
     for (int i = 0; i < 2; i++) {
-      p.y = MID + MID_THICK * (0.7 - 0.4 * float(i));
+      p.y = base + MID_THICK * 0.5 * (0.7 - 0.4 * float(i));
       p.xz = spot + sunLean * (p.y - SHADE_LEVEL);
-      sum += midCloud(p, 1.0) * MID_DENSE * MID_THICK * 0.5;
+      sum += midCloud(p, 1.0) * MID_DENSE * MID_THICK * 0.25;
     }
     deep.r = sum;
     for (int i = 0; i < 3; i++) {

@@ -35,6 +35,8 @@ export const CLOUD_SHAPES = /* glsl */ `
     roomCloud = -max(-up, up - 1.0) * thick / WAY;
     return true;
   }
+  float wallCloud = 1.0; // in the same measure, how far in it's still thinner than in the middle
+  float restCloud = 1.0; // what else makes it thinner at that point
   float upCloud; // how far up the cloud the last point was: 0 at its underside, 1 at the highest top
 
   // Heaps with a flat underside and a round top. Where it rains they tower up.
@@ -56,19 +58,29 @@ export const CLOUD_SHAPES = /* glsl */ `
       if (near > 0.0) room += (textureLod(shapes, (p + vec3(0.0, risen * 3.0, 0.0)) * (3.1 / TILE) + shape.gbr * 0.04, blur + 1.6).a - 0.5) * 0.34 * near * edge;
     }
     roomCloud = room;
-    return smoothstep(0.0, mix(0.16, 0.09, clamp(-0.4 * blur, 0.0, 1.0)), room);
+    wallCloud = mix(0.16, 0.09, clamp(-0.4 * blur, 0.0, 1.0));
+    restCloud = 1.0;
+    return smoothstep(0.0, wallCloud, room);
+  }
+  // The middle layer rises and sinks a little from place to place, or it would look like a ruler
+  // from the side. So its clouds only fill half of its height.
+  float midBase(vec2 spot) {
+    float swell = 0.5 + 0.25 * (sin(spot.x * 1.3 + spot.y * 0.6) + sin(spot.y * 1.9 - spot.x * 0.7 + 1.0));
+    return MID + MID_THICK * 0.5 * swell;
   }
   float midCloud(vec3 p, float blur) {
     roomCloud = -1.6;
     float much = filled(textureLod(coverMap, onMap(p.xz), 0.0).y, 0.24);
-    float up = (p.y - MID) / MID_THICK;
+    float up = (p.y - midBase(p.xz)) / (MID_THICK * 0.5);
     upCloud = up;
-    if (much <= 0.0 || beyond(up, MID_THICK)) return 0.0;
+    if (much <= 0.0 || beyond(up, MID_THICK * 0.5)) return 0.0;
     vec4 shape = drifting(p, vec3(TILE * 0.74, TILE, TILE * 0.62), blur, vec2(0.8, 0.6));
     float room = shape.g - (1.0 - much) - 2.4 * (up - 0.4) * (up - 0.4) * (0.4 + 0.6 * much);
     room -= (1.0 - shape.a) * 0.24;
     roomCloud = room;
-    return smoothstep(0.0, 0.22, room) * smoothstep(0.0, 0.2, up);
+    wallCloud = 0.22;
+    restCloud = smoothstep(0.0, 0.2, up);
+    return smoothstep(0.0, wallCloud, room) * restCloud;
   }
   // Thin streaks, combed out in one direction
   float highCloud(vec3 p, float blur) {
@@ -83,6 +95,17 @@ export const CLOUD_SHAPES = /* glsl */ `
     roomCloud = room;
     // Fine threads in a thin veil
     float threads = smoothstep(0.38, 0.8, shape.a * 0.6 + shape.g * 0.4);
-    return smoothstep(0.0, 0.55, room) * (0.22 + 1.3 * threads) * (1.0 - abs(up * 2.0 - 1.0));
+    wallCloud = 0.55;
+    restCloud = (0.22 + 1.3 * threads) * (1.0 - abs(up * 2.0 - 1.0));
+    return smoothstep(0.0, wallCloud, room) * restCloud;
+  }
+  // How thick a cloud is on average between two points, from how far inside it each one is. A wall is
+  // often thinner than a step. Adding up only the points would hit it here and miss it there, and leave grain.
+  float upTo(float room) {
+    float x = clamp(room / wallCloud, 0.0, 1.0);
+    return wallCloud * x * x * x * (1.0 - 0.5 * x) + max(0.0, room - wallCloud);
+  }
+  float thickBetween(float a, float b) {
+    return abs(b - a) < 0.002 ? smoothstep(0.0, wallCloud, b) : (upTo(b) - upTo(a)) / (b - a);
   }
 `;

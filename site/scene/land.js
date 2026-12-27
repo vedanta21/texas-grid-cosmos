@@ -84,7 +84,6 @@ const SURFACE = /* glsl */ `
   out vec4 shown;
   uniform sampler2D relief, landShade;
   uniform vec3 shadowSun, night;
-  uniform float arrived;
   ${PLACES}
   ${LAYERS}
   ${SUNLIGHT}
