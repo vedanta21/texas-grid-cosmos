@@ -7,11 +7,11 @@ import { formatDay, loadGameDay, loadGameDays, loadIndex } from '../js/data.js';
 import { keepWhenHidden, recall } from '../js/keep.js';
 import { whenLeaving } from '../js/leaving.js';
 import { POLARIS } from '../js/polaris.js';
-import { CHARGE, FULL, HOLD, play, SELL } from './battery.js';
+import { CHARGE, FULL, HOLD, play, SELL, turn } from './battery.js';
 import { priceCss } from './colors.js';
 import { advance, canDo, choose, isOver, minutesToGo, openRound, score } from './round.js';
 import { makeTimeline } from './timeline.js';
-import { CLUE, compareLeft, doing, dollars, FAIRNESS, gigawatts, GOAL, KEYS_AFTER, KINDS, LEFT_OVER, megawattHours, NAMES, raceText, RIVAL, shareText, signed, timeAt, TRUTH, verdict, welcome } from './words.js';
+import { CLUE, compareLeft, doing, dollars, FAIRNESS, gigawatts, GOAL, KEYS_AFTER, KINDS, LEAVES_OUT, LEFT_OVER, megawattHours, NAMES, raceText, RIVAL, shareText, signed, timeAt, TRUTH, verdict, welcome } from './words.js';
 
 const PACE = 8; // minutes of the day in a second at 1x, so a whole day takes 3 minutes
 const LONGEST_FRAME = 250; // milliseconds. A browser that stalls doesn't make the day jump.
@@ -45,9 +45,11 @@ const PAGE = /* html */ `
     <p class="share"></p>
     <p class="which"></p>
     <ol class="table"></ol>
-    <p class="fair small">${FAIRNESS}</p>
     <button class="action again" type="button">Play another day</button>
+    <p class="small">${FAIRNESS}</p>
+    <p class="small">${LEAVES_OUT}</p>
   </section>
+  <p class="trouble" hidden></p>
   <p class="truth small">${TRUTH}</p>
   <p class="spoken" role="status"></p>
 `;
@@ -92,15 +94,30 @@ export async function mount(root) {
   let city = '';
   let stage = 'loading'; // then ready, running, paused and over
   let asked = 0; // counts the days asked for, because an old one can arrive late
+  let played = kept?.played ?? []; // the days you've finished, so a new one is really new
 
-  packed = () => (round ? { number, kind, speed, moves: round.moves, minute: round.minute, move: round.move, begun: stage !== 'ready' } : kept);
+  packed = () => (round ? { number, played, kind, speed, moves: round.moves, minute: round.minute, move: round.move, begun: stage !== 'ready' } : kept);
 
   // --- A day begins ---
 
   async function open(next, saved = {}) {
-    const turn = ++asked;
-    const day = await loadGameDay(next);
-    if (signal.aborted || turn !== asked) return;
+    const mine = ++asked;
+    const buttons = [find('.begin'), find('.again')];
+    for (const one of buttons) one.disabled = true; // or you'd start the day that's on its way out
+    let day;
+    try {
+      day = await loadGameDay(next);
+    } catch (error) {
+      if (signal.aborted || mine !== asked) return;
+      console.error(error);
+      find('.trouble').hidden = false;
+      write('.trouble', error.message);
+      for (const one of buttons) one.disabled = false;
+      return;
+    }
+    if (signal.aborted || mine !== asked) return;
+    find('.trouble').hidden = true;
+    for (const one of buttons) one.disabled = false;
     number = next;
     round = openRound(day, saved);
     city = zones.find(({ id }) => id === day.zone).city;
@@ -111,12 +128,15 @@ export async function mount(root) {
     showClock();
   }
 
-  // Any hidden day of this kind but the one you just played
+  // A hidden day of this kind that you haven't played. Once you've had them all, they start over.
   function pick() {
     const all = kind === 'any' ? days.hidden : days.kinds[kind];
-    const others = all.filter((one) => one !== number);
-    const from = others.length ? others : all;
-    return from[Math.floor(Math.random() * from.length)];
+    let fresh = all.filter((one) => !played.includes(one));
+    if (!fresh.length) {
+      played = played.filter((one) => !all.includes(one) || one === number);
+      fresh = all.filter((one) => one !== number);
+    }
+    return fresh[Math.floor(Math.random() * fresh.length)];
   }
 
   function setStage(next) {
@@ -154,11 +174,12 @@ export async function mount(root) {
     }
   }
 
-  // The words under a move: what 15 minutes of it would come to at the last price
+  // The words under a move: what this turn of it would come to at the last price. Near full or
+  // near empty, only a part of a turn still fits.
   function under(move, off, price) {
     if (off) return move === CHARGE ? 'Full' : 'Empty';
     if (move === HOLD || price === undefined) return '';
-    return `about ${signed((move === CHARGE ? -1 : 1) * price * 25)}`;
+    return `about ${signed(turn(round.me.level, move, price).cents)}`;
   }
 
   function showClock() {
@@ -173,6 +194,7 @@ export async function mount(root) {
 
   function finish() {
     setStage('over');
+    if (!played.includes(number)) played.push(number);
     const result = score(round);
     write('.verdict', verdict(result));
     write('.share', `${shareText(result)} ${raceText(result)}`);

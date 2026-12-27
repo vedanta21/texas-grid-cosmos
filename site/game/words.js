@@ -16,7 +16,9 @@ export const KEYS_AFTER = {
 };
 
 export const dollars = (cents) => formatPrice(cents / 100, true);
-export const signed = (cents) => (Math.round(cents / 100) > 0 ? `+${dollars(cents)}` : dollars(cents));
+// The whole dollars that dollars() shows. A half rounds away from 0, as it does there.
+export const whole = (cents) => Math.sign(cents) * Math.round(Math.abs(cents) / 100) + 0;
+export const signed = (cents) => (whole(cents) > 0 ? `+${dollars(cents)}` : dollars(cents));
 export const gigawatts = (megawatts) => `${Math.round(megawatts / 1000)} GW`;
 export const megawattHours = (steps) => Math.round(steps * 1.25);
 export const percent = (share) => `${Math.round(share * 100)}%`;
@@ -58,9 +60,9 @@ export function compareLeft({ left, expected }) {
   return gap === 0 ? 'as expected' : `${Math.abs(gap)} ${gap > 0 ? 'more' : 'less'} than expected`;
 }
 
-export function verdict({ profit, share }) {
+export function verdict({ profit }) {
+  if (whole(profit) === 0) return 'You broke even.';
   if (profit < 0) return `You lost ${dollars(-profit)}.`;
-  if (Math.round(profit / 100) === 0) return 'You broke even.';
   return `You made ${dollars(profit)}.`;
 }
 
@@ -71,9 +73,10 @@ export function shareText({ profit, share }) {
 }
 
 export function raceText({ profit, profits: { polaris } }) {
-  const gap = profit - polaris;
-  if (Math.abs(gap) < 100) return 'You and Polaris came out even.';
+  const gap = (whole(profit) - whole(polaris)) * 100; // of the amounts on screen, so anyone can check it
+  if (gap === 0) return 'You and Polaris came out even.';
   return gap > 0 ? `You beat Polaris by ${dollars(gap)}.` : `Polaris beat you by ${dollars(-gap)}.`;
 }
 
-export const FAIRNESS = 'Polaris planned on its own price forecast, and the starter strategy saw the day-ahead prices, set in an auction the day before. You had neither. The fair race is the player who does the same thing at the same hours every day.';
+export const FAIRNESS = 'Polaris used its own price forecast, and the starter strategy saw the day-ahead prices, set in an auction the day before. You had neither. Your fair rival does the same thing at the same hours every day.';
+export const LEAVES_OUT = 'Polaris and the starter strategy were tuned on this same year, so they probably look a little better than they should. Wear, fees and the effect of your own trades on the price are left out.';

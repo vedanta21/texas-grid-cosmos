@@ -93,6 +93,10 @@ test('the words fit the numbers', () => {
   assert.equal(compareLeft({ left: [28000], expected: [40000] }), '12 less than expected');
   assert.equal(compareLeft({ left: [28000], expected: [28400] }), 'as expected');
   assert.equal(verdict({ profit: -5000 }), 'You lost $50.');
+  assert.equal(verdict({ profit: -40 }), 'You broke even.');
+  // The gap is between the two amounts on screen, or they wouldn't add up.
+  assert.equal(raceText({ profit: 1000_49, profits: { polaris: 900_50 } }), 'You beat Polaris by $99.');
+  assert.equal(raceText({ profit: -900_50, profits: { polaris: 1000_49 } }), 'Polaris beat you by $1,901.');
   assert.match(shareText({ profit: 5, share: 0.61 }), /61%/);
   assert.match(shareText({ profit: 0, share: null }), /Nobody/);
 });

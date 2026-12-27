@@ -28,13 +28,19 @@
 .game .battery { grid-area: battery; }
 .game .truth { grid-area: truth; }
 
+.game .trouble {
+  grid-row: 5;
+  grid-column: 1 / -1;
+  background: var(--void);
+}
+
 /* Before the day and after it, words take the whole column. */
 .game :is(.start, .end) {
   display: none;
   grid-row: 1 / 5;
   grid-column: 1;
-  align-content: center;
-  align-self: center;
+  align-content: safe center; /* too tall, and it scrolls from its top */
+  align-self: safe center;
   justify-items: start;
   gap: 1.1rem;
   max-height: 100%;
@@ -384,7 +390,7 @@
 
 .game .table li {
   display: grid;
-  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 10.25rem minmax(0, 1fr) auto;
   gap: 0.75rem;
   align-items: center;
   color: var(--text);
