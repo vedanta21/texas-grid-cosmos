@@ -23,13 +23,14 @@ import { FIELD, homeView, onScreen, seat } from './view-limits.js';
 
 const STYLES = { storybook: () => import('./storybook/style.js'), paper: () => import('./paper/style.js') };
 const FINE = ['cloudLow', 'cloudMid', 'cloudHigh', 'rain'];
+const CLOUD_TOP = 1.75; // map units. The starting view has room for clouds this high
 const ARRIVE_SECONDS = 1.6; // for the clouds to grow in over the land
 
 // Where the sun and moon come up and go down behind the land: near Texarkana, and behind Guadalupe
 // Peak. x goes east and y north.
 const EAST = [4.58, 2.5];
 const WEST = [-4.35, 0.8];
-const TOP = 0.85; // how high in the starting view they get. 1 is the edge of the screen
+const TOP = 0.8; // how high in the starting view they get. 1 is the edge of the screen
 const MOONLIGHT_BELOW = -6; // degrees. Here neither the sun nor the moon throws shadows, so the light can change sides
 
 const rest = () => new Promise((done) => setTimeout(done));
@@ -82,8 +83,8 @@ export async function openScene(box, { signal, start = null, style = 'storybook'
 
   const hull = thinned(ring, 0.5);
   const wider = (part) => part * (1 + (land.wider ?? 0) / 5); // the paper base is a little larger than Texas
-  const corners = hull.flatMap(([x, y]) => [[wider(x), -land.thick, -wider(y)], [x, 0.5, -y]]);
-  const view = createCamera(canvas, corners, { signal, changed: change, tapped: (ray) => tap(ray) });
+  const corners = hull.flatMap(([x, y]) => [[wider(x), -land.thick, -wider(y)], [x, CLOUD_TOP, -y]]);
+  const view = createCamera(canvas, corners, ring, { signal, changed: change, tapped: (ray) => tap(ray), still: () => still.matches });
   let paths = null; // of the sun and moon, across the starting view
   let home;
   let aspect = 1;
@@ -191,8 +192,8 @@ export async function openScene(box, { signal, start = null, style = 'storybook'
       return;
     }
     changed = false;
-    const seconds = resting ? 0 : Math.min(0.1, between / 1000);
-    view.update(seconds);
+    const seconds = resting ? 1 / 60 : Math.min(0.1, between / 1000); // after a rest, answer the hand right away
+    if (view.update(seconds)) changed = true;
     if (clouds && arrived < 1) {
       arrived = still.matches ? 1 : Math.min(1, arrived + seconds / ARRIVE_SECONDS);
       changed = true;
@@ -258,7 +259,7 @@ export async function openScene(box, { signal, start = null, style = 'storybook'
       shown = next;
     },
 
-    resetView: () => view.goHome(still.matches),
+    resetView: () => view.goHome(),
 
     onTap(tell) {
       tap = ({ origin, direction }) => {

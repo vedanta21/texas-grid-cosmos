@@ -101,7 +101,13 @@ scene.speed();                                  // how long recent frames took
 `minute` counts from midnight and can be a fraction. `known` is what `whatIsKnown` returned for that
 minute, so the scene can't see ahead. `label` is what a screen reader says about the picture. When a new hourly reading arrives, the scene blends into it from
 the one before. It never starts early. Between readings, clouds drift with the recorded wind, averaged
-over Texas. The camera only moves when somebody moves it, or presses the button that resets the view.
+over Texas.
+
+The camera only moves when a hand moves it. Dragging turns and tilts, the right button or Shift slides,
+and the wheel or a pinch zooms toward the pointer. On a touch screen one finger turns, and two slide and
+zoom. A double click or double tap goes to that place, and `resetView` back to the starting view, which
+is worked out for the shape of the screen. `camera-motion.js` smooths the motion, and
+`view-limits.js` keeps the camera above the land and Texas in the picture.
 
 The scene is a miniature, not a photo. What's true to the record: where and how much cloud and rain
 there is, the wind, and the minutes of sunrise and sunset for the middle of Texas. What's made up for
