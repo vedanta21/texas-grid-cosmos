@@ -2,7 +2,8 @@
 
 import pandas as pd
 import pytest
-from gridstatus import NoDataFoundException
+from gridstatus import Ercot, NoDataFoundException
+from gridstatus.ercot import Document
 
 import download_prices
 import prices
@@ -132,3 +133,74 @@ def test_a_day_that_should_be_out_stops_it_and_changes_nothing(run):
     with pytest.raises(NoDataFoundException, match="no day-ahead prices for 2026-12-26"):
         run(FakeErcot("2026-12-27 06:30", posted=never), saved=("2026-12-20", "2026-12-24"))
     check_whole(prices.load_prices(), "2026-12-20", "2026-12-24")
+
+
+# --- Days with holes ---
+
+
+def test_a_day_that_never_comes_does_not_hold_back_the_ones_after_it(run, capsys):
+    ercot = FakeErcot("2026-12-28 13:00", posted={"2026-12-26": "2030-01-01"})
+    table = run(ercot, saved=("2026-12-20", "2026-12-25"))
+    saved = [f"{day:%d}" for day in table["Interval Start"].dt.normalize().unique()]
+    assert saved == ["20", "21", "22", "23", "24", "25", "27", "28", "29"]
+    assert "still has no day-ahead prices for 2026-12-26, so that day stays empty" in capsys.readouterr().out
+
+    # Then it comes after all, days late.
+    ercot.now, ercot.posted = texas("2026-12-30 09:00"), {texas("2026-12-26"): texas("2026-12-30 08:00")}
+    ercot.get_spp = lambda date, market: made_up_day(date) if date <= texas("2026-12-30") else FakeErcot.get_spp(ercot, date, market)
+    check_whole(run(ercot), "2026-12-20", "2026-12-30")
+
+
+def test_a_missing_day_is_asked_for_again_for_a_week():
+    whole = made_up_days("2026-12-01", "2026-12-31")
+    saved = whole[~whole["Interval Start"].dt.normalize().isin([texas("2026-12-10"), texas("2026-12-24"), texas("2026-12-31")])]
+    days = download_prices.days_to_get(saved, texas("2026-12-31"))
+    assert days == [texas("2026-12-24"), texas("2026-12-31")]
+    assert download_prices.days_to_get(saved, texas("2027-01-01")) == [texas("2026-12-31"), texas("2027-01-01")]
+    assert download_prices.days_to_get(whole, texas("2026-12-31")) == []
+
+
+@pytest.mark.parametrize("hole", ["a blank price", "a missing hour", "a missing zone"])
+def test_a_day_that_is_not_whole_waits(run, capsys, hole):
+    """With part of a day, the average price that Polaris looks at would be wrong, and nobody would notice."""
+
+    class NotWhole(FakeErcot):
+        whole = False
+
+        def get_spp(self, date, market):
+            table = super().get_spp(date, market)
+            zone = table["Location"].eq("LZ_WEST")
+            at_5 = zone & table["Interval Start"].eq(texas("2026-12-27 17:00"))
+            if self.whole:
+                return table
+            if hole == "a blank price":
+                return table.assign(SPP=table["SPP"].mask(at_5))
+            return table[~(at_5 if hole == "a missing hour" else zone & table["Interval Start"].dt.normalize().eq(texas("2026-12-27")))]
+
+    ercot = NotWhole("2026-12-26 12:40")
+    check_whole(run(ercot, saved=("2026-12-20", "2026-12-26")), "2026-12-20", "2026-12-26")
+    there = 0 if hole == "a missing zone" else 23
+    assert f"report for 2026-12-27 has {there} of its 24 prices, so it isn't used" in capsys.readouterr().out
+    ercot.whole = True
+    check_whole(run(ercot), "2026-12-20", "2026-12-27")
+
+
+def report(number, posted, name="cdr.00012331.0.20261226.DAMSPNP4190_csv.zip"):
+    return Document(url=str(number), publish_date=texas(posted), constructed_name=name, friendly_name="", friendly_name_timestamp=None)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_of_two_versions_of_a_day_the_first_one_counts(monkeypatch, order):
+    hours = pd.date_range(texas("2026-12-27"), periods=24, freq="h")
+
+    def read_doc(self, doc, **settings):
+        return pd.DataFrame([(hour, zone, float(doc.url)) for hour in hours for zone in ("LZ_NORTH", "LZ_WEST")], columns=["Interval Start", "SettlementPoint", "SettlementPointPrice"])
+
+    monkeypatch.setattr(Ercot, "read_doc", read_doc)
+    docs = [report(20, "2026-12-26 12:33"), report(25, "2026-12-26 13:10")][::order]
+    table = download_prices.connect().read_docs(docs)
+    assert len(table) == 48 and set(table["SettlementPointPrice"]) == {20.0}
+
+    # Other reports are read as they always were.
+    others = [report(1, "2026-12-26 12:33", "cdr.00012302.LOAD.zip"), report(2, "2026-12-26 11:33", "cdr.00012302.LOAD.zip")]
+    assert download_prices.connect().read_docs(others)["SettlementPointPrice"].tolist() == [1.0] * 48 + [2.0] * 48

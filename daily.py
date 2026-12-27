@@ -25,9 +25,9 @@ import history
 import live_log
 import publish
 import spikes
-from bot import INPUT_GROUPS, walk_forward
+from bot import BOT_INPUTS, INPUT_GROUPS, walk_forward
 from bot_report import add_simple_guesses, grade, keep_shared_hours
-from inputs import add_blank_day, build_inputs, check_no_late_inputs, forecast_known_at
+from inputs import PRICE_DAYS, add_blank_day, build_inputs, check_no_late_inputs, forecast_known_at
 from live_record import (
     add_chances_to_record,
     add_forecast,
@@ -35,13 +35,14 @@ from live_record import (
     deadline_for,
     has_forecast,
     hours_in,
+    hours_to_forecast,
     load_chances,
     load_live,
     load_ranges,
     missed_days,
     next_open_day,
 )
-from places import CITIES, WIND_AREAS, ZONE_NAMES
+from places import ZONE_NAMES
 from prices import load_prices, load_weather, texas_now
 from ranges import add_ranges
 
@@ -51,13 +52,20 @@ def weather_ready_at(day):
     return forecast_known_at(pd.Series(hours_in(day))).max()
 
 
+def missing_price_days(prices, day):
+    """The days whose prices the bot looks back at for this day's forecast, but that aren't saved. Saved days are whole."""
+    saved = set(prices["Interval Start"].dt.normalize().unique())
+    return [earlier for days in PRICE_DAYS if (earlier := day - pd.DateOffset(days=days)) not in saved]
+
+
 def still_missing(prices, weather, day):
     """Say what the bot needs that isn't out yet, or None if it has everything."""
-    end = day + pd.DateOffset(days=1)
-    if prices["Interval Start"].max() < day - pd.Timedelta(hours=1):
-        return "the prices for the day before it"
-    ready = weather[(weather["Interval Start"] >= day) & (weather["Interval Start"] < end)].dropna()
-    if len(ready) < len(hours_in(day)) * (len(CITIES) + len(WIND_AREAS)):
+    if days := missing_price_days(prices, day):
+        return f"ERCOT's prices for {' and '.join(f'{earlier:%B} {earlier.day}' for earlier in days)}"
+    # What's left is the weather. Only a blank that the bot would look at counts, so ask its own inputs.
+    inputs, _ = inputs_for(prices, weather, day)
+    rows = inputs[inputs["Interval Start"].isin(hours_to_forecast(day))]
+    if rows[BOT_INPUTS].isna().any(axis=None):
         return "some of the weather forecasts it needs"
     return None
 
@@ -123,7 +131,7 @@ def make_live_forecast(now):
     # Writing something down checks the clock again, and refuses if it's too late.
     if not has_forecast(load_live(), day):
         forecast = forecast_day(prices, weather, day)
-        about = {"Model": live_log.model_version(), **newest_inputs(prices, weather, day), "Downloaded At": now.floor("s")}
+        about = {"Model": live_log.RUNNING_MODEL, **newest_inputs(prices, weather, day), "Downloaded At": now.floor("s")}
         add_forecast(forecast, texas_now())
         live_log.add_event("forecast", day, texas_now(), **about)
         live_log.save_weather(weather, texas_now())

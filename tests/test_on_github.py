@@ -156,6 +156,14 @@ def test_the_log_says_when_everything_became_known(world):
     assert line["Model"] == live_log.model_version()
 
 
+def test_the_log_names_the_model_that_ran_even_if_its_code_changes_meanwhile(world, monkeypatch):
+    # The job gets the newest files after it starts. If they have another model, that isn't the one that's running.
+    running = live_log.model_version()
+    monkeypatch.setattr(live_log, "model_version", lambda: "another one")
+    world.run(on_github.forecast)
+    assert live_log.load_log().iloc[0]["Model"] == running
+
+
 def test_the_next_day_is_graded_once_however_often_it_runs(world):
     world.run(on_github.forecast)
     world.run(on_github.grade, "2025-08-19 13:40")
@@ -278,6 +286,47 @@ def test_a_day_is_not_graded_with_missing_hours_of_prices(world):
     world.new_computer("second")
     world.run(on_github.grade, "2025-08-19 14:10")
     assert world.log()[-1] == (DAY, "graded")
+
+
+def test_a_day_whose_prices_never_come_does_not_stop_the_others(world, capsys):
+    never = world.prices["Interval Start"].dt.normalize().eq(texas(DAY))
+    world.prices = world.prices[~never]  # as if ERCOT cancelled its auction for the 20th
+    world.run(on_github.forecast)
+    world.run(on_github.grade, "2025-08-19 13:40")
+    assert "::warning title=Pending::ERCOT's prices for 2025-08-20 aren't here yet" in capsys.readouterr().out
+
+    # The 21st and the 22nd can't be forecast, because Polaris looks at the 20th for them.
+    for morning, missed in [("2025-08-20", "August 21"), ("2025-08-21", "August 22")]:
+        world.new_computer(f"on {morning}")
+        with pytest.raises(SystemExit, match="something it needs isn't out"):
+            world.run(on_github.forecast, f"{morning} 06:10")
+        assert f"Too early to forecast {pd.Timestamp(missed + ' 2025'):%A}, {missed}: ERCOT's prices for August 20 aren't out yet." in capsys.readouterr().out
+        with pytest.raises(SystemExit):
+            world.run(on_github.grade, f"{morning} 13:40")
+    # After that everything goes on, and only the 20th is never graded.
+    world.new_computer("later")
+    world.run(on_github.forecast, "2025-08-22 06:10")
+    world.run(on_github.grade, "2025-08-22 13:40")
+    log = world.log()
+    assert [day for day, what in log if what == "missed"] == ["2025-08-21", "2025-08-22"]
+    assert [day for day, what in log if what == "graded"] == ["2025-08-23"]
+    assert [day["status"] for day in live_log.day_by_day(world.now)] == ["pending", "missed", "missed", "graded"]
+
+
+def test_a_blank_in_ercots_own_forecasts_does_not_hold_back_the_other_days(world, monkeypatch):
+    saved = pd.DataFrame({"Interval Start": [texas("2025-08-19"), texas("2025-08-20")], "Demand": [50000.0, 51000.0]})
+
+    def main():  # it saves the days it can, and then stops with the first error
+        saved.to_csv(world.computer / "grid_forecasts.csv", index=False)
+        raise ValueError("ERCOT's forecast for 2025-08-18 has blanks in: Wind West")
+
+    world.run(on_github.forecast)
+    monkeypatch.setattr(on_github.download_grid, "main", main)
+    monkeypatch.setattr(on_github.download_grid, "load_grid", lambda: saved)
+    with pytest.raises(ValueError, match="has blanks in: Wind West"):
+        world.run(on_github.grid)
+    assert world.on_github("grid_forecasts.csv").count("\n") == 3
+    assert world.commits()[0] == "ERCOT's own forecasts through August 20, 2025"
 
 
 def test_a_grade_that_fails_halfway_leaves_nothing_behind(world, monkeypatch):

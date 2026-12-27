@@ -66,6 +66,31 @@ def test_a_gap_in_the_weather_is_not_forecast_around(history):
     assert "weather" in daily.still_missing(prices, weather, day)
 
 
+def test_a_blank_that_only_the_map_would_show_holds_nothing_up(history):
+    day = pd.Timestamp("2025-08-20", tz="US/Central")
+    prices, weather = history
+    weather = weather.assign(**{"Wind Direction": 180.0})
+    weather.loc[weather["Interval Start"] == day + pd.Timedelta(hours=5), "Wind Direction"] = float("nan")
+    assert daily.still_missing(prices, weather, day) is None
+
+
+def test_a_gap_in_the_day_befores_weather_counts_too(history):
+    # Polaris also looks at how much warmer or windier it gets.
+    day = pd.Timestamp("2025-08-20", tz="US/Central")
+    prices, weather = history
+    weather.loc[weather["Interval Start"] == day - pd.Timedelta(hours=5), "Temperature"] = float("nan")
+    assert "weather" in daily.still_missing(prices, weather, day)
+
+
+@pytest.mark.parametrize("days, stops", [(1, True), (2, True), (3, False), (6, False), (7, True), (8, False)])
+def test_only_the_price_days_it_looks_back_at_can_stop_it(history, days, stops):
+    day = pd.Timestamp("2025-08-20", tz="US/Central")
+    prices, weather = history
+    hole = day - pd.DateOffset(days=days)
+    answer = daily.still_missing(prices[prices["Interval Start"].dt.normalize() != hole], weather, day)
+    assert answer == (f"ERCOT's prices for August {hole.day}" if stops else None)
+
+
 NOW = pd.Timestamp("2025-08-19 07:00", tz="US/Central")
 
 

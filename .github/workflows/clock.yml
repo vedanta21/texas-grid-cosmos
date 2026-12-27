@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 clock.py
+      - run: python3 clock.py backup
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -36,6 +36,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # what's there now. Without this, it's what was there when the alarm was set
       - run: python3 clock.py
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -58,15 +58,18 @@ existed. The first version of Polaris made it, from one past year of prices and 
 the one that missed by 11.86 in the test. Its lines end one number sooner than the rest, and its lines
 in the log say so. December 26 and 27 were missed, because nobody ran it.
 
-**What runs it.** GitHub can start a job on a schedule, but often does so hours late. So `clock.py` sets
-its own alarms, two at a time and half an hour apart, and GitHub's schedule is only the backup. When
-the clock rings and something is due, it starts the daily job (`on_github.py`): the forecast from
-6 AM, and the grades once ERCOT posts the prices, usually at 12:33 PM. If the forecast, a grade or the
-site fails, the job is marked as failed and the next ring tries again, on another computer. A site that doesn't pass its
-own check (`check_site.py`) never goes online, and the last good one stays up.
+**What runs it.** GitHub can start a job on a schedule, but often does so hours late. So `clock.py`
+sets its own alarms, two at a time and half an hour apart, and GitHub's schedule is only the backup.
+There's a limit to how many it sets, so they can't multiply. When the clock rings and something is
+due, it starts the daily job (`on_github.py`): the forecast from 6 AM, and the grades once ERCOT
+posts the prices, usually at 12:33 PM. If the forecast, a grade or the site fails, the job is marked
+as failed and the next ring tries again, on another computer. A site that doesn't pass its own check
+(`check_site.py`) never goes online, and the last good one stays up.
 
-**Late or wrong prices.** If ERCOT is late, the day says "pending" until the prices come. ERCOT can
-still correct a price after posting it. The record keeps the first ones.
+**Late, missing or corrected prices.** If ERCOT is late, the day says "pending" until every zone has a
+price for every hour. If that never happens, it stays pending. Polaris looks at the prices from 1, 2 and
+7 days before, so three later days are missed too, and all the others go on. ERCOT can still correct a
+price after posting it. The record keeps the first ones.
 
 ## Open the site
 

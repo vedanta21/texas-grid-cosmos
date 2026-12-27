@@ -67,6 +67,9 @@ def model_version():
     return hashlib.sha256(code).hexdigest()[:12]
 
 
+RUNNING_MODEL = model_version()  # read right at the start, because the daily job gets the newest files later
+
+
 # --- Writing ---
 
 
@@ -162,7 +165,8 @@ def save_real_prices(prices, now):
     """Save the real prices of each day since the first live one, once ERCOT has posted them all."""
     zones, saved = prices[prices["Location"].isin(CITIES)], load_real()
     days = days_since_the_first(zones["Interval Start"].max().normalize())
-    new = [day for day in days if not has_forecast(saved, day)]
+    # A day that ERCOT never posted isn't in the table at all. It stays pending, and doesn't hold back the others.
+    new = [day for day in days if not has_forecast(saved, day) and has_forecast(zones, day)]
     for day in new:
         live_record.add_real_prices(zones, day, now)
         add_event("prices", day, now, Prices=len(live_record.hours_in(day)) * len(CITIES))

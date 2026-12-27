@@ -50,6 +50,13 @@ def test_a_day_that_was_skipped_long_ago_is_still_noticed():
     assert at("03:00", days) == ["missed", "prices"]
 
 
+def test_prices_that_never_come_are_not_a_reason_to_start_all_day_long():
+    days = DAYS | {"2026-12-28": ALL, "2026-12-29": ALL | {"prices"}, "2026-12-30": ALL | {"prices"}, "2026-12-31": ALL | {"prices"}}
+    assert at("23:50", days | {"2026-12-29": ALL}) == ["prices"]  # tomorrow's and today's
+    assert at("11:00", days, day="2026-12-29") == ["prices"]  # yesterday's
+    assert at("11:00", days, day="2026-12-30") == []
+
+
 def test_the_site_is_due_when_it_shows_something_else():
     assert at("03:00", shown="older") == at("03:00", shown=None) == ["site"]
 
@@ -79,6 +86,7 @@ class PretendGitHub:
 
     def __init__(self):
         self.waiting, self.started, self.failures, self.site = [], [], 0, "abc"
+        self.finished, self.list_is_empty = [60, 90, 120, 1500], False  # the runs before this one
         self.timers = dict(clock.ALARMS)
 
     def urlopen(self, request, timeout):
@@ -96,10 +104,11 @@ class PretendGitHub:
         if path.startswith("environments/"):
             timer = self.timers[path.split("/")[1]]
             return io.BytesIO(json.dumps({"protection_rules": [{"type": "wait_timer", "wait_timer": timer}] if timer else []}).encode())
-        assert path == "actions/workflows/clock.yml/runs?status=waiting&per_page=100"
+        assert path == "actions/workflows/clock.yml/runs?per_page=100"
         now = datetime.now(timezone.utc)
-        runs = [{"created_at": (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")} for minutes in self.waiting]
-        return io.BytesIO(json.dumps({"workflow_runs": runs}).encode())
+        every = [("in_progress", 0), *(("waiting", minutes) for minutes in self.waiting), *(("completed", minutes) for minutes in self.finished)]
+        runs = [{"status": status, "created_at": (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")} for status, minutes in every]
+        return io.BytesIO(json.dumps({"workflow_runs": [] if self.list_is_empty else runs}).encode())
 
 
 @pytest.fixture
@@ -147,6 +156,30 @@ def test_it_still_sets_an_alarm_when_it_cannot_count_them(github):
     github.waiting, github.failures = [30], clock.TRIES
     clock.main()
     assert github.started == [("clock.yml", "one-hour")]
+
+
+@pytest.mark.parametrize("empty", [False, True])  # GitHub fails, or says that there are no runs at all, not even this one
+def test_alarms_never_multiply_when_they_cannot_be_counted(github, empty):
+    github.list_is_empty = empty
+    github.failures = 0 if empty else clock.TRIES
+    clock.main(backup=True)  # GitHub's own schedule would add one every half hour
+    assert github.started == []
+    github.failures = 0 if empty else clock.TRIES
+    clock.main()
+    assert github.started == [("clock.yml", "one-hour")]  # in place of itself
+
+
+def test_alarms_have_a_limit_even_when_the_list_is_wrong(github, capsys):
+    # GitHub says that none is waiting, although they keep ringing.
+    github.finished = [5 * number for number in range(1, clock.MOST_RUNS)]
+    clock.main()
+    assert len(github.started) == 2
+    github.finished.append(3)
+    clock.main()
+    assert len(github.started) == 2 and "too often, so no alarm was set" in capsys.readouterr().out
+    github.due = ["forecast"]
+    clock.main()
+    assert github.started[2:] == [("daily.yml", None)]  # what's due still gets done
 
 
 def test_an_alarm_without_a_timer_is_never_set(github):

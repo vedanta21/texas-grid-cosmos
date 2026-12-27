@@ -26,7 +26,7 @@ import history
 import live_log
 import publish
 from live_record import deadline_for, has_forecast, load_chances, load_live, load_ranges, load_real, next_open_day
-from prices import TEXAS_TIME, load_prices, texas_now
+from prices import load_prices, texas_now
 
 LAST_PUSH = pd.Timedelta(minutes=2)  # before the deadline, so that even a slow push is done in time
 PRICES_OUT = pd.Timedelta(hours=2.5)  # ERCOT posts a day's prices no sooner than this after its auction closes
@@ -72,7 +72,7 @@ def forecast():
         tell(f"It's too early to forecast {name_of(day)}. The last weather forecast it needs is out at {ready.hour} AM on {name_of(ready)}.")
         return
     history.unpack()
-    if load_prices()["Interval Start"].max() < day - pd.Timedelta(hours=1):
+    if daily.missing_price_days(load_prices(), day):
         download_prices.add_new_days()  # yesterday's run usually saved them, and then ERCOT isn't needed at all
     download_weather.add_new_days()
     problem = None
@@ -97,7 +97,7 @@ def grade():
     problem = None
     # The newest day whose prices should be out. Its auction closed 2.5 hours ago or more.
     due = next_open_day(now - PRICES_OUT) - pd.DateOffset(days=1)
-    if not has_forecast(load_real(), due):
+    if download_prices.days_to_get(load_prices(), due):
         try:
             download_prices.add_new_days()
         except Exception as error:  # a missed day has to be written down even when ERCOT can't be reached
@@ -133,9 +133,15 @@ def describe(missed, real):
 
 
 def grid():
-    download_grid.main()
+    problem = None
+    try:
+        download_grid.main()
+    except Exception as error:  # it saves every day it can, and ERCOT takes those down after a week
+        problem = error
     saved = download_grid.load_grid()["Interval Start"].max()
     put_online(f"ERCOT's own forecasts through {saved:%B} {saved.day}, {saved.year}")
+    if problem:
+        raise problem
 
 
 def site():

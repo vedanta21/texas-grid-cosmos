@@ -3,6 +3,9 @@
 Usage: .venv/bin/python download_prices.py
 
 Tomorrow's prices are added too, once ERCOT has posted them (about 1:30 PM).
+
+Only whole days are saved. If ERCOT posts one with a price missing, or never posts it, that day
+is asked for again for a week, and the days after it still come in.
 """
 
 import logging
@@ -19,7 +22,22 @@ from prices import FIRST_YEAR, PRICES_FILE, load_prices, save_table, texas_now
 
 REGION_TYPES = ["Load Zone", "Trading Hub"]
 STUCK_SECONDS = 60  # give up on a download that sends nothing for this long
+DAYS_BACK = 7  # how long a missing day is asked for again. ERCOT takes the daily reports down after a month
+REPORT = "DAMSPNP4190"  # what ERCOT calls the daily reports
 ORIGINAL_REQUEST = requests.Session.request
+
+
+class FirstPosted(Ercot):
+    """If ERCOT posts a daily report twice, keep the prices that came first.
+
+    The library puts both versions in one table and sorts it by hour alone, which mixes them.
+    """
+
+    def read_docs(self, docs, **settings):
+        if not docs or not all(REPORT in doc.constructed_name for doc in docs):
+            return super().read_docs(docs, **settings)
+        table = super().read_docs(sorted(docs, key=lambda doc: doc.publish_date), **settings)
+        return table.drop_duplicates(["Interval Start", "SettlementPoint"])
 
 
 def connect():
@@ -31,7 +49,7 @@ def connect():
     # It would wait forever for a page that never comes. It downloads in two ways, so tell both.
     socket.setdefaulttimeout(STUCK_SECONDS)
     requests.Session.request = partialmethod(ORIGINAL_REQUEST, timeout=STUCK_SECONDS)
-    return Ercot()
+    return FirstPosted()
 
 
 def download_day(ercot, day):
@@ -54,20 +72,40 @@ def download_day(ercot, day):
     return None
 
 
-def download_days(ercot, day):
-    """Download the daily reports from one day through today, and tomorrow's if it's out."""
+def is_whole(daily, day, zones):
+    """Whether a day has a price for every hour in every load zone, and none is blank."""
+    hours = pd.date_range(day, day + pd.DateOffset(days=1), freq="h", inclusive="left")
+    there = daily[daily["Location"].isin(zones) & daily["SPP"].notna()]
+    if len(there) < len(hours) * len(zones):
+        print(f"ERCOT's report for {day:%Y-%m-%d} has {len(there)} of its {len(hours) * len(zones)} prices, so it isn't used")
+        return False
+    return True
+
+
+def days_to_get(prices, last):
+    """The days through this one that the saved prices lack: every newer one, and any hole in the week before it."""
+    days = prices["Interval Start"].dt.normalize()
+    first = max(days.min(), min(days.max() + pd.DateOffset(days=1), last - pd.DateOffset(days=DAYS_BACK)))
+    saved = set(days.unique())
+    return [day for day in pd.date_range(first, last, freq="D") if day not in saved]
+
+
+def download_days(ercot, prices):
+    """Download the daily reports that the saved prices lack, through tomorrow's if it's out."""
     today = texas_now().normalize()
+    zones = prices.loc[prices["Location Type"] == "Load Zone", "Location"].unique()
     parts = []
-    while day <= today + pd.DateOffset(days=1):
+    for day in days_to_get(prices, today + pd.DateOffset(days=1)):
         daily = download_day(ercot, day)
-        if daily is None:
-            if day <= today:
-                raise NoDataFoundException(f"ERCOT has no day-ahead prices for {day:%Y-%m-%d}, and they should be out.")
+        if daily is not None and is_whole(daily, day, zones):
+            parts.append(daily[daily["Location Type"].isin(REGION_TYPES)])
+            print(f"Added {day:%Y-%m-%d} from the daily report")
+        elif day > today:
             print(f"{day:%Y-%m-%d} isn't posted yet")
-            break
-        parts.append(daily[daily["Location Type"].isin(REGION_TYPES)])
-        print(f"Added {day:%Y-%m-%d} from the daily report")
-        day += pd.DateOffset(days=1)
+        elif day < today - pd.DateOffset(days=1):  # it may never come, and the newer days still count
+            print(f"ERCOT still has no day-ahead prices for {day:%Y-%m-%d}, so that day stays empty.")
+        else:  # the next forecast can't be made without it
+            raise NoDataFoundException(f"ERCOT has no day-ahead prices for {day:%Y-%m-%d}, and they should be out.")
     return parts
 
 
@@ -80,11 +118,10 @@ def save_prices(parts):
 def add_new_days():
     """Add only the days the saved file is missing. Much faster than starting over."""
     prices = load_prices()
-    first_missing = prices["Interval End"].max()
-    if first_missing < texas_now() - pd.Timedelta(days=7):
+    if prices["Interval End"].max() < texas_now() - pd.Timedelta(days=DAYS_BACK):
         main()  # daily reports don't stay up forever, so use the yearly files
         return
-    new = download_days(connect(), first_missing)
+    new = download_days(connect(), prices)
     if new:
         save_prices([prices, *new])
 
@@ -112,7 +149,7 @@ def main():
         parts.append(table)
 
     # This year's file runs a few days behind, so add the days it lacks.
-    save_prices(parts + download_days(ercot, parts[-1]["Interval End"].max()))
+    save_prices(parts + download_days(ercot, pd.concat(parts)))
 
 
 if __name__ == "__main__":
