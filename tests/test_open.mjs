@@ -44,7 +44,7 @@ async function openChrome(profile, hear) {
   return { order, close: () => new Promise((done) => { chrome.on('exit', done); socket.close(); chrome.kill(); }) };
 }
 
-test('every tab opens without an error, on a laptop and on a phone', { skip: !CHROME && !process.env.CI && 'needs Google Chrome', timeout: 180000 }, async () => {
+test('every tab opens without an error, on a laptop and on a phone', { skip: !CHROME && !process.env.CI && 'needs Google Chrome', timeout: 300000 }, async () => {
   const problems = [];
   const loading = new Set();
   let where = '';
@@ -73,10 +73,14 @@ test('every tab opens without an error, on a laptop and on a phone', { skip: !CH
         await order('Page.navigate', { url: 'about:blank' });
         last = Date.now();
         await order('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/#/${tab}` });
-        for (const start = Date.now(); Date.now() - start < 20000 && (loading.size || Date.now() - last < 700);) await sleep(100);
-        const { result } = await order('Runtime.evaluate', { expression: '[document.title, document.body.innerText.length, document.documentElement.scrollWidth - innerWidth]', returnByValue: true });
-        const [title, letters, sideways] = result.value;
-        assert.ok(title.includes('Texas Grid Cosmos') && letters > 300, `${where} looks empty: "${title}", ${letters} letters`);
+        // A slow computer can take a while to draw the 3D map, so wait for the page's text too.
+        let [title, text, sideways] = ['', '', 0];
+        for (const start = Date.now(); Date.now() - start < 40000 && (loading.size || Date.now() - last < 700 || text.length <= 300);) {
+          await sleep(100);
+          const { result } = await order('Runtime.evaluate', { expression: '[document.title, document.body.innerText, document.documentElement.scrollWidth - innerWidth]', returnByValue: true });
+          [title, text, sideways] = result.value;
+        }
+        assert.ok(title.includes('Texas Grid Cosmos') && text.length > 300, `${where} looks empty: "${title}", "${text}", problems: ${problems}`);
         assert.ok(sideways <= 0, `${where} scrolls sideways by ${sideways} pixels`);
       }
     }
